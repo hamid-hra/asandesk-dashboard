@@ -72,8 +72,12 @@ BUILD_PROXY=http://127.0.0.1:10809 docker compose up -d --build
 | `AGENT_NET_CAPACITY_MBPS` | تشخیص خودکار یا ۱۰۰۰ | ظرفیت لینک شبکه |
 | `AGENT_IP` | خالی | IP نمایش‌داده‌شده برای این سرور |
 | `RELEASE_MAX_FILE_MB` | `500` | حداکثر حجم هر فایل نصب |
-| `CLIENT_OFFLINE_AFTER_SECONDS` | `60` | کلاینت بعد از این مدت بدون heartbeat «آفلاین» است |
+| `CLIENT_TOUCH_INTERVAL_SECONDS` | `300` | حداقل فاصلهٔ به‌روزرسانی `last_seen` کلاینت در دیتابیس (ثانیه) |
+| `CLIENT_OFFLINE_AFTER_SECONDS` | `420` | کلاینت بعد از این مدت بدون تماس «آفلاین» است |
 | `CLIENT_TICKETS_PER_HOUR` | `5` | حداکثر تیکت جدید هر دستگاه در ساعت |
+| `GUNICORN_WORKERS` | `4` | تعداد ورکرهای Gunicorn |
+| `GUNICORN_THREADS` | `8` | تعداد ترد هر ورکر Gunicorn (`gthread`) |
+| `GUNICORN_MAX_REQUESTS` | `50000` | سقف درخواست پیش از ری‌استارت خودکار ورکر |
 
 > برای ریست کامل (حذف دیتابیس، فایل‌ها و حساب مالک): `docker compose down -v`
 

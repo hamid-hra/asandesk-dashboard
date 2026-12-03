@@ -22,4 +22,4 @@ USER app
 
 EXPOSE 8000
 ENTRYPOINT ["./entrypoint.sh"]
-CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "3", "--timeout", "600"]
+CMD ["sh", "-c", "exec gunicorn config.wsgi:application --bind 0.0.0.0:8000 --worker-class gthread --workers ${GUNICORN_WORKERS:-4} --threads ${GUNICORN_THREADS:-8} --max-requests ${GUNICORN_MAX_REQUESTS:-50000} --max-requests-jitter ${GUNICORN_MAX_REQUESTS_JITTER:-5000} --keep-alive 75 --timeout 600"]

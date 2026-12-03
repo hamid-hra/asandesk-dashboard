@@ -96,6 +96,7 @@ DATABASES = {
         "HOST": env("POSTGRES_HOST", "localhost"),
         "PORT": env("POSTGRES_PORT", "5432"),
         "CONN_MAX_AGE": 60,
+        "CONN_HEALTH_CHECKS": True,
     }
 }
 
@@ -131,8 +132,9 @@ X_ACCEL_PREFIX = "/_protected/releases/"
 METRICS_RETENTION_DAYS = int(env("METRICS_RETENTION_DAYS", "90"))
 SERVER_OFFLINE_AFTER_SECONDS = int(env("SERVER_OFFLINE_AFTER_SECONDS", "120"))
 
-# کلاینت‌ها: heartbeat هر ۱۵ ثانیه است؛ بعد از این مدت بدون تماس «آفلاین» حساب می‌شوند
-CLIENT_OFFLINE_AFTER_SECONDS = int(env("CLIENT_OFFLINE_AFTER_SECONDS", "60"))
+# کلاینت‌ها: برای کاهش فشار نوشتن روی دیتابیس، آخرین تماس حداکثر هر ۵ دقیقه ذخیره می‌شود
+CLIENT_TOUCH_INTERVAL_SECONDS = int(env("CLIENT_TOUCH_INTERVAL_SECONDS", "300"))
+CLIENT_OFFLINE_AFTER_SECONDS = int(env("CLIENT_OFFLINE_AFTER_SECONDS", "420"))
 CLIENT_TICKETS_PER_HOUR = int(env("CLIENT_TICKETS_PER_HOUR", "5"))
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

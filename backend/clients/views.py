@@ -74,7 +74,7 @@ class ClientDetailView(APIView):
         stats.close_stale_sessions()
         c = get_object_or_404(Client.objects.select_related("account"), rd_id=rd_id)
         since = timezone.now() - timedelta(days=30)
-        n, secs = stats.usage_by_client(since).get(c.pk, (0, 0.0))
+        n, secs = stats.usage_by_client(since, client_ids=[c.pk], rd_ids=[c.rd_id]).get(c.pk, (0, 0.0))
         latest = stats.latest_stable_version()
         sessions = []
         for x in stats.client_sessions(c).filter(authorized_at__isnull=False)[:5]:

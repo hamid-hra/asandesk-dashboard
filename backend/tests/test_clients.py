@@ -183,3 +183,42 @@ def test_release_stats_use_client_versions():
     assert {d["version"] for d in s["distribution"]} == {"1.4.9", "1.4.8"}
     rows = {r["id"]: r for r in panel().get("/api/clients").json()["results"]}
     assert rows["2"]["version_old"] and not rows[DEV["id"]]["version_old"]
+
+
+@pytest.mark.django_db
+def test_heartbeat_touch_throttled_to_interval(settings):
+    settings.CLIENT_TOUCH_INTERVAL_SECONDS = 300
+    register()
+    c = Client.objects.get(rd_id=DEV["id"])
+    old = timezone.now() - timedelta(seconds=120)
+    Client.objects.filter(pk=c.pk).update(last_seen=old, ip="1.2.3.4")
+
+    # در بازه زیر ۵ دقیقه و بدون تغییر IP، last_seen نباید دوباره نوشته شود
+    r = APIClient().generic(
+        "POST", "/api/heartbeat", json.dumps(DEV), content_type="application/json", HTTP_X_REAL_IP="1.2.3.4"
+    )
+    assert r.status_code == 200
+    c.refresh_from_db()
+    assert c.last_seen == old
+
+    # پس از گذشت ۵ دقیقه، heartbeat بعدی last_seen را به‌روز می‌کند
+    older = timezone.now() - timedelta(seconds=310)
+    Client.objects.filter(pk=c.pk).update(last_seen=older)
+    r = APIClient().generic(
+        "POST", "/api/heartbeat", json.dumps(DEV), content_type="application/json", HTTP_X_REAL_IP="1.2.3.4"
+    )
+    assert r.status_code == 200
+    c.refresh_from_db()
+    assert c.last_seen > older
+
+
+@pytest.mark.django_db
+def test_clients_filter_and_sort_paths():
+    register()
+    register(dev={"id": "222", "uuid": "b"}, hostname="SECOND")
+    app_post("/api/client/tickets/new", {**DEV, "subject": "کمک", "text": "متن"})
+    admin = panel()
+    t_rows = admin.get("/api/clients?filter=tickets&sort=tickets").json()["results"]
+    assert [r["id"] for r in t_rows] == [DEV["id"]]
+    assert t_rows[0]["tickets_open"] == 1
+    assert admin.get("/api/clients?sort=mins").json()["count"] == 2

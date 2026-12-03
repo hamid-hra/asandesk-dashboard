@@ -5,13 +5,13 @@ from datetime import datetime, time, timedelta
 
 from django.conf import settings
 from django.db import connection
-from django.db.models import Count, OuterRef, Q, Subquery
+from django.db.models import Count, Exists, F, OuterRef, Q, Subquery
 from django.utils import timezone
 
 from releases.models import Channel
 from releases.services import latest_release
 
-from .models import Client, ConnSession, Ticket, TicketStatus
+from .models import Client, ConnSession, Ticket, TicketStatus, platform_of
 
 
 def close_stale_sessions():
@@ -23,22 +23,53 @@ def close_stale_sessions():
     )
 
 
-def usage_by_client(since) -> dict[int, tuple[int, float]]:
+def usage_by_client(
+    since,
+    client_ids: list[int] | None = None,
+    rd_ids: list[str] | None = None,
+) -> dict[int, tuple[int, float]]:
     """{client_id: (تعداد نشست، ثانیه اتصال)} — هر نشست برای هر دو طرف (کنترل‌شونده و کنترل‌کننده) شمرده می‌شود."""
     sess, cli = ConnSession._meta.db_table, Client._meta.db_table
-    sql = f"""
-        WITH s AS (
-            SELECT client_id AS cid, authorized_at, ended_at FROM {sess}
-            WHERE authorized_at >= %s
-            UNION ALL
-            SELECT c.id, x.authorized_at, x.ended_at FROM {sess} x JOIN {cli} c ON c.rd_id = x.peer_id
-            WHERE x.authorized_at >= %s AND x.peer_id <> ''
-        )
-        SELECT cid, count(*), coalesce(sum(extract(epoch FROM (coalesce(ended_at, now()) - authorized_at))), 0)
-        FROM s GROUP BY cid
-    """
+    if client_ids is not None:
+        if not client_ids:
+            return {}
+        cid_ph = ", ".join(["%s"] * len(client_ids))
+        rid_list = [r for r in (rd_ids or []) if r]
+        if rid_list:
+            rid_ph = ", ".join(["%s"] * len(rid_list))
+            peer_branch = f"""
+                UNION ALL
+                SELECT c.id, x.authorized_at, x.ended_at FROM {sess} x JOIN {cli} c ON c.rd_id = x.peer_id
+                WHERE x.authorized_at >= %s AND x.peer_id IN ({rid_ph})
+            """
+            params = [since, *client_ids, since, *rid_list]
+        else:
+            peer_branch = ""
+            params = [since, *client_ids]
+        sql = f"""
+            WITH s AS (
+                SELECT client_id AS cid, authorized_at, ended_at FROM {sess}
+                WHERE authorized_at >= %s AND client_id IN ({cid_ph})
+                {peer_branch}
+            )
+            SELECT cid, count(*), coalesce(sum(extract(epoch FROM (coalesce(ended_at, now()) - authorized_at))), 0)
+            FROM s GROUP BY cid
+        """
+    else:
+        params = [since, since]
+        sql = f"""
+            WITH s AS (
+                SELECT client_id AS cid, authorized_at, ended_at FROM {sess}
+                WHERE authorized_at >= %s
+                UNION ALL
+                SELECT c.id, x.authorized_at, x.ended_at FROM {sess} x JOIN {cli} c ON c.rd_id = x.peer_id
+                WHERE x.authorized_at >= %s AND x.peer_id <> ''
+            )
+            SELECT cid, count(*), coalesce(sum(extract(epoch FROM (coalesce(ended_at, now()) - authorized_at))), 0)
+            FROM s GROUP BY cid
+        """
     with connection.cursor() as cur:
-        cur.execute(sql, [since, since])
+        cur.execute(sql, params)
         return {cid: (n, max(0.0, float(secs))) for cid, n, secs in cur.fetchall()}
 
 
@@ -56,15 +87,49 @@ def version_old(version: str, latest: str | None) -> bool:
     return bool(latest and version and "-" not in version and version != latest)
 
 
+def _client_row_dict(c: Client, n: int, secs: float, latest: str | None, t_open: int, t_total: int) -> dict:
+    return {
+        "id": c.rd_id,
+        "display": c.display_name,
+        "hostname": c.hostname,
+        "email": c.account.email if c.account_id else "",
+        "logged": c.account_id is not None,
+        "plan": c.account.plan if c.account_id else "free",
+        "online": c.online,
+        "last_seen": c.last_seen.isoformat() if c.last_seen else None,
+        "os": c.os,
+        "platform": c.platform,
+        "version": c.version,
+        "version_old": version_old(c.version, latest),
+        "ip": c.ip,
+        "mins_30d": round(secs / 60),
+        "sessions_30d": n,
+        "tickets_open": t_open,
+        "tickets_total": t_total,
+        "blocked": c.blocked,
+    }
+
+
+def _ticket_counts_for(client_ids: list[int]) -> dict[int, tuple[int, int]]:
+    if not client_ids:
+        return {}
+    rows = (
+        Ticket.objects.filter(client_id__in=client_ids)
+        .values("client_id")
+        .annotate(
+            t_open=Count("id", filter=~Q(status=TicketStatus.CLOSED)),
+            t_total=Count("id"),
+        )
+    )
+    return {r["client_id"]: (r["t_open"], r["t_total"]) for r in rows}
+
+
 def client_rows(filter_: str, sort: str, q: str, limit: int = 300):
     close_stale_sessions()
     now = timezone.now()
-    usage = usage_by_client(now - timedelta(days=30))
+    since = now - timedelta(days=30)
     latest = latest_stable_version()
-    qs = Client.objects.select_related("account").annotate(
-        t_open=Count("tickets", filter=~Q(tickets__status=TicketStatus.CLOSED)),
-        t_total=Count("tickets"),
-    )
+    qs = Client.objects.select_related("account")
     if q:
         digits = q.replace(" ", "")
         qs = qs.filter(
@@ -79,40 +144,51 @@ def client_rows(filter_: str, sort: str, q: str, limit: int = 300):
     elif filter_ == "guest":
         qs = qs.filter(account__isnull=True)
     elif filter_ == "tickets":
-        qs = qs.filter(t_open__gt=0)
+        qs = qs.filter(
+            Exists(
+                Ticket.objects.filter(
+                    client_id=OuterRef("pk"), status__in=[TicketStatus.OPEN, TicketStatus.PENDING]
+                )
+            )
+        )
     elif filter_ == "blocked":
         qs = qs.filter(blocked=True)
 
-    rows = []
-    for c in qs:
-        n, secs = usage.get(c.pk, (0, 0.0))
-        rows.append({
-            "id": c.rd_id,
-            "display": c.display_name,
-            "hostname": c.hostname,
-            "email": c.account.email if c.account_id else "",
-            "logged": c.account_id is not None,
-            "plan": c.account.plan if c.account_id else "free",
-            "online": c.online,
-            "last_seen": c.last_seen.isoformat() if c.last_seen else None,
-            "os": c.os,
-            "platform": c.platform,
-            "version": c.version,
-            "version_old": version_old(c.version, latest),
-            "ip": c.ip,
-            "mins_30d": round(secs / 60),
-            "sessions_30d": n,
-            "tickets_open": c.t_open,
-            "tickets_total": c.t_total,
-            "blocked": c.blocked,
-        })
+    # در مرتب‌سازی‌های پیش‌فرض (recent/tickets) صفحه‌بندی در SQL انجام می‌شود تا ۱۵۰ هزار ردیف در پایتون نیاید
+    if sort not in ("mins", "sessions"):
+        total_count = qs.count()
+        if sort == "tickets":
+            page = list(
+                qs.annotate(
+                    t_open=Count("tickets", filter=~Q(tickets__status=TicketStatus.CLOSED)),
+                    t_total=Count("tickets"),
+                ).order_by("-t_open", "-t_total", F("last_seen").desc(nulls_last=True), "pk")[:limit]
+            )
+            t_counts = {c.pk: (c.t_open, c.t_total) for c in page}
+        else:
+            page = list(qs.order_by(F("last_seen").desc(nulls_last=True), "pk")[:limit])
+            t_counts = _ticket_counts_for([c.pk for c in page])
+        usage = usage_by_client(since, client_ids=[c.pk for c in page], rd_ids=[c.rd_id for c in page])
+        results = [
+            _client_row_dict(c, *usage.get(c.pk, (0, 0.0)), latest, *t_counts.get(c.pk, (0, 0)))
+            for c in page
+        ]
+        return {"count": total_count, "results": results}
+
+    usage = usage_by_client(since)
+    qs = qs.annotate(
+        t_open=Count("tickets", filter=~Q(tickets__status=TicketStatus.CLOSED)),
+        t_total=Count("tickets"),
+    )
+    rows = [
+        _client_row_dict(c, *usage.get(c.pk, (0, 0.0)), latest, c.t_open, c.t_total)
+        for c in qs
+    ]
     sorters = {
-        "recent": lambda r: (not r["online"], -(datetime.fromisoformat(r["last_seen"]).timestamp() if r["last_seen"] else 0)),
         "mins": lambda r: -r["mins_30d"],
         "sessions": lambda r: -r["sessions_30d"],
-        "tickets": lambda r: (-r["tickets_open"], -r["tickets_total"]),
     }
-    rows.sort(key=sorters.get(sort, sorters["recent"]))
+    rows.sort(key=sorters[sort])
     return {"count": len(rows), "results": rows[:limit]}
 
 
@@ -122,10 +198,17 @@ def clients_summary():
     since = now - timedelta(days=30)
     total = Client.objects.count()
     active = Client.objects.filter(last_seen__gte=since)
-    active_n = active.count()
+    agg = active.aggregate(
+        active_n=Count("id"),
+        logged_n=Count("id", filter=Q(account__isnull=False)),
+    )
+    active_n = agg["active_n"]
+    logged_n = agg["logged_n"]
     usage = usage_by_client(since)
     total_secs = sum(secs for _, secs in usage.values())
-    platforms = Counter(c.platform or "نامشخص" for c in active.only("os"))
+    platforms = Counter()
+    for os_name, n in active.values_list("os").annotate(n=Count("id")):
+        platforms[platform_of(os_name) or "نامشخص"] += n
     return {
         "total": total,
         "new_7d": Client.objects.filter(first_seen__gte=now - timedelta(days=7)).count(),
@@ -133,7 +216,7 @@ def clients_summary():
             last_seen__gte=now - timedelta(seconds=settings.CLIENT_OFFLINE_AFTER_SECONDS)
         ).count(),
         "active_30d": active_n,
-        "logged_share": round(active.filter(account__isnull=False).count() / active_n * 100, 1) if active_n else None,
+        "logged_share": round(logged_n / active_n * 100, 1) if active_n else None,
         # میانگین دقیقه اتصال در روز برای هر کلاینت فعال
         "avg_daily_minutes": round(total_secs / 60 / active_n / 30, 1) if active_n else None,
         "sessions_30d": ConnSession.objects.filter(authorized_at__gte=since).count(),

@@ -17,10 +17,18 @@ x-db-env: &db-env
   POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
   POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
 
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "50m"
+    max-file: "5"
+
 services:
   db:
     image: postgres:16-alpine
     restart: unless-stopped
+    logging: *default-logging
+    command: ["postgres", "-c", "max_connections=200"]
     environment:
       <<: *db-env
       TZ: ${TZ:-Asia/Tehran}
@@ -39,6 +47,7 @@ services:
       network: host
       args: *build-proxy
     restart: unless-stopped
+    logging: *default-logging
     environment:
       <<: *db-env
       POSTGRES_HOST: db
@@ -51,6 +60,12 @@ services:
       RELEASE_MAX_FILE_MB: ${RELEASE_MAX_FILE_MB:-500}
       LOCAL_SERVER_NAME: ${LOCAL_SERVER_NAME:-dashboard-local}
       LOCAL_SERVER_REGION: ${LOCAL_SERVER_REGION:-محلی}
+      CLIENT_TOUCH_INTERVAL_SECONDS: ${CLIENT_TOUCH_INTERVAL_SECONDS:-300}
+      CLIENT_OFFLINE_AFTER_SECONDS: ${CLIENT_OFFLINE_AFTER_SECONDS:-420}
+      GUNICORN_WORKERS: ${GUNICORN_WORKERS:-4}
+      GUNICORN_THREADS: ${GUNICORN_THREADS:-8}
+      GUNICORN_MAX_REQUESTS: ${GUNICORN_MAX_REQUESTS:-50000}
+      GUNICORN_MAX_REQUESTS_JITTER: ${GUNICORN_MAX_REQUESTS_JITTER:-5000}
     volumes:
       - releases:/data/releases
       - static:/data/static
@@ -72,6 +87,7 @@ services:
       network: host
       args: *build-proxy
     restart: unless-stopped
+    logging: *default-logging
     environment:
       TZ: ${TZ:-Asia/Tehran}
     depends_on:
@@ -80,9 +96,15 @@ services:
   nginx:
     image: nginx:1.27-alpine
     restart: unless-stopped
+    logging: *default-logging
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
     ports:
       - "${HTTP_PORT:-8080}:80"
     volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
       - releases:/data/releases:ro
       - static:/data/static:ro
@@ -98,6 +120,7 @@ services:
       network: host
       args: *build-proxy
     restart: unless-stopped
+    logging: *default-logging
     pid: host
     environment:
       AGENT_URL: http://backend:8000/api/agent/ingest

@@ -51,13 +51,14 @@ def client_ip(request) -> str:
     return (request.META.get("HTTP_X_REAL_IP") or request.META.get("REMOTE_ADDR") or "")[:64]
 
 
-def device(data: dict, request, create: bool) -> tuple[Client | None, bool]:
+def device(data: dict, request, create: bool, only_fields: tuple[str, ...] = ()) -> tuple[Client | None, bool]:
     """کلاینت متناظر با (id, uuid). خروجی: (کلاینت، تازه ساخته شد؟). uuid نادرست → None."""
     rd_id = s(data, "id", 32)
     uuid = s(data, "uuid", 200)
     if not rd_id or not uuid:
         return None, False
-    client = Client.objects.select_related("account").filter(rd_id=rd_id).first()
+    qs = Client.objects.only(*only_fields) if only_fields else Client.objects
+    client = qs.filter(rd_id=rd_id).first()
     if client is None:
         if not create:
             return None, False
@@ -68,7 +69,7 @@ def device(data: dict, request, create: bool) -> tuple[Client | None, bool]:
                 )
             return client, True
         except IntegrityError:  # درخواست همزمان همین دستگاه
-            client = Client.objects.select_related("account").get(rd_id=rd_id)
+            client = qs.get(rd_id=rd_id)
     if not client.uuid_hash:
         # مالک «بازنشانی کلید دستگاه» را زده؛ اولین تماس بعدی uuid جدید را ثبت می‌کند
         client.uuid_hash = sha256(uuid)
@@ -80,16 +81,20 @@ def device(data: dict, request, create: bool) -> tuple[Client | None, bool]:
 
 
 def touch(client: Client, request, now=None):
-    """به‌روزرسانی آخرین تماس؛ برای کم کردن نوشتن، حداکثر هر ۱۰ ثانیه."""
+    """به‌روزرسانی آخرین تماس؛ برای کم کردن نوشتن، پیش‌فرض حداکثر هر ۵ دقیقه."""
     now = now or timezone.now()
     fields = []
-    if not client.last_seen or (now - client.last_seen).total_seconds() >= 10:
+    interval = max(0, settings.CLIENT_TOUCH_INTERVAL_SECONDS)
+    if not client.last_seen or (now - client.last_seen).total_seconds() >= interval:
         client.last_seen = now
         fields.append("last_seen")
     ip = client_ip(request)
     if ip and ip != client.ip:
         client.ip = ip
         fields.append("ip")
+        if "last_seen" not in fields:
+            client.last_seen = now
+            fields.append("last_seen")
     if fields:
         client.save(update_fields=fields)
 
@@ -108,7 +113,12 @@ class HeartbeatView(ClientView):
 
     def post(self, request):
         data = read_json(request)
-        client, created = device(data, request, create=True)
+        client, created = device(
+            data,
+            request,
+            create=True,
+            only_fields=("id", "uuid_hash", "ip", "last_seen", "sysinfo_at", "blocked"),
+        )
         if client is None:
             return JsonResponse({"error": "invalid id/uuid"}, status=401)
         now = timezone.now()

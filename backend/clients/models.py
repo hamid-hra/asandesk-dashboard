@@ -82,8 +82,8 @@ class Client(models.Model):
         Account, verbose_name="حساب واردشده", null=True, blank=True, on_delete=models.SET_NULL, related_name="clients"
     )
     blocked = models.BooleanField("مسدود", default=False)
-    first_seen = models.DateTimeField("اولین تماس", default=timezone.now)
-    last_seen = models.DateTimeField("آخرین تماس", null=True, blank=True)
+    first_seen = models.DateTimeField("اولین تماس", default=timezone.now, db_index=True)
+    last_seen = models.DateTimeField("آخرین تماس", null=True, blank=True, db_index=True)
     sysinfo_at = models.DateTimeField(null=True, blank=True, editable=False)
 
     class Meta:
@@ -155,7 +155,14 @@ class ConnSession(models.Model):
 
     class Meta:
         ordering = ["-started_at"]
-        indexes = [models.Index(fields=["client", "conn_id", "ended_at"])]
+        indexes = [
+            models.Index(fields=["client", "conn_id", "ended_at"]),
+            models.Index(
+                fields=["client", "started_at"],
+                condition=models.Q(ended_at__isnull=True),
+                name="connsession_open_client_idx",
+            ),
+        ]
 
     @property
     def duration(self) -> timedelta:
