@@ -17,10 +17,18 @@ x-db-env: &db-env
   POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
   POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
 
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "50m"
+    max-file: "5"
+
 services:
   db:
     image: postgres:16-alpine
     restart: unless-stopped
+    logging: *default-logging
+    command: ["postgres", "-c", "max_connections=200"]
     environment:
       <<: *db-env
       TZ: ${TZ:-Asia/Tehran}
@@ -39,6 +47,7 @@ services:
       network: host
       args: *build-proxy
     restart: unless-stopped
+    logging: *default-logging
     environment:
       <<: *db-env
       POSTGRES_HOST: db
@@ -57,13 +66,12 @@ services:
       FEEDBACK_MAX_TOTAL_MB: ${FEEDBACK_MAX_TOTAL_MB:-2048}
       LOCAL_SERVER_NAME: ${LOCAL_SERVER_NAME:-dashboard-local}
       LOCAL_SERVER_REGION: ${LOCAL_SERVER_REGION:-محلی}
-      # آدرس مخفی پنل؛ backend فقط برای فایل «اطلاعات ورود» کاربر تازه به آن نیاز دارد
-      PANEL_KEY: ${PANEL_KEY:-}
-      # آسان دسک وب (README: «آسان دسک وب»)
-      WEB_RENDEZVOUS_HOST: ${WEB_RENDEZVOUS_HOST:-rd.asandesk.ir}
-      WEB_RS_PUBLIC_KEY: ${WEB_RS_PUBLIC_KEY:-joRoqzc0SDOHe61V9WrRORk4PqBVzBntfGtzveM3h8M=}
-      WEB_RELAY_WS_MAP: ${WEB_RELAY_WS_MAP:-}
-      WEB_DOWNLOAD_URL: ${WEB_DOWNLOAD_URL:-https://asandesk.ir/download}
+      CLIENT_TOUCH_INTERVAL_SECONDS: ${CLIENT_TOUCH_INTERVAL_SECONDS:-300}
+      CLIENT_OFFLINE_AFTER_SECONDS: ${CLIENT_OFFLINE_AFTER_SECONDS:-420}
+      GUNICORN_WORKERS: ${GUNICORN_WORKERS:-4}
+      GUNICORN_THREADS: ${GUNICORN_THREADS:-8}
+      GUNICORN_MAX_REQUESTS: ${GUNICORN_MAX_REQUESTS:-50000}
+      GUNICORN_MAX_REQUESTS_JITTER: ${GUNICORN_MAX_REQUESTS_JITTER:-5000}
     volumes:
       - releases:/data/releases
       - static:/data/static
@@ -109,6 +117,7 @@ services:
       network: host
       args: *build-proxy
     restart: unless-stopped
+    logging: *default-logging
     environment:
       TZ: ${TZ:-Asia/Tehran}
     depends_on:
@@ -117,17 +126,15 @@ services:
   nginx:
     image: nginx:1.27-alpine
     restart: unless-stopped
-    # entrypoint.sh از PANEL_KEY فایل آدرس مخفی را می‌نویسد و بعد nginx را اجرا می‌کند (README: «آدرس مخفی پنل»)
-    entrypoint: ["/bin/sh", "/gate/entrypoint.sh"]
-    environment:
-      PANEL_KEY: ${PANEL_KEY:-}
-      # آسان دسک وب: نشانی داخلی سرور شناسه و رله‌ها (nginx/gate/web-hbbs.sh، docs/ASANDESK-WEB.md)
-      HBBS_LAN_IP: ${HBBS_LAN_IP:-}
-      HBBR_LAN_IP: ${HBBR_LAN_IP:-}
-      WEB_RELAY_LAN: ${WEB_RELAY_LAN:-}
+    logging: *default-logging
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
     ports:
       - "${HTTP_PORT:-8080}:80"
     volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
       # شبکه‌های CDN برای خواندن آدرس واقعی بازدیدکننده (scripts/update-cdn-ips.sh)
       - ./nginx/cdn-ips.conf:/etc/nginx/cdn-ips.conf:ro
@@ -188,8 +195,8 @@ services:
       network: host
       args: *build-proxy
     restart: unless-stopped
-    security_opt:
-      - no-new-privileges:true
+    logging: *default-logging
+    pid: host
     environment:
       TZ: ${TZ:-Asia/Tehran}
       # پروکسی HTTP برای git (گرفتن نسخهٔ جدید از GitHub)؛ پیش‌فرض همان BUILD_PROXY

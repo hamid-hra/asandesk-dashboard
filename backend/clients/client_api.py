@@ -60,26 +60,14 @@ def client_ip(request) -> str:
     return request_ip(request)
 
 
-def sessions_to_reconcile(client_id, now):
-    return ConnSession.objects.filter(
-        client_id=client_id, ended_at__isnull=True, started_at__lt=now - timedelta(seconds=30)
-    )
-
-
-def device(data: dict, request, create: bool, *, heartbeat_at=None) -> tuple[Client | None, bool]:
+def device(data: dict, request, create: bool, only_fields: tuple[str, ...] = ()) -> tuple[Client | None, bool]:
     """کلاینت متناظر با (id, uuid). خروجی: (کلاینت، تازه ساخته شد؟). uuid نادرست → None."""
     rd_id = s(data, "id", 32)
     uuid = s(data, "uuid", 200)
     if not rd_id or not uuid:
         return None, False
-    if heartbeat_at is None:
-        clients = Client.objects.select_related("account")
-    else:
-        clients = Client.objects.only(
-            "rd_id", "uuid_hash", "blocked", "legacy", "last_seen",
-            "share_location", "ip", "sysinfo_at", "revoked_at",
-        ).annotate(has_sessions_to_reconcile=Exists(sessions_to_reconcile(OuterRef("pk"), heartbeat_at)))
-    client = clients.filter(rd_id=rd_id).first()
+    qs = Client.objects.only(*only_fields) if only_fields else Client.objects
+    client = qs.filter(rd_id=rd_id).first()
     if client is None:
         if not create:
             return None, False
@@ -96,7 +84,7 @@ def device(data: dict, request, create: bool, *, heartbeat_at=None) -> tuple[Cli
                 )
             return client, True
         except IntegrityError:  # درخواست همزمان همین دستگاه
-            client = clients.get(rd_id=rd_id)
+            client = qs.get(rd_id=rd_id)
     if not client.uuid_hash:
         # مالک «بازنشانی کلید دستگاه» را زده؛ اولین تماس بعدی uuid جدید را ثبت می‌کند
         client.uuid_hash = sha256(uuid)
@@ -112,27 +100,23 @@ def device(data: dict, request, create: bool, *, heartbeat_at=None) -> tuple[Cli
     return client, False
 
 
-def machine_is_blocked(uuid_hash: str) -> bool:
-    """Is any known device with this machine uuid blocked?"""
-    return bool(uuid_hash) and Client.objects.filter(uuid_hash=uuid_hash, blocked=True).exists()
-
-
-def touch(client: Client, request, now=None, *, presence_cutoff=None):
-    """به‌روزرسانی آخرین تماس و IP در صورت نیاز."""
+def touch(client: Client, request, now=None):
+    """به‌روزرسانی آخرین تماس؛ برای کم کردن نوشتن، پیش‌فرض حداکثر هر ۵ دقیقه."""
     now = now or timezone.now()
-    cutoff = now - timedelta(seconds=10)
-    if presence_cutoff is not None:
-        cutoff = min(cutoff, presence_cutoff)
-    if client.last_seen is None or client.last_seen <= cutoff:
-        # Workers can load the same old value concurrently; recheck it in the UPDATE.
-        updated = Client.objects.filter(pk=client.pk).filter(Q(last_seen__isnull=True) | Q(last_seen__lte=cutoff))
-        if updated.update(last_seen=now):
-            client.last_seen = now
-    # IP فقط با اجازهٔ کاربر (کلید موقعیت در کلاینت؛ SysinfoView)
-    ip = client_ip(request) if client.share_location else ""
+    fields = []
+    interval = max(0, settings.CLIENT_TOUCH_INTERVAL_SECONDS)
+    if not client.last_seen or (now - client.last_seen).total_seconds() >= interval:
+        client.last_seen = now
+        fields.append("last_seen")
+    ip = client_ip(request)
     if ip and ip != client.ip:
-        if Client.objects.filter(pk=client.pk, share_location=True).exclude(ip=ip).update(ip=ip):
-            client.ip = ip
+        client.ip = ip
+        fields.append("ip")
+        if "last_seen" not in fields:
+            client.last_seen = now
+            fields.append("last_seen")
+    if fields:
+        client.save(update_fields=fields)
 
 
 def text(body: str, status=200):
@@ -149,8 +133,12 @@ class HeartbeatView(ClientView):
 
     def post(self, request):
         data = read_json(request)
-        now = timezone.now()
-        client, created = device(data, request, create=True, heartbeat_at=now)
+        client, created = device(
+            data,
+            request,
+            create=True,
+            only_fields=("id", "uuid_hash", "ip", "last_seen", "sysinfo_at", "blocked"),
+        )
         if client is None:
             return JsonResponse({"error": "invalid id/uuid"}, status=401)
         touch(client, request, now, presence_cutoff=presence_refresh_cutoff(now))

@@ -101,6 +101,7 @@ DATABASES = {
         "HOST": env("POSTGRES_HOST", "localhost"),
         "PORT": env("POSTGRES_PORT", "5432"),
         "CONN_MAX_AGE": 60,
+        "CONN_HEALTH_CHECKS": True,
     }
 }
 
@@ -155,46 +156,10 @@ ACTIVITY_KEEP_DAYS = int(env("ACTIVITY_KEEP_DAYS", "180"))
 METRICS_RETENTION_DAYS = int(env("METRICS_RETENTION_DAYS", "90"))
 SERVER_OFFLINE_AFTER_SECONDS = int(env("SERVER_OFFLINE_AFTER_SECONDS", "120"))
 
-# کلاینت‌ها: heartbeat هر ۱۵ ثانیه است؛ بعد از این مدت بدون تماس «آفلاین» حساب می‌شوند
-CLIENT_OFFLINE_AFTER_SECONDS = int(env("CLIENT_OFFLINE_AFTER_SECONDS", "60"))
-# «ارسال بازخورد» اپلیکیشن: متن + لاگ فشرده (gzip+base64) در یک درخواست JSON
-CLIENT_FEEDBACK_PER_HOUR = int(env("CLIENT_FEEDBACK_PER_HOUR", "5"))
-# سقف به‌ازای هر آدرس IP (دستگاه را مهاجم می‌سازد، پس سقف هر دستگاه کافی نیست): دستگاه تازه و بازخورد در ساعت
-CLIENT_NEW_DEVICES_PER_IP_HOUR = int(env("CLIENT_NEW_DEVICES_PER_IP_HOUR", "100"))
-CLIENT_FEEDBACK_PER_IP_HOUR = int(env("CLIENT_FEEDBACK_PER_IP_HOUR", "30"))
-# دلیل اتصال‌های ناموفق که اپ گزارش می‌دهد: سقف هر دستگاه در ساعت و چند روز نگه‌داری (۰ = همیشه)
-CLIENT_CONN_FAILURES_PER_HOUR = int(env("CLIENT_CONN_FAILURES_PER_HOUR", "120"))
-CONN_FAILURE_KEEP_DAYS = int(env("CONN_FAILURE_KEEP_DAYS", "90"))
-# سقف کل فضای لاگ و تصویر بازخوردها؛ بعد از آن فقط متن بازخورد ذخیره می‌شود
-FEEDBACK_MAX_TOTAL_BYTES = int(env("FEEDBACK_MAX_TOTAL_MB", "2048")) * 1024 * 1024
-# بدنه: متن + لاگ (تا ~۲ مگابایت base64) + حداکثر ۳ تصویر (اپ هرکدام را زیر ~۰٫۶ مگابایت نگه می‌دارد)
-FEEDBACK_MAX_BODY = 8 * 1024 * 1024
-# سقف حجم لاگِ بازشده؛ جلوی فایل فشردهٔ مخرب (zip bomb) را می‌گیرد
-FEEDBACK_MAX_LOG_BYTES = int(env("FEEDBACK_MAX_LOG_MB", "10")) * 1024 * 1024
-# تصویرهای پیوست بازخورد: تعداد و سقف حجم هر تصویر (بعد از base64)
-FEEDBACK_MAX_IMAGES = 3
-FEEDBACK_MAX_IMAGE_BYTES = int(env("FEEDBACK_MAX_IMAGE_MB", "2")) * 1024 * 1024
-# Django بدنهٔ بزرگ‌تر از این را قبل از خواندن request.body رد می‌کند (پیش‌فرض ۲٫۵ مگابایت)
-DATA_UPLOAD_MAX_MEMORY_SIZE = FEEDBACK_MAX_BODY + 1024 * 1024
-
-# آسان دسک وب (web.asandesk.ir؛ backend/webusers). برنامهٔ وب این مقادیر را از /api/web/config می‌خواند.
-# کلید عمومی سرور شناسه (همان ORG_PUBLIC_KEY برنامهٔ دسکتاپ؛ id_ed25519.pub روی سرور hbbs)
-WEB_RS_PUBLIC_KEY = env("WEB_RS_PUBLIC_KEY", "joRoqzc0SDOHe61V9WrRORk4PqBVzBntfGtzveM3h8M=")
-# نشانی وب‌سوکت سرور شناسه و رله از دید مرورگر (nginx همین مسیرها را به 21118 و 21119 می‌رساند)
-WEB_ID_WS = env("WEB_ID_WS", "/ws/id")
-WEB_RELAY_WS = env("WEB_RELAY_WS", "/ws/relay")
-# اگر چند رله دارید: «نام رله=نشانی وب‌سوکت» با کاما، مثلا relay2.asandesk.ir=wss://relay2.asandesk.ir/ws/relay
-WEB_RELAY_WS_MAP = dict(x.split("=", 1) for x in env_list("WEB_RELAY_WS_MAP", "") if "=" in x)
-# رله‌هایی که زیر این دامنه‌اند از مسیر /ws/relay/<نام رله> در nginx می‌گذرند (hbbs چند رله را می‌چرخاند)
-WEB_RELAY_DOMAIN = env("WEB_RELAY_DOMAIN", "asandesk.ir")
-# درگاه وب (webgw): کد کاربر وب را در سرور شناسه ثبت می‌کند تا دیگران بتوانند صفحه‌اش را ببینند
-WEB_GW_WS = env("WEB_GW_WS", "/ws/gw")
-WEB_RENDEZVOUS_HOST = env("WEB_RENDEZVOUS_HOST", "rd.asandesk.ir")
-WEB_DOWNLOAD_URL = env("WEB_DOWNLOAD_URL", "https://asandesk.ir/download")
-# سرویس web داخل docker compose؛ پنل نسخهٔ در حال اجرای کلاینت وب را از /version.json آن می‌خواند
-WEB_APP_URL = env("WEB_APP_URL", "http://web")
-WEB_SIGNUPS_PER_IP_HOUR = int(env("WEB_SIGNUPS_PER_IP_HOUR", "10"))
-WEB_LOGINS_PER_IP_MINUTE = int(env("WEB_LOGINS_PER_IP_MINUTE", "10"))
+# کلاینت‌ها: برای کاهش فشار نوشتن روی دیتابیس، آخرین تماس حداکثر هر ۵ دقیقه ذخیره می‌شود
+CLIENT_TOUCH_INTERVAL_SECONDS = int(env("CLIENT_TOUCH_INTERVAL_SECONDS", "300"))
+CLIENT_OFFLINE_AFTER_SECONDS = int(env("CLIENT_OFFLINE_AFTER_SECONDS", "420"))
+CLIENT_TICKETS_PER_HOUR = int(env("CLIENT_TICKETS_PER_HOUR", "5"))
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 

@@ -74,14 +74,12 @@ BUILD_PROXY=http://127.0.0.1:10809 docker compose up -d --build
 | `GIT_PROXY` | خالی (همان `BUILD_PROXY`) | پروکسی HTTP برای گرفتن نسخهٔ جدید پنل از GitHub در «به‌روزرسانی پنل» |
 | `ACTIVITY_KEEP_DAYS` | `180` | ردیف‌های لاگ فعالیت بعد از این تعداد روز پاک می‌شوند (`0` = هرگز) |
 | `RELEASE_MAX_FILE_MB` | `500` | حداکثر حجم هر فایل نصب |
-| `CLIENT_OFFLINE_AFTER_SECONDS` | `60` | کلاینت بعد از این مدت بدون heartbeat «آفلاین» است |
-| `CLIENT_FEEDBACK_PER_HOUR` | `5` | حداکثر بازخورد هر دستگاه در ساعت |
-| `FEEDBACK_MAX_LOG_MB` | `10` | سقف حجم لاگِ بازشده‌ای که همراه یک بازخورد ذخیره می‌شود |
-| `CLIENT_CONN_FAILURES_PER_HOUR` | `120` | حداکثر گزارش «اتصال ناموفق» هر دستگاه در ساعت |
-| `CONN_FAILURE_KEEP_DAYS` | `90` | گزارش‌های اتصال ناموفق بعد از این تعداد روز پاک می‌شوند (`0` = هرگز) |
-| `RELEASE_LINK_DOMAIN` | `asandesk.ir` | لینک دانلود نسخه فقط روی این دامنه و زیردامنه‌هایش پذیرفته می‌شود |
-| `RELEASE_LINK_TOTAL_TIMEOUT` | `540` | حداکثر ثانیه برای دانلود هر فایل از لینک |
-| `RELEASE_LINK_ALLOW_PRIVATE` | `0` | `1` یعنی لینکی که به آدرس خصوصی برسد هم دانلود شود (فقط برای آزمایش) |
+| `CLIENT_TOUCH_INTERVAL_SECONDS` | `300` | حداقل فاصلهٔ به‌روزرسانی `last_seen` کلاینت در دیتابیس (ثانیه) |
+| `CLIENT_OFFLINE_AFTER_SECONDS` | `420` | کلاینت بعد از این مدت بدون تماس «آفلاین» است |
+| `CLIENT_TICKETS_PER_HOUR` | `5` | حداکثر تیکت جدید هر دستگاه در ساعت |
+| `GUNICORN_WORKERS` | `4` | تعداد ورکرهای Gunicorn |
+| `GUNICORN_THREADS` | `8` | تعداد ترد هر ورکر Gunicorn (`gthread`) |
+| `GUNICORN_MAX_REQUESTS` | `50000` | سقف درخواست پیش از ری‌استارت خودکار ورکر |
 
 > برای ریست کامل (حذف دیتابیس، فایل‌ها و حساب مالک): `docker compose down -v`
 
