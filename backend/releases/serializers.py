@@ -29,7 +29,8 @@ class ReleaseSerializer(serializers.ModelSerializer):
     class Meta:
         model = Release
         fields = ("id", "version", "channel", "date", "published_on", "platforms", "notes", "mandatory",
-                  "rollout", "downloads", "devices", "build", "message", "notice_title", "maintenance", "enabled",
+                  "rollout", "downloads", "devices", "build", "min_version", "why_update", "message",
+                  "notice_title", "maintenance", "enabled",
                   "bale_url", "bale_id", "update_warnings",
                   "assets", "created_at")
 
@@ -68,10 +69,25 @@ def clean_notes(v: str) -> str:
     return "\n".join(lines)
 
 
+def clean_min_version(v: str) -> str:
+    from .services import CLIENT_VERSION_RE
+
+    v = v.strip()
+    if v and not CLIENT_VERSION_RE.match(v):
+        raise serializers.ValidationError("حداقل نسخه مجاز باید سه یا چهاربخشی عددی باشد (مثال: 1.5.5).")
+    return v
+
+
+def clean_why_update(v: str) -> str:
+    return v.strip()[:2000]
+
+
 class ReleaseUpdateSerializer(serializers.Serializer):
     """ویرایش فیلدهای update.json بعد از انتشار (پیام، حالت تعمیر، فعال بودن، …)."""
 
     build = serializers.IntegerField(min_value=0, max_value=2**31 - 1, required=False)
+    min_version = serializers.CharField(max_length=32, allow_blank=True, required=False)
+    why_update = serializers.CharField(max_length=2000, allow_blank=True, required=False)
     mandatory = serializers.BooleanField(required=False)
     message = serializers.CharField(max_length=500, allow_blank=True, required=False)
     notice_title = serializers.CharField(max_length=60, allow_blank=True, required=False)
@@ -83,6 +99,12 @@ class ReleaseUpdateSerializer(serializers.Serializer):
 
     def validate_notes(self, v):
         return clean_notes(v)
+
+    def validate_min_version(self, v):
+        return clean_min_version(v)
+
+    def validate_why_update(self, v):
+        return clean_why_update(v)
 
     def validate_bale_url(self, v):
         return clean_bale_url(v)
@@ -119,6 +141,8 @@ class ReleaseCreateSerializer(serializers.Serializer):
     files = serializers.ListField(child=serializers.FileField(), required=False, default=list)
     # فیلدهای update.json
     build = serializers.IntegerField(min_value=0, max_value=2**31 - 1, required=False, default=0)
+    min_version = serializers.CharField(max_length=32, allow_blank=True, required=False, default="")
+    why_update = serializers.CharField(max_length=2000, allow_blank=True, required=False, default="")
     message = serializers.CharField(max_length=500, allow_blank=True, required=False, default="")
     notice_title = serializers.CharField(max_length=60, allow_blank=True, required=False, default="")
     maintenance = serializers.BooleanField(default=False)
@@ -155,6 +179,12 @@ class ReleaseCreateSerializer(serializers.Serializer):
 
     def validate_notes(self, v):
         return clean_notes(v)
+
+    def validate_min_version(self, v):
+        return clean_min_version(v)
+
+    def validate_why_update(self, v):
+        return clean_why_update(v)
 
     def validate_message(self, v):
         return v.strip()

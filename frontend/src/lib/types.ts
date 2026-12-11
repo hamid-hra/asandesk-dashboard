@@ -180,6 +180,8 @@ export interface Release {
   devices: number;
   /** فیلدهای فایل update.json که اپلیکیشن می‌خواند */
   build: number;
+  min_version: string;
+  why_update: string;
   message: string;
   /** متن روی چیپ نارنجی اپلیکیشن در حالت تعمیر؛ خالی یعنی متن پیش‌فرض */
   notice_title: string;

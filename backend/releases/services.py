@@ -174,6 +174,7 @@ def update_manifest(release: Release) -> dict:
     data = {
         "app": "AsanDesk",
         "version": release.version,
+        "min_version": release.min_version,
         "build": release.build,
         "force_update": release.mandatory,
     }
@@ -184,6 +185,7 @@ def update_manifest(release: Release) -> dict:
         {
             "downloads": downloads,
             "release_notes": "\n".join(release.notes_list),
+            "why_update": release.why_update,
             "message": release.message,
             "notice_title": release.notice_title,
             "maintenance": release.maintenance,
@@ -201,6 +203,8 @@ def update_warnings(release: Release) -> list[str]:
     out = []
     if not CLIENT_VERSION_RE.match(release.version):
         out.append("اپلیکیشن فقط نسخه‌های سه یا چهاربخشی عددی (مثل 1.4.9.4) را می‌شناسد.")
+    if release.min_version and not CLIENT_VERSION_RE.match(release.min_version):
+        out.append("حداقل نسخه مجاز باید سه یا چهاربخشی عددی باشد تا مسدودسازی نسخه‌های قدیمی اعمال شود.")
     downloads = update_manifest(release)["downloads"]
     if not downloads:
         out.append("برای ویندوز یا لینوکس لینک دانلود ندارد؛ اپلیکیشن فقط پیام را نشان می‌دهد.")

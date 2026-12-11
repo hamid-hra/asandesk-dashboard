@@ -29,6 +29,8 @@ function Editor({ release, onSaved }: { release: Release; onSaved: () => void })
   const { user } = useAuth();
   const flash = useToast();
   const [build, setBuild] = useState(String(release.build || ""));
+  const [minVersion, setMinVersion] = useState(release.min_version || "");
+  const [whyUpdate, setWhyUpdate] = useState(release.why_update || "");
   const [message, setMessage] = useState(release.message);
   const [noticeTitle, setNoticeTitle] = useState(release.notice_title);
   const [mandatory, setMandatory] = useState(release.mandatory);
@@ -46,12 +48,26 @@ function Editor({ release, onSaved }: { release: Release; onSaved: () => void })
 
   const save = async () => {
     if (build.trim() && !/^\d{1,9}$/.test(build.trim())) return setError("شماره بیلد باید عدد باشد.");
+    if (minVersion.trim() && !/^\d+\.\d+\.\d+(\.\d+)?$/.test(minVersion.trim())) {
+      return setError("حداقل نسخه مجاز باید سه یا چهاربخشی عددی باشد (مثال: 1.5.5).");
+    }
     setBusy(true);
     setError("");
     try {
       await api<Release>(`/api/releases/${encodeURIComponent(release.version)}`, {
         method: "PATCH",
-        body: { build: Number(build.trim() || 0), message: message.trim(), notice_title: noticeTitle.trim(), mandatory, maintenance, enabled, bale_url: baleUrl.trim(), bale_id: baleId.trim() },
+        body: {
+          build: Number(build.trim() || 0),
+          min_version: minVersion.trim(),
+          why_update: whyUpdate.trim(),
+          message: message.trim(),
+          notice_title: noticeTitle.trim(),
+          mandatory,
+          maintenance,
+          enabled,
+          bale_url: baleUrl.trim(),
+          bale_id: baleId.trim(),
+        },
       });
       await mutate();
       onSaved();
@@ -87,11 +103,20 @@ function Editor({ release, onSaved }: { release: Release; onSaved: () => void })
       </div>
       <div className={s.two}>
         <label className={s.field}>
+          <span className={s.label}>حداقل نسخه مجاز برای مسدودسازی قدیمی‌ها</span>
+          <input dir="ltr" className={`${s.input} mono`} value={minVersion} maxLength={32} disabled={!canEdit} placeholder="خالی = بدون مسدودسازی (مثال: 1.5.5)" onChange={(e) => setMinVersion(e.target.value)} />
+          <span className={s.hint}>کلاینت‌های قدیمی‌تر از این نسخه فقط از طریق فایل CDN مسدود می‌شوند و باید به‌روزرسانی کنند</span>
+        </label>
+        <label className={s.field}>
           <span className={s.label}>عنوان چیپ نارنجی</span>
           <input className={s.input} value={noticeTitle} maxLength={60} disabled={!canEdit} placeholder="خالی: سرویس در حال تعمیر است" onChange={(e) => setNoticeTitle(e.target.value)} />
           <span className={s.hint}>متن روی خود چیپ نوار عنوان اپلیکیشن؛ پیام بالا بعد از کلیک نشان داده می‌شود</span>
         </label>
       </div>
+      <label className={s.field}>
+        <span className={s.label}>چرا به‌روزرسانی به نسخه جدید بهتر است</span>
+        <textarea className={s.input} style={{ minHeight: 74, padding: "10px 12px", resize: "vertical" }} value={whyUpdate} maxLength={2000} disabled={!canEdit} placeholder="توضیح مزایای نسخه جدید (در صفحه مسدودسازی و پنجره به‌روزرسانی نمایش داده می‌شود)" onChange={(e) => setWhyUpdate(e.target.value)} />
+      </label>
       <div className={s.two}>
         <label className={s.field}>
           <span className={s.label}>لینک کانال بله</span>

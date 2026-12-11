@@ -57,6 +57,10 @@ class Release(models.Model):
     downloads = models.PositiveIntegerField("دانلود", default=0)
     # فیلدهای فایل update.json که اپلیکیشن می‌خواند (mandatory همان force_update است)
     build = models.PositiveIntegerField("شمارهٔ بیلد", default=0)
+    # حداقل نسخه مجاز؛ کلاینت‌های قدیمی‌تر از این نسخه تا زمان به‌روزرسانی مسدود می‌شوند
+    min_version = models.CharField("حداقل نسخه مجاز", max_length=32, blank=True, default="")
+    # توضیح برای کاربر که چرا به‌روزرسانی به نسخه جدید بهتر است
+    why_update = models.TextField("دلیل به‌روزرسانی", blank=True, default="")
     message = models.CharField("پیام به کاربران", max_length=500, blank=True)
     # متن روی چیپ نارنجی (حالت تعمیر) در اپلیکیشن؛ خالی یعنی متن پیش‌فرض «سرویس در حال تعمیر است»
     notice_title = models.CharField("عنوان اعلان", max_length=60, blank=True)
