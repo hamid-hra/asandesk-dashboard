@@ -74,10 +74,16 @@ BUILD_PROXY=http://127.0.0.1:10809 docker compose up -d --build
 | `GIT_PROXY` | خالی (همان `BUILD_PROXY`) | پروکسی HTTP برای گرفتن نسخهٔ جدید پنل از GitHub در «به‌روزرسانی پنل» |
 | `ACTIVITY_KEEP_DAYS` | `180` | ردیف‌های لاگ فعالیت بعد از این تعداد روز پاک می‌شوند (`0` = هرگز) |
 | `RELEASE_MAX_FILE_MB` | `500` | حداکثر حجم هر فایل نصب |
-| `CLIENT_TOUCH_INTERVAL_SECONDS` | `300` | حداقل فاصلهٔ به‌روزرسانی `last_seen` کلاینت در دیتابیس (ثانیه) |
-| `CLIENT_OFFLINE_AFTER_SECONDS` | `420` | کلاینت بعد از این مدت بدون تماس «آفلاین» است |
-| `CLIENT_TICKETS_PER_HOUR` | `5` | حداکثر تیکت جدید هر دستگاه در ساعت |
-| `GUNICORN_WORKERS` | `4` | تعداد ورکرهای Gunicorn |
+| `CLIENT_TOUCH_INTERVAL_SECONDS` | `1800` | حداقل فاصلهٔ به‌روزرسانی `last_seen` کلاینت در دیتابیس (ثانیه) |
+| `CLIENT_OFFLINE_AFTER_SECONDS` | `4200` | کلاینت بعد از این مدت بدون heartbeat «آفلاین» است |
+| `CLIENT_FEEDBACK_PER_HOUR` | `5` | حداکثر بازخورد هر دستگاه در ساعت |
+| `FEEDBACK_MAX_LOG_MB` | `10` | سقف حجم لاگِ بازشده‌ای که همراه یک بازخورد ذخیره می‌شود |
+| `CLIENT_CONN_FAILURES_PER_HOUR` | `120` | حداکثر گزارش «اتصال ناموفق» هر دستگاه در ساعت |
+| `CONN_FAILURE_KEEP_DAYS` | `90` | گزارش‌های اتصال ناموفق بعد از این تعداد روز پاک می‌شوند (`0` = هرگز) |
+| `RELEASE_LINK_DOMAIN` | `asandesk.ir` | لینک دانلود نسخه فقط روی این دامنه و زیردامنه‌هایش پذیرفته می‌شود |
+| `RELEASE_LINK_TOTAL_TIMEOUT` | `540` | حداکثر ثانیه برای دانلود هر فایل از لینک |
+| `RELEASE_LINK_ALLOW_PRIVATE` | `0` | `1` یعنی لینکی که به آدرس خصوصی برسد هم دانلود شود (فقط برای آزمایش) |
+| `WEB_CONCURRENCY` | `4` | تعداد ورکرهای Gunicorn (همچنین `GUNICORN_WORKERS`) |
 | `GUNICORN_THREADS` | `8` | تعداد ترد هر ورکر Gunicorn (`gthread`) |
 | `GUNICORN_MAX_REQUESTS` | `50000` | سقف درخواست پیش از ری‌استارت خودکار ورکر |
 
@@ -391,7 +397,7 @@ POST /api/client/conn-failure   {"id", "uuid", "peer": شناسه‌ای که م
 * **ورود پنل** به‌ازای آدرسی که nginx دیده محدود می‌شود، نه سرآیندی که کاربر می‌نویسد (`accounts/throttles.py`).
 * **مسدودسازی ماشین.** حکم «مسدود» برای همهٔ شناسه‌هایی است که `uuid` (شناسهٔ ماشین) یکسان دارند؛ نصب دوباره شناسهٔ تازه می‌دهد ولی مسدود می‌ماند. رفع مسدودیت هم همهٔ آن‌ها را آزاد می‌کند. (ماشین‌های مجازی کپی‌شده از یک تصویر ممکن است `uuid` یکسان داشته باشند.)
 * **سرآیندهای امنیتی** (CSP، `nosniff`، `Referrer-Policy`، HSTS فقط وقتی کاربر با https آمده) را nginx می‌دهد. وقتی پنل را همیشه با https باز می‌کنید `SECURE_COOKIES=1` را در `.env` بگذارید.
-* **ظرفیت.** gunicorn با `gthread`، تعداد پردازه و نخ از `WEB_CONCURRENCY` (۴) و `GUNICORN_THREADS` (۴).
+* **ظرفیت.** gunicorn با `gthread`، تعداد پردازه و نخ از `WEB_CONCURRENCY` (۴) و `GUNICORN_THREADS` (۸).
 * **امضای update.json.** داشبورد برای `update.json` یک امضای Ed25519 جداگانه می‌سازد (`update.json.sig`؛ کلید فقط در volume رازها می‌ماند و `python manage.py update_signing_key` کلید عمومی را نشان می‌دهد). کلید عمومی را در `src/asandesk.rs` (`UPDATE_SIGNING_KEYS`) بگذارید و برنامه را دوباره بسازید؛ از آن نسخه به بعد برنامه update.json بدون امضای درست را نادیده می‌گیرد. هر بار update.json را روی CDN می‌گذارید `update.json.sig` را هم بگذارید. **از فایل `secrets/update_signing_key` یک نسخهٔ پشتیبان آفلاین نگه دارید** (`python manage.py update_signing_key --private`)؛ اگر کلید گم شود برنامه‌های نصب‌شده دیگر به‌روزرسانی را قبول نمی‌کنند.
 
 ## مانیتورینگ و هشدارها

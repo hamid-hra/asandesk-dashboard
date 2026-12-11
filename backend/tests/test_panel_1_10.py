@@ -74,7 +74,7 @@ def test_tickets_filter_counts_only_new_feedback():
 @pytest.mark.django_db
 def test_sort_direction_and_defaults():
     device("1", "Bravo", version="1.4.10.1", seen_ago=timedelta(hours=5))
-    device("2", "alpha", version="1.4.9.3", seen_ago=timedelta(hours=1))
+    device("2", "alpha", version="1.4.9.3", seen_ago=timedelta(hours=2))
     device("3", "charlie", version="", seen_ago=timedelta(hours=9))
     now = timezone.now()
     for cid, n in ((1, 3), (2, 1)):  # شمار نشست‌ها

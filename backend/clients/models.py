@@ -13,9 +13,11 @@ def sha256(value: str) -> str:
 
 
 def presence_refresh_cutoff(now):
-    # Reports usually arrive every 15 seconds. Leave two report intervals before
-    # the offline deadline, and cap the staleness of the stored last contact.
-    seconds = min(25, max(0, settings.CLIENT_OFFLINE_AFTER_SECONDS - 30))
+    # Limit database last_seen writes to at most once per CLIENT_TOUCH_INTERVAL_SECONDS,
+    # while staying safely inside CLIENT_OFFLINE_AFTER_SECONDS so active devices stay online.
+    offline = max(0, settings.CLIENT_OFFLINE_AFTER_SECONDS)
+    margin = min(120, offline // 2)
+    seconds = min(max(0, settings.CLIENT_TOUCH_INTERVAL_SECONDS), max(0, offline - margin))
     return now - timedelta(seconds=seconds)
 
 
@@ -95,8 +97,10 @@ class Client(models.Model):
         Account, verbose_name="حساب واردشده", null=True, blank=True, on_delete=models.SET_NULL, related_name="clients"
     )
     blocked = models.BooleanField("مسدود", default=False)
-    first_seen = models.DateTimeField("اولین تماس", default=timezone.now, db_index=True)
-    last_seen = models.DateTimeField("آخرین تماس", null=True, blank=True, db_index=True)
+    # اولین باری که دستگاهِ مسدود گزارش داد اطلاعات سرور را از روی خودش برداشته است (heartbeat با revoked=true)
+    revoked_at = models.DateTimeField("زمان پاک شدن اطلاعات سرور", null=True, blank=True, editable=False)
+    first_seen = models.DateTimeField("اولین تماس", default=timezone.now)
+    last_seen = models.DateTimeField("آخرین تماس", null=True, blank=True)
     sysinfo_at = models.DateTimeField(null=True, blank=True, editable=False)
     # دستگاهی که فقط از دیتابیس سرور شناسه (hbbs) شناخته شده و هنوز به API گزارش نداده است (نسخهٔ قدیمی برنامه).
     # با اولین heartbeat/sysinfo درست (uuid یکسان) به کلاینت عادی تبدیل می‌شود.

@@ -6,14 +6,17 @@ from datetime import datetime, time, timedelta
 
 from django.conf import settings
 from django.db import connection
-from django.db.models import Count, Exists, F, OuterRef, Q, Subquery
+from django.db.models import (
+    Case, CharField, Count, Exists, F, Func, IntegerField, OuterRef, Q, Subquery, Value, When,
+)
+from django.db.models.functions import Coalesce, Lower, NullIf, TruncDate
 from django.utils import timezone
 
 from monitoring.models import monitored_servers
 from releases.models import Channel
 from releases.services import latest_release
 
-from .models import Client, ConnSession, Ticket, TicketStatus, platform_of
+from .models import CONN_FAILURE_GROUPS, Client, ConnFailure, ConnSession, Ticket, TicketStatus, platform_of
 
 
 def close_stale_sessions():
@@ -89,49 +92,113 @@ def version_old(version: str, latest: str | None) -> bool:
     return bool(latest and version and "-" not in version and version != latest)
 
 
-def _client_row_dict(c: Client, n: int, secs: float, latest: str | None, t_open: int, t_total: int) -> dict:
-    return {
-        "id": c.rd_id,
-        "display": c.display_name,
-        "hostname": c.hostname,
-        "email": c.account.email if c.account_id else "",
-        "logged": c.account_id is not None,
-        "plan": c.account.plan if c.account_id else "free",
-        "online": c.online,
-        "last_seen": c.last_seen.isoformat() if c.last_seen else None,
-        "os": c.os,
-        "platform": c.platform,
-        "version": c.version,
-        "version_old": version_old(c.version, latest),
-        "ip": c.ip,
-        "mins_30d": round(secs / 60),
-        "sessions_30d": n,
-        "tickets_open": t_open,
-        "tickets_total": t_total,
-        "blocked": c.blocked,
-    }
+SEEN_DAYS = {"24h": 1, "7d": 7, "30d": 30}
+# agent با حالت شنود هر ~۱۵ ثانیه فهرست آنلاین‌ها را می‌فرستد؛ تا این‌قدر بعد از آخرین گزارش، وضعیت دستگاه‌های قدیمی «معلوم» است
+LEGACY_STATUS_FRESH = timedelta(minutes=5)
 
 
-def _ticket_counts_for(client_ids: list[int]) -> dict[int, tuple[int, int]]:
-    if not client_ids:
-        return {}
-    rows = (
-        Ticket.objects.filter(client_id__in=client_ids)
-        .values("client_id")
-        .annotate(
-            t_open=Count("id", filter=~Q(status=TicketStatus.CLOSED)),
-            t_total=Count("id"),
-        )
-    )
-    return {r["client_id"]: (r["t_open"], r["t_total"]) for r in rows}
+def legacy_status_known() -> bool:
+    """آیا وضعیت آنلاین دستگاه‌های قدیمی (فقط-hbbs) معلوم است؟ فقط وقتی یک agent با حالت شنود تازه گزارش می‌دهد."""
+    return monitored_servers().filter(peers_online_at__gte=timezone.now() - LEGACY_STATUS_FRESH).exists()
+# جهت پیش‌فرض هر ترتیب: بیشترین/جدیدترین اول؛ نام الفبایی
+SORT_DEFAULT_DIR = {"recent": "desc", "mins": "desc", "sessions": "desc", "tickets": "desc", "name": "asc", "version": "desc"}
 
 
-def client_rows(filter_: str, sort: str, q: str, limit: int = 300):
+PAGE_SIZES = (10, 25, 50, 100)
+DEFAULT_PAGE_SIZE = 25
+
+
+# پلتفرم از روی متن سیستم‌عامل؛ همان ترتیب و قاعدهٔ platform_of ولی در SQL تا لازم نباشد همهٔ ردیف‌ها خوانده شوند
+PLATFORM_SQL = Case(
+    When(os__istartswith="asandesk web", then=Value("Web")),
+    When(os__icontains="windows", then=Value("Windows")),
+    When(os__icontains="android", then=Value("Android")),
+    When(Q(os__icontains="mac") | Q(os__icontains="darwin"), then=Value("macOS")),
+    When(Q(os__icontains="ios") | Q(os__icontains="iphone") | Q(os__icontains="ipad"), then=Value("iOS")),
+    When(os="", then=Value("")),
+    default=Value("Linux"),
+    output_field=CharField(),
+)
+UNKNOWN = "نامشخص"
+
+
+def _unknown_to_empty(v: str) -> str:
+    return "" if v == UNKNOWN else v
+
+
+def _apply_row_filters(qs, *, skip: str | None, platform: str, os_name: str, version: str, old: bool, latest: str | None):
+    """فیلترهای سیستم‌عامل/نسخه؛ `skip` فیلتر همان facet را کنار می‌گذارد تا هر منو نشان بدهد انتخابش چه می‌دهد."""
+    if platform and skip != "platform":
+        qs = qs.annotate(plat=PLATFORM_SQL).filter(plat=_unknown_to_empty(platform))
+    if os_name and skip != "os":
+        qs = qs.filter(os=_unknown_to_empty(os_name))
+    if version and skip != "version":
+        qs = qs.filter(version=_unknown_to_empty(version))
+    if old:
+        # version_old: نسخهٔ پایدار فعلی هست و این دستگاه نسخه‌ای دارد که بتا نیست و با آن فرق دارد
+        qs = qs.exclude(version="").exclude(version__contains="-").exclude(version=latest) if latest else qs.none()
+    return qs
+
+
+def _name_sql():
+    """display_name در SQL: نام حساب (یا بخش پیش از @ ایمیل)، وگرنه نام دستگاه، وگرنه شناسه."""
+    account_name = Coalesce(NullIf("account__name", Value("")), Func(F("account__email"), Value("@"), Value(1), function="split_part"))
+    return Lower(Coalesce(Case(When(account__isnull=False, then=account_name), output_field=CharField()), NullIf("hostname", Value("")), "rd_id"))
+
+
+def _version_rank_sql():
+    """ترتیب عددی نسخه‌ها (1.4.10 بعد از 1.4.9)؛ نسخه‌های متمایز کم‌اند پس Case کوچک می‌ماند."""
+    versions = sorted(Client.objects.order_by().values_list("version", flat=True).distinct(), key=_version_key)
+    return Case(*[When(version=v, then=Value(i)) for i, v in enumerate(versions)], default=Value(-1), output_field=IntegerField())
+
+
+def _scored_order(rows, scores: dict, desc: bool, start: int, end: int) -> list[int]:
+    """شناسهٔ ردیف‌های یک صفحه برای مرتب‌سازی با «مدت اتصال/نشست/بازخورد». فقط دستگاه‌های دارای امتیاز (کم‌اند) در پایتون
+    مرتب می‌شوند؛ بقیه که امتیازی ندارند با جدیدترین فعالیت پشت یا جلوی آن‌ها می‌آیند.
+
+    scores: {pk: کلید قابل مقایسه}، فقط برای دستگاه‌هایی که امتیازشان صفر نیست."""
+    in_filter = set(rows.filter(pk__in=list(scores)).values_list("pk", flat=True))
+    ranked = sorted(in_filter, key=scores.__getitem__, reverse=desc)
+    rest = rows.exclude(pk__in=in_filter).order_by(F("last_seen").desc(nulls_last=True), "-first_seen", "pk")
+    n_rest = rest.count()
+    segments = [(ranked, len(ranked)), (rest, n_rest)] if desc else [(rest, n_rest), (ranked, len(ranked))]
+    out, offset = [], 0
+    for seg, size in segments:
+        lo, hi = max(start - offset, 0), min(end - offset, size)
+        if lo < hi:
+            out += list(seg[lo:hi]) if isinstance(seg, list) else list(seg.values_list("pk", flat=True)[lo:hi])
+        offset += size
+    return out
+
+
+def _ticket_scores() -> dict[int, tuple[int, int]]:
+    """{کلاینت: (بازخورد جدید، همهٔ بازخوردها)} فقط برای کلاینت‌هایی که بازخورد دارند."""
+    rows = Ticket.objects.order_by().values("client_id").annotate(total=Count("pk"), open=Count("pk", filter=~Q(status=TicketStatus.CLOSED)))
+    return {r["client_id"]: (r["open"], r["total"]) for r in rows}
+
+
+def client_rows(
+    filter_: str, sort: str, q: str, *, page: int = 1, page_size: int = DEFAULT_PAGE_SIZE, platform: str = "",
+    os_name: str = "", version: str = "", seen: str = "", old: bool = False, new: bool = False, status: str = "",
+    account: str = "", tickets: bool = False, blocked: bool = False, direction: str = "", legacy: str = "",
+):
+    """Rows of the clients table.
+
+    Every column of the table filters on its own (`status`, `account`, `tickets`, `blocked`, `legacy`,
+    `platform`/`os_name`, `version`/`old`, `seen`, `new`) and they combine with AND; `filter_` is the older
+    single-choice tab and is still understood. `sort` + `direction` ("asc"/"desc", default per key) order the
+    rows. `facets` counts platforms, OS names and versions over the rows that pass every filter except that
+    facet's own, so each menu shows what choosing it would give. The rows come in pages of `page_size` (10, 25,
+    50 or 100); a page past the end is the last page.
+
+    Everything runs in the database and only the rows of the page are loaded: the list holds every device
+    ever seen by the ID server (tens of thousands), so it can not be built in Python.
+    """
     close_stale_sessions()
     now = timezone.now()
-    since = now - timedelta(days=30)
     latest = latest_stable_version()
-    qs = Client.objects.select_related("account")
+    known = legacy_status_known()
+    qs = Client.objects.all()
     if q:
         digits = q.replace(" ", "")
         qs = qs.filter(
@@ -152,15 +219,9 @@ def client_rows(filter_: str, sort: str, q: str, limit: int = 300):
         qs = qs.filter(account__isnull=False)
     elif account == "guest":
         qs = qs.filter(account__isnull=True)
-    elif filter_ == "tickets":
-        qs = qs.filter(
-            Exists(
-                Ticket.objects.filter(
-                    client_id=OuterRef("pk"), status__in=[TicketStatus.OPEN, TicketStatus.PENDING]
-                )
-            )
-        )
-    elif filter_ == "blocked":
+    if tickets or filter_ == "tickets":
+        qs = qs.filter(Exists(Ticket.objects.filter(client=OuterRef("pk")).exclude(status=TicketStatus.CLOSED)))
+    if blocked or filter_ == "blocked":
         qs = qs.filter(blocked=True)
     if legacy == "only" or filter_ == "legacy":
         qs = qs.filter(legacy=True)
@@ -175,42 +236,104 @@ def client_rows(filter_: str, sort: str, q: str, limit: int = 300):
     if new:
         qs = qs.filter(first_seen__gte=now - timedelta(days=7))
 
-    # در مرتب‌سازی‌های پیش‌فرض (recent/tickets) صفحه‌بندی در SQL انجام می‌شود تا ۱۵۰ هزار ردیف در پایتون نیاید
-    if sort not in ("mins", "sessions"):
-        total_count = qs.count()
-        if sort == "tickets":
-            page = list(
-                qs.annotate(
-                    t_open=Count("tickets", filter=~Q(tickets__status=TicketStatus.CLOSED)),
-                    t_total=Count("tickets"),
-                ).order_by("-t_open", "-t_total", F("last_seen").desc(nulls_last=True), "pk")[:limit]
-            )
-            t_counts = {c.pk: (c.t_open, c.t_total) for c in page}
-        else:
-            page = list(qs.order_by(F("last_seen").desc(nulls_last=True), "pk")[:limit])
-            t_counts = _ticket_counts_for([c.pk for c in page])
-        usage = usage_by_client(since, client_ids=[c.pk for c in page], rd_ids=[c.rd_id for c in page])
-        results = [
-            _client_row_dict(c, *usage.get(c.pk, (0, 0.0)), latest, *t_counts.get(c.pk, (0, 0)))
-            for c in page
-        ]
-        return {"count": total_count, "results": results}
+    row_filters = dict(platform=platform, os_name=os_name, version=version, old=old, latest=latest)
+    rows = _apply_row_filters(qs, skip=None, **row_filters)
 
-    usage = usage_by_client(since)
-    qs = qs.annotate(
-        t_open=Count("tickets", filter=~Q(tickets__status=TicketStatus.CLOSED)),
-        t_total=Count("tickets"),
-    )
-    rows = [
-        _client_row_dict(c, *usage.get(c.pk, (0, 0.0)), latest, c.t_open, c.t_total)
-        for c in qs
-    ]
-    sorters = {
-        "mins": lambda r: -r["mins_30d"],
-        "sessions": lambda r: -r["sessions_30d"],
+    def grouped(field: str, skip: str):
+        rows_ = _apply_row_filters(qs, skip=skip, **row_filters).order_by().values(field).annotate(n=Count("pk"))
+        return list(rows_.order_by("-n", field).values_list(field, "n"))
+
+    # پلتفرم از روی همان گروه‌بندی سیستم‌عامل ساخته می‌شود (تعداد سیستم‌عامل‌های متمایز کم است؛ بی‌نیاز از LIKE روی همهٔ ردیف‌ها)
+    by_platform: Counter = Counter()
+    for os_value, n in grouped("os", "platform"):
+        by_platform[platform_of(os_value) or UNKNOWN] += n
+    facets = {
+        "platforms": by_platform.most_common(),
+        "os": [(v or UNKNOWN, n) for v, n in grouped("os", "os")[:40]],
+        "versions": sorted(((v or UNKNOWN, n) for v, n in grouped("version", "version")), key=lambda kv: _version_key(kv[0]), reverse=True),
     }
-    rows.sort(key=sorters[sort])
-    return {"count": len(rows), "results": rows[:limit]}
+
+    count = rows.count()
+    page_size = page_size if page_size in PAGE_SIZES else DEFAULT_PAGE_SIZE
+    pages = max(1, -(-count // page_size))
+    page = min(max(1, page), pages)
+    start, end = (page - 1) * page_size, page * page_size
+
+    sort = sort if sort in SORT_DEFAULT_DIR else "recent"
+    direction = direction if direction in ("asc", "desc") else SORT_DEFAULT_DIR[sort]
+    desc = direction == "desc"
+    since = now - timedelta(days=30)
+    tie = "-pk" if desc else "pk"
+    usage = None
+
+    if sort in ("mins", "sessions"):
+        usage = usage_by_client(since)
+        pick = (lambda v: round(v[1] / 60)) if sort == "mins" else (lambda v: v[0])
+        scores = {pk: pick(v) for pk, v in usage.items() if pick(v) > 0}
+        ids = _scored_order(rows, scores, desc, start, end)
+    elif sort == "tickets":  # بیشترین بازخورد جدید، بعد بیشترین بازخورد
+        ids = _scored_order(rows, _ticket_scores(), desc, start, end)
+    else:
+        if sort == "recent":
+            rows = rows.annotate(online_flag=Case(When(last_seen__gte=online_after, then=Value(1)), default=Value(0), output_field=IntegerField()))
+            order = [
+                F("online_flag").desc() if desc else F("online_flag").asc(),
+                F("last_seen").desc(nulls_last=True) if desc else F("last_seen").asc(nulls_first=True),
+                "-first_seen" if desc else "first_seen",
+            ]
+        elif sort == "name":
+            rows = rows.annotate(sort_name=_name_sql())
+            order = [F("sort_name").desc() if desc else F("sort_name").asc()]
+        elif sort == "version":
+            rows = rows.annotate(vrank=_version_rank_sql())
+            order = [F("vrank").desc() if desc else F("vrank").asc()]
+        ids = list(rows.order_by(*order, tie).values_list("pk", flat=True)[start:end])
+
+    by_id = {c.pk: c for c in Client.objects.filter(pk__in=ids).select_related("account")}
+    if usage is None:
+        usage = usage_by_client(since, client_ids=ids, rd_ids=[c.rd_id for c in by_id.values()])
+    ticket_counts = {
+        r["client_id"]: (r["open"], r["total"])
+        for r in Ticket.objects.filter(client_id__in=ids).values("client_id").annotate(
+            total=Count("pk"), open=Count("pk", filter=~Q(status=TicketStatus.CLOSED))
+        )
+    }
+    results = []
+    for pk in ids:
+        c = by_id[pk]
+        n, secs = usage.get(pk, (0, 0.0))
+        t_open, t_total = ticket_counts.get(pk, (0, 0))
+        results.append({
+            "id": c.rd_id,
+            "display": c.display_name,
+            "hostname": c.hostname,
+            "email": c.account.email if c.account_id else "",
+            "logged": c.account_id is not None,
+            "plan": c.account.plan if c.account_id else "free",
+            "online": c.online,
+            "last_seen": c.last_seen.isoformat() if c.last_seen else None,
+            "os": c.os,
+            "platform": c.platform,
+            "version": c.version,
+            "version_old": version_old(c.version, latest),
+            "ip": c.ip,
+            "mins_30d": round(secs / 60),
+            "sessions_30d": n,
+            "tickets_open": t_open,
+            "tickets_total": t_total,
+            "blocked": c.blocked,
+            "legacy": c.legacy,
+            # وضعیت آنلاین/آفلاین این ردیف معلوم است؟ دستگاه قدیمی فقط با حالت شنودِ ایجنت
+            "status_known": known or not c.legacy,
+            "first_seen": c.first_seen.isoformat(),
+        })
+    return {"count": count, "page": page, "pages": pages, "page_size": page_size, "results": results, "facets": facets}
+
+
+def _version_key(v: str):
+    """1.4.10.2 بعد از 1.4.9.3؛ «نامشخص» آخر."""
+    parts = [int(x) if x.isdigit() else -1 for x in re.split(r"[.+-]", v)] if v and v[0].isdigit() else [-1]
+    return parts
 
 
 def clients_summary():
@@ -228,7 +351,7 @@ def clients_summary():
     usage = usage_by_client(since)
     total_secs = sum(secs for _, secs in usage.values())
     platforms = Counter()
-    for os_name, n in active.values_list("os").annotate(n=Count("id")):
+    for os_name, n in active.order_by().values("os").annotate(n=Count("id")).values_list("os", "n"):
         platforms[platform_of(os_name) or "نامشخص"] += n
     return {
         "total": total,
