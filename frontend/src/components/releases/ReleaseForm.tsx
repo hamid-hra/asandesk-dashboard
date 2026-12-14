@@ -10,6 +10,8 @@ import s from "./releases.module.css";
 
 const PLATFORMS: Platform[] = ["Windows", "macOS", "Linux", "Android"];
 const VERSION_RE = /^\d+\.\d+\.\d+(\.\d+)?(-[a-z]+\.?\d*)?$/i;
+const SHA256_RE = /^[0-9a-f]{64}$/i;
+const POS_INT_RE = /^[1-9]\d*$/;
 // اپلیکیشن فقط این لینک‌ها را می‌پذیرد: https روی asandesk.ir یا زیردامنه‌هایش
 const LINK_RE = /^https:\/\/([a-z0-9-]+\.)*asandesk\.ir(\/\S*)?$/i;
 const EXT: [RegExp, Platform][] = [
@@ -38,6 +40,10 @@ export function ReleaseForm({ existing, onPublished }: { existing: string[]; onP
   const [noticeTitle, setNoticeTitle] = useState("");
   const [baleUrl, setBaleUrl] = useState(DEFAULT_BALE_URL);
   const [baleId, setBaleId] = useState("");
+  const [sha256Windows, setSha256Windows] = useState("");
+  const [sha256Linux, setSha256Linux] = useState("");
+  const [sizeWindows, setSizeWindows] = useState("");
+  const [sizeLinux, setSizeLinux] = useState("");
   const [maintenance, setMaintenance] = useState(false);
   const [enabled, setEnabled] = useState(true);
   const [links, setLinks] = useState<Partial<Record<Platform, string>>>({});
@@ -55,6 +61,10 @@ export function ReleaseForm({ existing, onPublished }: { existing: string[]; onP
     setNoticeTitle("");
     setBaleUrl(DEFAULT_BALE_URL);
     setBaleId("");
+    setSha256Windows("");
+    setSha256Linux("");
+    setSizeWindows("");
+    setSizeLinux("");
     setMaintenance(false);
     setEnabled(true);
     setLinks({});
@@ -90,6 +100,18 @@ export function ReleaseForm({ existing, onPublished }: { existing: string[]; onP
     const ps = files.map((f) => platformOf(f.name));
     if (new Set(ps).size !== ps.length) return "برای هر پلتفرم فقط یک فایل می‌توانید بارگذاری کنید.";
     if (build.trim() && !/^\d{1,9}$/.test(build.trim())) return "شماره بیلد باید عدد باشد.";
+    if (sha256Windows.trim() && !SHA256_RE.test(sha256Windows.trim())) {
+      return "هش SHA-256 ویندوز باید دقیقاً ۶۴ کاراکتر هگزادسیمال (0-9 و a-f) باشد.";
+    }
+    if (sha256Linux.trim() && !SHA256_RE.test(sha256Linux.trim())) {
+      return "هش SHA-256 لینوکس باید دقیقاً ۶۴ کاراکتر هگزادسیمال (0-9 و a-f) باشد.";
+    }
+    if (sizeWindows.trim() && !POS_INT_RE.test(sizeWindows.trim())) {
+      return "حجم فایل ویندوز باید عدد صحیح مثبت (بایت) باشد.";
+    }
+    if (sizeLinux.trim() && !POS_INT_RE.test(sizeLinux.trim())) {
+      return "حجم فایل لینوکس باید عدد صحیح مثبت (بایت) باشد.";
+    }
     for (const [p, url] of Object.entries(activeLinks())) {
       if (!LINK_RE.test(url)) return `لینک ${p} باید با https شروع شود و روی asandesk.ir یا زیردامنه‌هایش باشد.`;
       if (ps.includes(p as Platform)) return `برای ${p} هم فایل انتخاب کرده‌اید و هم لینک داده‌اید؛ یکی را بردارید.`;
@@ -113,6 +135,10 @@ export function ReleaseForm({ existing, onPublished }: { existing: string[]; onP
     form.append("notice_title", noticeTitle.trim());
     form.append("bale_url", baleUrl.trim());
     form.append("bale_id", baleId.trim());
+    form.append("sha256_windows", sha256Windows.trim().toLowerCase());
+    form.append("sha256_linux", sha256Linux.trim().toLowerCase());
+    if (sizeWindows.trim()) form.append("size_windows", sizeWindows.trim());
+    if (sizeLinux.trim()) form.append("size_linux", sizeLinux.trim());
     form.append("maintenance", String(maintenance));
     form.append("enabled", String(enabled));
     form.append("links", JSON.stringify(activeLinks()));
@@ -292,6 +318,70 @@ export function ReleaseForm({ existing, onPublished }: { existing: string[]; onP
           <label className={s.field}>
             <span className={s.label}>آیدی بله</span>
             <input dir="ltr" className={`${s.input} mono`} value={baleId} maxLength={64} placeholder="اختیاری" onChange={(e) => setBaleId(e.target.value)} />
+          </label>
+        </div>
+
+        <div className={s.two}>
+          <label className={s.field}>
+            <span className={s.label}>SHA-256 ویندوز (اختیاری)</span>
+            <input
+              dir="ltr"
+              className={`${s.input} mono`}
+              style={{ fontSize: 12 }}
+              value={sha256Windows}
+              maxLength={64}
+              placeholder="۶۴ کاراکتر هگز (در صورت آپلود/لینک خودکار پر می‌شود)"
+              onChange={(e) => {
+                setSha256Windows(e.target.value);
+                setError("");
+              }}
+            />
+          </label>
+          <label className={s.field}>
+            <span className={s.label}>حجم فایل ویندوز به بایت (اختیاری)</span>
+            <input
+              dir="ltr"
+              inputMode="numeric"
+              className={`${s.input} mono`}
+              value={sizeWindows}
+              placeholder="مثال: 26500000"
+              onChange={(e) => {
+                setSizeWindows(e.target.value);
+                setError("");
+              }}
+            />
+          </label>
+        </div>
+
+        <div className={s.two}>
+          <label className={s.field}>
+            <span className={s.label}>SHA-256 لینوکس (اختیاری)</span>
+            <input
+              dir="ltr"
+              className={`${s.input} mono`}
+              style={{ fontSize: 12 }}
+              value={sha256Linux}
+              maxLength={64}
+              placeholder="۶۴ کاراکتر هگز (در صورت آپلود/لینک خودکار پر می‌شود)"
+              onChange={(e) => {
+                setSha256Linux(e.target.value);
+                setError("");
+              }}
+            />
+          </label>
+          <label className={s.field}>
+            <span className={s.label}>حجم فایل لینوکس به بایت (اختیاری)</span>
+            <input
+              dir="ltr"
+              inputMode="numeric"
+              className={`${s.input} mono`}
+              value={sizeLinux}
+              placeholder="مثال: 22100000"
+              onChange={(e) => {
+                setSizeLinux(e.target.value);
+                setError("");
+              }}
+            />
           </label>
         </div>
 

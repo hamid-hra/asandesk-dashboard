@@ -91,11 +91,21 @@ def test_publish_from_links_stores_files_and_generates_update_json(links, releas
     assert data == {
         "app": "AsanDesk",
         "version": "1.4.9.4",
+        "min_version": "",
         "build": 1494,
         "force_update": False,
         "download_url": WIN_URL,
         "downloads": {"windows": WIN_URL, "linux": DEB_URL},
+        "sha256": {
+            "windows": hashlib.sha256(b"MZ-windows-installer").hexdigest(),
+            "linux": hashlib.sha256(b"!<arch>-deb").hexdigest(),
+        },
+        "size": {
+            "windows": len(b"MZ-windows-installer"),
+            "linux": len(b"!<arch>-deb"),
+        },
         "release_notes": "رفع صفحهٔ طوسی\nاعلان به‌روزرسانی",
+        "why_update": "",
         "message": "سرویس تا ساعت ۲۳ در دسترس است",
         "notice_title": "",
         "maintenance": False,
@@ -103,7 +113,7 @@ def test_publish_from_links_stores_files_and_generates_update_json(links, releas
         "support": {"bale_url": "https://ble.ir/join/AqZGNkLToJ", "bale_id": ""},
     }
     # ترتیب کلیدها مثل نمونهٔ README اپلیکیشن
-    assert list(data)[:5] == ["app", "version", "build", "force_update", "download_url"]
+    assert list(data)[:6] == ["app", "version", "min_version", "build", "force_update", "download_url"]
     # latest.json داشبورد هم همچنان ساخته می‌شود
     assert json.loads((releases_root / "latest.json").read_text(encoding="utf-8"))["version"] == "1.4.9.4"
 

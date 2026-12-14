@@ -129,6 +129,9 @@ export function ReleaseHistory({
                 <a className={s.plat} href={`/api/releases/${r.version}/update.json`} download="update.json" title="فایل update.json همین نسخه برای بارگذاری روی CDN">
                   ↓ update.json
                 </a>
+                <a className={s.plat} href={`/api/releases/${r.version}/update.json.sig`} download="update.json.sig" title="امضای Ed25519 فایل update.json همین نسخه برای بارگذاری کنار آن روی CDN">
+                  ↓ update.json.sig
+                </a>
               </div>
             </div>
             <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }}>

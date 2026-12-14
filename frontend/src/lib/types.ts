@@ -190,6 +190,11 @@ export interface Release {
   /** کانال پشتیبانی در بله (بخش support در update.json) */
   bale_url: string;
   bale_id: string;
+  /** هش SHA-256 و حجم فایل نصب برای بررسی یکپارچگی در کلاینت (>= 1.5.5) */
+  sha256_windows: string;
+  sha256_linux: string;
+  size_windows: number | null;
+  size_linux: number | null;
   /** چیزهایی که باعث می‌شود اپلیکیشن پیشنهاد دانلود را نشان ندهد */
   update_warnings: string[];
   assets: { platform: Platform; filename: string; size: number; sha256: string; source_url: string }[];

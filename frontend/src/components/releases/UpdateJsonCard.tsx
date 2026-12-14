@@ -24,6 +24,15 @@ function Switch({ on, onToggle, title, hint, disabled }: { on: boolean; onToggle
   );
 }
 
+const SHA256_RE = /^[0-9a-f]{64}$/i;
+const POS_INT_RE = /^[1-9]\d*$/;
+
+interface UpdateKeyInfo {
+  configured?: boolean;
+  source?: string;
+  public_key: string;
+}
+
 /** ویرایش فیلدهای یک نسخه که در update.json می‌آیند، پیش‌نمایش و دانلود فایل */
 function Editor({ release, onSaved }: { release: Release; onSaved: () => void }) {
   const { user } = useAuth();
@@ -38,18 +47,54 @@ function Editor({ release, onSaved }: { release: Release; onSaved: () => void })
   const [enabled, setEnabled] = useState(release.enabled);
   const [baleUrl, setBaleUrl] = useState(release.bale_url);
   const [baleId, setBaleId] = useState(release.bale_id);
+  const [sha256Windows, setSha256Windows] = useState(release.sha256_windows || "");
+  const [sha256Linux, setSha256Linux] = useState(release.sha256_linux || "");
+  const [sizeWindows, setSizeWindows] = useState(release.size_windows != null ? String(release.size_windows) : "");
+  const [sizeLinux, setSizeLinux] = useState(release.size_linux != null ? String(release.size_linux) : "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   const url = `/api/releases/${encodeURIComponent(release.version)}/update.json`;
+  const sigUrl = `${url}.sig`;
   const { data: preview, mutate } = useSWR<unknown>(url, fetcher);
-  const { data: keyInfo } = useSWR<{ public_key: string }>("/api/releases/update-key", fetcher);
+  const { data: keyInfo } = useSWR<UpdateKeyInfo>("/api/releases/update-key", fetcher);
   const text = preview ? JSON.stringify(preview, null, 2) : "";
+
+  const winAsset = release.assets.find((a) => a.platform === "Windows");
+  const linAsset = release.assets.find((a) => a.platform === "Linux");
+  const hasAssetMeta = Boolean(winAsset?.sha256 || winAsset?.size || linAsset?.sha256 || linAsset?.size);
+
+  const fillFromAssets = () => {
+    if (winAsset?.sha256) setSha256Windows(winAsset.sha256.toLowerCase());
+    if (winAsset?.size) setSizeWindows(String(winAsset.size));
+    if (linAsset?.sha256) setSha256Linux(linAsset.sha256.toLowerCase());
+    if (linAsset?.size) setSizeLinux(String(linAsset.size));
+    setError("");
+    flash("هش و حجم فایل‌ها از فایل‌های ثبت‌شده پر شد");
+  };
+
+  const effectiveShaWin = sha256Windows.trim() || winAsset?.sha256 || "";
+  const effectiveShaLin = sha256Linux.trim() || linAsset?.sha256 || "";
+  const forceOrMinActive = mandatory || Boolean(minVersion.trim());
+  const missingSha256 = forceOrMinActive && !effectiveShaWin && !effectiveShaLin;
+  const missingSigningKey = forceOrMinActive && keyInfo != null && (keyInfo.configured === false || !keyInfo.public_key);
 
   const save = async () => {
     if (build.trim() && !/^\d{1,9}$/.test(build.trim())) return setError("شماره بیلد باید عدد باشد.");
     if (minVersion.trim() && !/^\d+\.\d+\.\d+(\.\d+)?$/.test(minVersion.trim())) {
       return setError("حداقل نسخه مجاز باید سه یا چهاربخشی عددی باشد (مثال: 1.5.5).");
+    }
+    if (sha256Windows.trim() && !SHA256_RE.test(sha256Windows.trim())) {
+      return setError("هش SHA-256 ویندوز باید دقیقاً ۶۴ کاراکتر هگزادسیمال (0-9 و a-f) باشد.");
+    }
+    if (sha256Linux.trim() && !SHA256_RE.test(sha256Linux.trim())) {
+      return setError("هش SHA-256 لینوکس باید دقیقاً ۶۴ کاراکتر هگزادسیمال (0-9 و a-f) باشد.");
+    }
+    if (sizeWindows.trim() && !POS_INT_RE.test(sizeWindows.trim())) {
+      return setError("حجم فایل ویندوز باید عدد صحیح مثبت (بایت) باشد.");
+    }
+    if (sizeLinux.trim() && !POS_INT_RE.test(sizeLinux.trim())) {
+      return setError("حجم فایل لینوکس باید عدد صحیح مثبت (بایت) باشد.");
     }
     setBusy(true);
     setError("");
@@ -67,6 +112,10 @@ function Editor({ release, onSaved }: { release: Release; onSaved: () => void })
           enabled,
           bale_url: baleUrl.trim(),
           bale_id: baleId.trim(),
+          sha256_windows: sha256Windows.trim().toLowerCase(),
+          sha256_linux: sha256Linux.trim().toLowerCase(),
+          size_windows: sizeWindows.trim() ? Number(sizeWindows.trim()) : null,
+          size_linux: sizeLinux.trim() ? Number(sizeLinux.trim()) : null,
         },
       });
       await mutate();
@@ -83,6 +132,16 @@ function Editor({ release, onSaved }: { release: Release; onSaved: () => void })
     try {
       await navigator.clipboard.writeText(text);
       flash("متن update.json کپی شد");
+    } catch {
+      flash("کپی نشد");
+    }
+  };
+
+  const copyPublicKey = async () => {
+    if (!keyInfo?.public_key) return;
+    try {
+      await navigator.clipboard.writeText(keyInfo.public_key);
+      flash("کلید عمومی Ed25519 کپی شد");
     } catch {
       flash("کپی نشد");
     }
@@ -128,9 +187,99 @@ function Editor({ release, onSaved }: { release: Release; onSaved: () => void })
           <input dir="ltr" className={`${s.input} mono`} value={baleId} maxLength={64} disabled={!canEdit} placeholder="اختیاری" onChange={(e) => setBaleId(e.target.value)} />
         </label>
       </div>
+
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+        <span className={s.label}>بررسی یکپارچگی فایل‌های نصب (SHA-256 و حجم)</span>
+        {canEdit && hasAssetMeta && (
+          <button type="button" className={s.secondary} style={{ height: 32, padding: "0 12px", fontSize: 12.5 }} onClick={fillFromAssets}>
+            پر کردن از فایل‌های بارگذاری‌شده
+          </button>
+        )}
+      </div>
+      <div className={s.two}>
+        <label className={s.field}>
+          <span className={s.label}>SHA-256 ویندوز</span>
+          <input
+            dir="ltr"
+            className={`${s.input} mono`}
+            style={{ fontSize: 12 }}
+            value={sha256Windows}
+            maxLength={64}
+            disabled={!canEdit}
+            placeholder={winAsset?.sha256 ? `خودکار از فایل: ${winAsset.sha256.slice(0, 16)}…` : "۶۴ کاراکتر هگزادسیمال (اختیاری)"}
+            onChange={(e) => setSha256Windows(e.target.value)}
+          />
+        </label>
+        <label className={s.field}>
+          <span className={s.label}>حجم فایل ویندوز (بایت)</span>
+          <input
+            dir="ltr"
+            inputMode="numeric"
+            className={`${s.input} mono`}
+            value={sizeWindows}
+            disabled={!canEdit}
+            placeholder={winAsset?.size ? `خودکار از فایل: ${winAsset.size}` : "مثال: 26500000"}
+            onChange={(e) => setSizeWindows(e.target.value)}
+          />
+        </label>
+      </div>
+      <div className={s.two}>
+        <label className={s.field}>
+          <span className={s.label}>SHA-256 لینوکس</span>
+          <input
+            dir="ltr"
+            className={`${s.input} mono`}
+            style={{ fontSize: 12 }}
+            value={sha256Linux}
+            maxLength={64}
+            disabled={!canEdit}
+            placeholder={linAsset?.sha256 ? `خودکار از فایل: ${linAsset.sha256.slice(0, 16)}…` : "۶۴ کاراکتر هگزادسیمال (اختیاری)"}
+            onChange={(e) => setSha256Linux(e.target.value)}
+          />
+        </label>
+        <label className={s.field}>
+          <span className={s.label}>حجم فایل لینوکس (بایت)</span>
+          <input
+            dir="ltr"
+            inputMode="numeric"
+            className={`${s.input} mono`}
+            value={sizeLinux}
+            disabled={!canEdit}
+            placeholder={linAsset?.size ? `خودکار از فایل: ${linAsset.size}` : "مثال: 22100000"}
+            onChange={(e) => setSizeLinux(e.target.value)}
+          />
+        </label>
+      </div>
+
       <Switch on={mandatory} disabled={!canEdit} onToggle={() => setMandatory((v) => !v)} title="به‌روزرسانی اجباری" hint="در فایل force_update می‌شود و دکمهٔ اپلیکیشن قرمز می‌شود" />
       <Switch on={maintenance} disabled={!canEdit} onToggle={() => setMaintenance((v) => !v)} title="حالت تعمیر" hint="چیپ نارنجی سرویس در حال تعمیر است در اپلیکیشن" />
       <Switch on={enabled} disabled={!canEdit} onToggle={() => setEnabled((v) => !v)} title="فعال" hint="اگر خاموش باشد اپلیکیشن هیچ اعلانی از این فایل نشان نمی‌دهد" />
+
+      {(missingSha256 || missingSigningKey) && (
+        <div
+          style={{
+            fontSize: 13,
+            lineHeight: 1.9,
+            color: "var(--warn-text, #92400e)",
+            background: "var(--warn-soft, rgba(245, 158, 11, 0.14))",
+            border: "1px solid var(--warn-border, rgba(245, 158, 11, 0.35))",
+            borderRadius: 10,
+            padding: "10px 14px",
+          }}
+        >
+          <div style={{ fontWeight: 700, marginBottom: 4 }}>هشدار امنیت به‌روزرسانی اجباری (کلاینت‌های ۱.۵.۵ به بالا)</div>
+          {missingSha256 && (
+            <div>
+              • به‌روزرسانی اجباری یا حداقل نسخه مجاز فعال است اما هش SHA-256 فایل نصب ثبت نشده است. کلاینت‌های ۱.۵.۵ به بالا فایل نصب بدون هش معتبر را قبول نمی‌کنند.
+            </div>
+          )}
+          {missingSigningKey && (
+            <div>
+              • کلید امضای Ed25519 تنظیم یا بارگذاری نشده است. کلاینت‌های ۱.۵.۵ به بالا به‌روزرسانی‌های اجباری بدون امضای معتبر (update.json.sig) را نادیده می‌گیرند.
+            </div>
+          )}
+        </div>
+      )}
 
       {release.update_warnings.length > 0 && (
         <div className={s.error} style={{ lineHeight: 1.9 }}>
@@ -153,7 +302,7 @@ function Editor({ release, onSaved }: { release: Release; onSaved: () => void })
         <a className={s.primary} style={{ width: "auto", padding: "0 22px", display: "inline-flex", alignItems: "center", justifyContent: "center", textDecoration: "none" }} href={url} download="update.json">
           دانلود update.json
         </a>
-        <a className={s.secondary} style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", textDecoration: "none", padding: "0 18px" }} href={`${url}.sig`} download="update.json.sig">
+        <a className={s.secondary} style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", textDecoration: "none", padding: "0 18px" }} href={sigUrl} download="update.json.sig">
           دانلود update.json.sig
         </a>
         <button type="button" className={s.secondary} onClick={copy} disabled={!text}>
@@ -166,15 +315,52 @@ function Editor({ release, onSaved }: { release: Release; onSaved: () => void })
         )}
       </div>
       <span className={s.hint}>
-        فایل را روی CDN بگذارید، آدرس update.asandesk.ir/update.json. اول فایل‌های نصب را بالا بگذارید و آخر update.json را.
+        فایل را روی CDN بگذارید، آدرس update.asandesk.ir/update.json. اول فایل‌های نصب را بالا بگذارید و آخر update.json و update.json.sig را.
       </span>
-      <span className={s.hint} style={{ lineHeight: 1.9 }}>
-        امضا: کنار update.json حتماً update.json.sig را هم با همان نام روی CDN بگذارید (هر بار که update.json عوض شد، امضای تازه بگیرید). اپلیکیشنی که کلید امضا را داخل خودش دارد فایلِ بدون امضای درست را نادیده می‌گیرد.
-        کلید عمومی امضا، برای UPDATE_SIGNING_KEYS در src/asandesk.rs:{" "}
-        <b dir="ltr" className="mono" style={{ userSelect: "all", wordBreak: "break-all" }}>
-          {keyInfo?.public_key ?? "…"}
-        </b>
-      </span>
+      <div
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          gap: 8,
+          padding: "12px 14px",
+          borderRadius: 10,
+          background: "var(--subtle)",
+          border: "1px solid var(--border)",
+        }}
+      >
+        <span className={s.hint} style={{ lineHeight: 1.85 }}>
+          امضای Ed25519: کنار <span dir="ltr" className="mono">update.json</span> حتماً <span dir="ltr" className="mono">update.json.sig</span> را هم با همان نام روی CDN بگذارید (هر بار که update.json عوض شد، هر دو فایل را دوباره از دکمه‌های بالا دانلود کنید). کلید عمومی برای <span dir="ltr" className="mono">UPDATE_SIGNING_KEYS</span> در کلاینت:
+        </span>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <code
+            dir="ltr"
+            className="mono"
+            style={{
+              flex: 1,
+              minWidth: 200,
+              padding: "6px 10px",
+              borderRadius: 8,
+              background: "var(--surface)",
+              border: "1px solid var(--input-border)",
+              fontSize: 12,
+              userSelect: "all",
+              wordBreak: "break-all",
+              textAlign: "left",
+            }}
+          >
+            {keyInfo ? (keyInfo.configured === false ? "کلید امضا تنظیم نشده یا نامعتبر است" : keyInfo.public_key) : "…"}
+          </code>
+          <button
+            type="button"
+            className={s.secondary}
+            style={{ height: 34, padding: "0 14px", fontSize: 12.5 }}
+            onClick={copyPublicKey}
+            disabled={!keyInfo?.public_key}
+          >
+            کپی کلید عمومی
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

@@ -46,6 +46,12 @@ def parse_links(raw) -> dict:
     return {str(k): str(v) for k, v in data.items()}
 
 
+def _optional_int(raw):
+    if raw is None or raw == "":
+        return None
+    return raw
+
+
 class ReleaseListView(APIView):
     parser_classes = [MultiPartParser, FormParser, JSONParser]
 
@@ -75,6 +81,10 @@ class ReleaseListView(APIView):
             "enabled": request.data.get("enabled", True),
             "bale_url": request.data.get("bale_url", DEFAULT_BALE_URL),
             "bale_id": request.data.get("bale_id", ""),
+            "sha256_windows": request.data.get("sha256_windows", ""),
+            "sha256_linux": request.data.get("sha256_linux", ""),
+            "size_windows": _optional_int(request.data.get("size_windows")),
+            "size_linux": _optional_int(request.data.get("size_linux")),
             "links": parse_links(request.data.get("links")),
         }
         ser = ReleaseCreateSerializer(data=data)
@@ -108,6 +118,10 @@ class ReleaseListView(APIView):
                     enabled=d["enabled"],
                     bale_url=d["bale_url"],
                     bale_id=d["bale_id"],
+                    sha256_windows=d["sha256_windows"],
+                    sha256_linux=d["sha256_linux"],
+                    size_windows=d["size_windows"],
+                    size_linux=d["size_linux"],
                     created_by=request.user,
                 )
                 for platform, f in d["files_by_platform"].items():
@@ -172,17 +186,24 @@ class UpdateJsonSigView(APIView):
     def get(self, request, version):
         release = get_object_or_404(Release.objects.prefetch_related("assets"), version=version)
         remember_base_url(request)
-        resp = HttpResponse(signing.sign_b64(update_json_bytes(release)) + "\n", content_type="text/plain; charset=utf-8")
+        try:
+            sig = signing.sign_b64(update_json_bytes(release))
+        except (OSError, ValueError):
+            return Response(
+                {"detail": "کلید امضای Ed25519 معتبر نیست یا در دسترس نیست."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        resp = HttpResponse(sig + "\n", content_type="text/plain; charset=utf-8")
         resp["Content-Disposition"] = 'attachment; filename="update.json.sig"'
         resp["Cache-Control"] = "private, no-store"
         return resp
 
 
 class UpdateKeyView(APIView):
-    """کلید عمومی امضای update.json؛ در اپلیکیشن (UPDATE_SIGNING_KEYS) گذاشته می‌شود."""
+    """کلید عمومی و وضعیت امضای update.json؛ در اپلیکیشن (UPDATE_SIGNING_KEYS) گذاشته می‌شود."""
 
     def get(self, request):
-        return Response({"public_key": signing.public_key_b64()})
+        return Response(signing.signing_status())
 
 
 class ReleaseStatsView(APIView):

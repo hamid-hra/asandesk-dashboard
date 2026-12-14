@@ -20,6 +20,8 @@ def env_list(name, default=""):
 
 # رازهای تولیدشده خودکار (کلید Django، کد راه‌اندازی) — در داکر روی volume اختصاصی backend
 SECRETS_DIR = Path(env("SECRETS_DIR", BASE_DIR / "data" / "secrets"))
+# کلید خصوصی اختیاری برای امضای Ed25519 فایل update.json (base64؛ ۳۲ بایت seed یا ۶۴ بایت کلید PyNaCl)
+UPDATE_SIGNING_PRIVATE_KEY = env("UPDATE_SIGNING_PRIVATE_KEY", "")
 
 
 def read_secret(path: Path):

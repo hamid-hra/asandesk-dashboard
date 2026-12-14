@@ -11,7 +11,7 @@ import jdatetime
 from django.conf import settings
 from django.db import transaction
 
-from .models import Channel, Release, version_key
+from .models import SHA256_RE, Channel, Release, version_key
 
 log = logging.getLogger(__name__)
 
@@ -167,10 +167,28 @@ def asset_download_url(release: Release, asset) -> str:
 def update_manifest(release: Release) -> dict:
     """update.json همین نسخه، با همان قالبی که README اپلیکیشن شرح می‌دهد."""
     downloads = {}
+    sha256 = {}
+    size = {}
     for a in release.assets.all():
         key = UPDATE_OS_KEYS.get(a.platform)
         if key:
             downloads[key] = asset_download_url(release, a)
+            if key in ("windows", "linux"):
+                asset_hash = (a.sha256 or "").strip().lower()
+                if asset_hash and SHA256_RE.fullmatch(asset_hash):
+                    sha256[key] = asset_hash
+                if a.size and a.size > 0:
+                    size[key] = int(a.size)
+
+    if release.sha256_windows:
+        sha256["windows"] = release.sha256_windows.strip().lower()
+    if release.sha256_linux:
+        sha256["linux"] = release.sha256_linux.strip().lower()
+    if release.size_windows and release.size_windows > 0:
+        size["windows"] = int(release.size_windows)
+    if release.size_linux and release.size_linux > 0:
+        size["linux"] = int(release.size_linux)
+
     data = {
         "app": "AsanDesk",
         "version": release.version,
@@ -181,9 +199,13 @@ def update_manifest(release: Release) -> dict:
     # نسخه‌های 1.4.9.1 و 1.4.9.2 فقط download_url را می‌شناسند و آن همیشه exe ویندوز است
     if "windows" in downloads:
         data["download_url"] = downloads["windows"]
+    data["downloads"] = downloads
+    if sha256:
+        data["sha256"] = sha256
+    if size:
+        data["size"] = size
     data.update(
         {
-            "downloads": downloads,
             "release_notes": "\n".join(release.notes_list),
             "why_update": release.why_update,
             "message": release.message,
@@ -198,6 +220,7 @@ def update_manifest(release: Release) -> dict:
 
 def update_warnings(release: Release) -> list[str]:
     """چیزهایی که باعث می‌شود اپلیکیشن پیشنهاد دانلود را نشان ندهد."""
+    from . import signing
     from .links import is_trusted_support_url, is_trusted_url
 
     out = []
@@ -205,16 +228,35 @@ def update_warnings(release: Release) -> list[str]:
         out.append("اپلیکیشن فقط نسخه‌های سه یا چهاربخشی عددی (مثل 1.4.9.4) را می‌شناسد.")
     if release.min_version and not CLIENT_VERSION_RE.match(release.min_version):
         out.append("حداقل نسخه مجاز باید سه یا چهاربخشی عددی باشد تا مسدودسازی نسخه‌های قدیمی اعمال شود.")
-    downloads = update_manifest(release)["downloads"]
+    manifest = update_manifest(release)
+    downloads = manifest["downloads"]
     if not downloads:
         out.append("برای ویندوز یا لینوکس لینک دانلود ندارد؛ اپلیکیشن فقط پیام را نشان می‌دهد.")
     for key, url in downloads.items():
         if not is_trusted_url(url):
             out.append(f"لینک {key} روی دامنهٔ آسان‌دسک با https نیست؛ اپلیکیشن آن را نمی‌پذیرد.")
+    if release.mandatory or release.min_version:
+        sha256_map = manifest.get("sha256") or {}
+        missing_hashes = [k for k in ("windows", "linux") if k in downloads and k not in sha256_map]
+        if not sha256_map or missing_hashes:
+            out.append(
+                "به‌روزرسانی اجباری یا حداقل نسخه فعال است اما هش SHA-256 فایل نصب ثبت نشده؛ "
+                "کلاینت‌های ۱.۵.۵ به بالا فایل‌های بدون هش معتبر را نصب نمی‌کنند."
+            )
+        if not signing.signing_status()["configured"]:
+            out.append(
+                "کلید امضای Ed25519 تنظیم یا بارگذاری نشده است؛ "
+                "کلاینت‌های ۱.۵.۵ به بالا به‌روزرسانی‌های اجباری بدون امضای معتبر (update.json.sig) را نادیده می‌گیرند."
+            )
     if release.bale_url and not is_trusted_support_url(release.bale_url):
         out.append("لینک کانال بله باید https و روی ble.ir باشد؛ وگرنه اپلیکیشن لینک پیش‌فرض خودش را نشان می‌دهد.")
     return out
 
 
+def render_update_manifest_bytes(manifest: dict) -> bytes:
+    """تبدیل قطعی update.json به بایت‌های UTF-8؛ هم update.json و هم update.json.sig از همین تابع استفاده می‌کنند."""
+    return (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+
+
 def update_json_bytes(release: Release) -> bytes:
-    return (json.dumps(update_manifest(release), ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    return render_update_manifest_bytes(update_manifest(release))

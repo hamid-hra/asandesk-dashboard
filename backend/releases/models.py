@@ -1,10 +1,16 @@
 import re
 
 from django.conf import settings
+from django.core.validators import MinValueValidator, RegexValidator
 from django.db import models
 
 # سه یا چهار بخش عددی (آسان‌دسک 1.4.9.4 چهاربخشی است) و پسوند پیش‌انتشار اختیاری
 VERSION_RE = re.compile(r"^\d+\.\d+\.\d+(\.\d+)?(-[a-z]+\.?\d*)?$", re.IGNORECASE)
+SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+SHA256_VALIDATOR = RegexValidator(
+    regex=r"^[0-9a-fA-F]{64}$",
+    message="SHA-256 باید دقیقاً ۶۴ کاراکتر هگزادسیمال (0-9 و a-f) باشد.",
+)
 
 
 # AsanDesk channel on Bale; the app shows it under "Contact us" (support.bale_url in update.json)
@@ -69,6 +75,11 @@ class Release(models.Model):
     # بخش support در update.json: کانالی که اپلیکیشن در «ارتباط با ما» نشان می‌دهد
     bale_url = models.CharField("لینک کانال بله", max_length=200, blank=True, default=DEFAULT_BALE_URL)
     bale_id = models.CharField("آیدی بله", max_length=64, blank=True)
+    # هش SHA-256 و حجم فایل نصب برای بررسی یکپارچگی در کلاینت (>= 1.5.5)
+    sha256_windows = models.CharField("SHA-256 ویندوز", max_length=64, blank=True, default="", validators=[SHA256_VALIDATOR])
+    sha256_linux = models.CharField("SHA-256 لینوکس", max_length=64, blank=True, default="", validators=[SHA256_VALIDATOR])
+    size_windows = models.PositiveBigIntegerField("حجم فایل ویندوز (بایت)", null=True, blank=True, validators=[MinValueValidator(1)])
+    size_linux = models.PositiveBigIntegerField("حجم فایل لینوکس (بایت)", null=True, blank=True, validators=[MinValueValidator(1)])
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -76,6 +87,13 @@ class Release(models.Model):
         ordering = ["-published_on", "-created_at"]
         verbose_name = "نسخه"
         verbose_name_plural = "نسخه‌ها"
+
+    def clean(self):
+        super().clean()
+        if self.sha256_windows:
+            self.sha256_windows = self.sha256_windows.strip().lower()
+        if self.sha256_linux:
+            self.sha256_linux = self.sha256_linux.strip().lower()
 
     def __str__(self):
         return self.version

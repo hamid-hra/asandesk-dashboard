@@ -4,7 +4,7 @@ from django.conf import settings
 from rest_framework import serializers
 
 from .links import is_trusted_support_url, is_trusted_url
-from .models import DEFAULT_BALE_URL, PLATFORM_EXTENSIONS, VERSION_RE, Channel, Platform, Release, ReleaseAsset
+from .models import DEFAULT_BALE_URL, PLATFORM_EXTENSIONS, SHA256_RE, VERSION_RE, Channel, Platform, Release, ReleaseAsset
 from .services import parse_jalali, to_jalali, update_warnings
 
 
@@ -31,8 +31,8 @@ class ReleaseSerializer(serializers.ModelSerializer):
         fields = ("id", "version", "channel", "date", "published_on", "platforms", "notes", "mandatory",
                   "rollout", "downloads", "devices", "build", "min_version", "why_update", "message",
                   "notice_title", "maintenance", "enabled",
-                  "bale_url", "bale_id", "update_warnings",
-                  "assets", "created_at")
+                  "bale_url", "bale_id", "sha256_windows", "sha256_linux", "size_windows", "size_linux",
+                  "update_warnings", "assets", "created_at")
 
     def get_devices(self, obj):
         """کلاینت‌های فعال ۳۰ روز اخیر روی این نسخه (فهرست، شمارش را یک‌جا در context می‌دهد)."""
@@ -82,6 +82,13 @@ def clean_why_update(v: str) -> str:
     return v.strip()[:2000]
 
 
+def clean_sha256(v: str) -> str:
+    v = v.strip().lower()
+    if v and not SHA256_RE.fullmatch(v):
+        raise serializers.ValidationError("SHA-256 باید دقیقاً ۶۴ کاراکتر هگزادسیمال (0-9 و a-f) باشد.")
+    return v
+
+
 class ReleaseUpdateSerializer(serializers.Serializer):
     """ویرایش فیلدهای update.json بعد از انتشار (پیام، حالت تعمیر، فعال بودن، …)."""
 
@@ -96,6 +103,10 @@ class ReleaseUpdateSerializer(serializers.Serializer):
     notes = serializers.CharField(required=False)
     bale_url = serializers.CharField(max_length=200, allow_blank=True, required=False)
     bale_id = serializers.CharField(max_length=64, allow_blank=True, required=False)
+    sha256_windows = serializers.CharField(max_length=64, allow_blank=True, required=False)
+    sha256_linux = serializers.CharField(max_length=64, allow_blank=True, required=False)
+    size_windows = serializers.IntegerField(min_value=1, max_value=2**63 - 1, required=False, allow_null=True)
+    size_linux = serializers.IntegerField(min_value=1, max_value=2**63 - 1, required=False, allow_null=True)
 
     def validate_notes(self, v):
         return clean_notes(v)
@@ -111,6 +122,12 @@ class ReleaseUpdateSerializer(serializers.Serializer):
 
     def validate_bale_id(self, v):
         return clean_bale_id(v)
+
+    def validate_sha256_windows(self, v):
+        return clean_sha256(v)
+
+    def validate_sha256_linux(self, v):
+        return clean_sha256(v)
 
     def validate_message(self, v):
         return v.strip()
@@ -149,6 +166,10 @@ class ReleaseCreateSerializer(serializers.Serializer):
     enabled = serializers.BooleanField(default=True)
     bale_url = serializers.CharField(max_length=200, allow_blank=True, required=False, default=DEFAULT_BALE_URL)
     bale_id = serializers.CharField(max_length=64, allow_blank=True, required=False, default="")
+    sha256_windows = serializers.CharField(max_length=64, allow_blank=True, required=False, default="")
+    sha256_linux = serializers.CharField(max_length=64, allow_blank=True, required=False, default="")
+    size_windows = serializers.IntegerField(min_value=1, max_value=2**63 - 1, required=False, allow_null=True, default=None)
+    size_linux = serializers.IntegerField(min_value=1, max_value=2**63 - 1, required=False, allow_null=True, default=None)
     # {"Windows": "https://…/AsanDesk-1.4.9.4-x86_64-install.exe"}؛ داشبورد فایل را از لینک می‌گیرد
     links = serializers.DictField(child=serializers.CharField(allow_blank=True), required=False, default=dict)
 
@@ -157,6 +178,12 @@ class ReleaseCreateSerializer(serializers.Serializer):
 
     def validate_bale_id(self, v):
         return clean_bale_id(v)
+
+    def validate_sha256_windows(self, v):
+        return clean_sha256(v)
+
+    def validate_sha256_linux(self, v):
+        return clean_sha256(v)
 
     def validate_version(self, v):
         v = v.strip()
