@@ -88,8 +88,9 @@ services:
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/api/auth/csrf').status==200 else 1)"]
       interval: 10s
-      timeout: 5s
-      retries: 12
+      timeout: 10s
+      retries: 18
+      start_period: 60s
 
   # پشتیبان‌گیری خودکار، صف بازگردانی و بررسی سلامت سرورهای HA (همان ایمیج backend)
   scheduler:
@@ -143,6 +144,8 @@ services:
       HBBS_LAN_IP: ${HBBS_LAN_IP:-}
       HBBR_LAN_IP: ${HBBR_LAN_IP:-}
       WEB_RELAY_LAN: ${WEB_RELAY_LAN:-}
+      # کاهش بار اضطراری: با 1 درخواست‌های heartbeat/sysinfo/audit کلاینت‌ها مستقیم در nginx با ۲٠٠ جواب داده می‌شوند (بار دیتابیس صفر)
+      IGNORE_CLIENT_TELEMETRY: ${IGNORE_CLIENT_TELEMETRY:-1}
     ports:
       - "${HTTP_PORT:-8080}:80"
     volumes:
