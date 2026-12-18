@@ -161,3 +161,13 @@ def test_version_upgrade_tracking_in_stats_charts_and_list():
     filtered = p.get("/api/clients?updated=1").json()
     assert {r["id"] for r in filtered["results"]} == {"100000002", "100000003"}
 
+    # ۴) فیلتر بازهٔ تاریخ یکپارچه (میلادی و شمسی)
+    today = timezone.localdate()
+    f7 = (today - timedelta(days=6)).isoformat()
+    t0 = today.isoformat()
+    st_r = p.get(f"/api/clients/stats?from={f7}&to={t0}").json()
+    assert st_r["range"]["days"] == 7 and st_r["fresh_on_latest"] == 1 and st_r["updated_to_latest"] == 2
+    ch_r = p.get(f"/api/clients/charts?from={f7}&to={t0}").json()
+    assert len(ch_r["daily"]) == 7 and ch_r["range"]["days"] == 7
+
+

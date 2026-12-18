@@ -1,8 +1,9 @@
 """محاسبه آمار کلاینت‌ها و تیکت‌ها برای پنل."""
 
 from collections import Counter
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 
+import jdatetime
 from django.conf import settings
 from django.db import connection
 from django.db.models import (
@@ -19,6 +20,54 @@ from .models import (
     CONN_FAILURE_GROUPS, Client, ClientUpdate, ConnFailure, ConnSession, Ticket, TicketStatus, platform_of, version_key,
 )
 
+_PERSIAN_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+
+
+def _parse_one_date(raw: str | None) -> date | None:
+    """تبدیل تاریخ میلادی (YYYY-MM-DD) یا شمسی (1405/09/27) به date میلادی."""
+    s = (raw or "").strip().translate(_PERSIAN_DIGITS)
+    if not s:
+        return None
+    sep = "/" if "/" in s else "-"
+    parts = s.split(sep)
+    if len(parts) != 3 or not all(p.isdigit() for p in parts):
+        return None
+    y, m, d = (int(p) for p in parts)
+    try:
+        if 1300 <= y <= 1550:
+            return jdatetime.date(y, m, d).togregorian()
+        return date(y, m, d)
+    except ValueError:
+        return None
+
+
+def parse_date_range(params, *, default_days: int = 7, max_days: int = 366):
+    """بازهٔ تاریخ از query params (`from` و `to`)؛ اگر داده نشده باشد default_days روز اخیر (پیش‌فرض ۷ روز).
+
+    خروجی: (start_dt, end_dt_exclusive, start_date, end_date, days, explicit)
+    """
+    today = timezone.localdate()
+    raw_from = params.get("from") if params is not None else None
+    raw_to = params.get("to") if params is not None else None
+    explicit = bool(raw_from or raw_to)
+    d_from = _parse_one_date(raw_from)
+    d_to = _parse_one_date(raw_to)
+    if d_from is None and d_to is None:
+        d_to = today
+        d_from = today - timedelta(days=max(1, default_days) - 1)
+    elif d_from is None:
+        d_from = d_to - timedelta(days=max(1, default_days) - 1)
+    elif d_to is None:
+        d_to = today
+    if d_from > d_to:
+        d_from, d_to = d_to, d_from
+    if (d_to - d_from).days + 1 > max_days:
+        d_from = d_to - timedelta(days=max_days - 1)
+    days = (d_to - d_from).days + 1
+    start_dt = timezone.make_aware(datetime.combine(d_from, time.min))
+    end_dt = timezone.make_aware(datetime.combine(d_to + timedelta(days=1), time.min))
+    return start_dt, end_dt, d_from, d_to, days, explicit
+
 
 def close_stale_sessions():
     """اتصال‌های باز دستگاه‌هایی که دیگر گزارش نمی‌دهند در زمان آخرین تماس بسته می‌شوند."""
@@ -33,9 +82,13 @@ def usage_by_client(
     since,
     client_ids: list[int] | None = None,
     rd_ids: list[str] | None = None,
+    until=None,
 ) -> dict[int, tuple[int, float]]:
     """{client_id: (تعداد نشست، ثانیه اتصال)} — هر نشست برای هر دو طرف (کنترل‌شونده و کنترل‌کننده) شمرده می‌شود."""
     sess, cli = ConnSession._meta.db_table, Client._meta.db_table
+    until_sql = " AND authorized_at < %s" if until is not None else ""
+    until_x_sql = " AND x.authorized_at < %s" if until is not None else ""
+    until_p = [until] if until is not None else []
     if client_ids is not None:
         if not client_ids:
             return {}
@@ -46,30 +99,30 @@ def usage_by_client(
             peer_branch = f"""
                 UNION ALL
                 SELECT c.id, x.authorized_at, x.ended_at FROM {sess} x JOIN {cli} c ON c.rd_id = x.peer_id
-                WHERE x.authorized_at >= %s AND x.peer_id IN ({rid_ph})
+                WHERE x.authorized_at >= %s{until_x_sql} AND x.peer_id IN ({rid_ph})
             """
-            params = [since, *client_ids, since, *rid_list]
+            params = [since, *until_p, *client_ids, since, *until_p, *rid_list]
         else:
             peer_branch = ""
-            params = [since, *client_ids]
+            params = [since, *until_p, *client_ids]
         sql = f"""
             WITH s AS (
                 SELECT client_id AS cid, authorized_at, ended_at FROM {sess}
-                WHERE authorized_at >= %s AND client_id IN ({cid_ph})
+                WHERE authorized_at >= %s{until_sql} AND client_id IN ({cid_ph})
                 {peer_branch}
             )
             SELECT cid, count(*), coalesce(sum(extract(epoch FROM (coalesce(ended_at, now()) - authorized_at))), 0)
             FROM s GROUP BY cid
         """
     else:
-        params = [since, since]
+        params = [since, *until_p, since, *until_p]
         sql = f"""
             WITH s AS (
                 SELECT client_id AS cid, authorized_at, ended_at FROM {sess}
-                WHERE authorized_at >= %s
+                WHERE authorized_at >= %s{until_sql}
                 UNION ALL
                 SELECT c.id, x.authorized_at, x.ended_at FROM {sess} x JOIN {cli} c ON c.rd_id = x.peer_id
-                WHERE x.authorized_at >= %s AND x.peer_id <> ''
+                WHERE x.authorized_at >= %s{until_x_sql} AND x.peer_id <> ''
             )
             SELECT cid, count(*), coalesce(sum(extract(epoch FROM (coalesce(ended_at, now()) - authorized_at))), 0)
             FROM s GROUP BY cid
@@ -343,21 +396,23 @@ def _version_key(v: str):
     return version_key(v)
 
 
-def clients_summary():
+def clients_summary(start_dt=None, end_dt=None, start_date=None, end_date=None, days: int | None = None):
     close_stale_sessions()
     now = timezone.now()
-    since = now - timedelta(days=30)
-    week_ago = now - timedelta(days=7)
+    if start_dt is None or end_dt is None:
+        start_dt, end_dt, start_date, end_date, days, _ = parse_date_range(None, default_days=7)
+    else:
+        days = days or max(1, (end_date - start_date).days + 1) if (start_date and end_date) else 7
     latest = latest_stable_version()
     total = Client.objects.count()
-    active = Client.objects.filter(last_seen__gte=since)
+    active = Client.objects.filter(last_seen__gte=start_dt, last_seen__lt=end_dt)
     agg = active.aggregate(
         active_n=Count("id"),
         logged_n=Count("id", filter=Q(account__isnull=False)),
     )
     active_n = agg["active_n"]
     logged_n = agg["logged_n"]
-    usage = usage_by_client(since)
+    usage = usage_by_client(start_dt, until=end_dt)
     total_secs = sum(secs for _, secs in usage.values())
     platforms = Counter()
     for os_name, n in active.order_by().values("os").annotate(n=Count("id")).values_list("os", "n"):
@@ -366,30 +421,53 @@ def clients_summary():
     updated_to_latest = (
         ClientUpdate.objects.filter(to_version=latest).values("client_id").distinct().count() if latest else 0
     )
-    updates_7d = ClientUpdate.objects.filter(updated_at__gte=week_ago).values("client_id").distinct().count()
-    updates_30d = ClientUpdate.objects.filter(updated_at__gte=since).values("client_id").distinct().count()
+    updated_in_range = (
+        ClientUpdate.objects.filter(updated_at__gte=start_dt, updated_at__lt=end_dt).values("client_id").distinct().count()
+    )
+    updated_to_latest_in_range = (
+        ClientUpdate.objects.filter(to_version=latest, updated_at__gte=start_dt, updated_at__lt=end_dt)
+        .values("client_id")
+        .distinct()
+        .count()
+        if latest
+        else 0
+    )
+    fresh_on_latest = max(0, on_latest - updated_to_latest) if latest else 0
+    new_in_range = Client.objects.filter(first_seen__gte=start_dt, first_seen__lt=end_dt).count()
+    sessions_in_range = ConnSession.objects.filter(authorized_at__gte=start_dt, authorized_at__lt=end_dt).count()
     return {
+        "range": {
+            "from": start_date.isoformat() if start_date else None,
+            "to": end_date.isoformat() if end_date else None,
+            "days": days,
+        },
         "total": total,
         "legacy": Client.objects.filter(legacy=True).count(),
         "legacy_status_known": legacy_status_known(),
         "online_legacy": Client.objects.filter(legacy=True, last_seen__gte=now - timedelta(seconds=settings.CLIENT_OFFLINE_AFTER_SECONDS)).count(),
-        "new_7d": Client.objects.filter(first_seen__gte=week_ago).count(),
+        "new_7d": new_in_range,
+        "new_in_range": new_in_range,
         "online": Client.objects.filter(
             last_seen__gte=now - timedelta(seconds=settings.CLIENT_OFFLINE_AFTER_SECONDS)
         ).count(),
         "active_30d": active_n,
+        "active_in_range": active_n,
         "logged_share": round(logged_n / active_n * 100, 1) if active_n else None,
-        # میانگین دقیقه اتصال در روز برای هر کلاینت فعال
-        "avg_daily_minutes": round(total_secs / 60 / active_n / 30, 1) if active_n else None,
-        "sessions_30d": ConnSession.objects.filter(authorized_at__gte=since).count(),
+        # میانگین دقیقه اتصال در روز برای هر کلاینت فعال در بازهٔ انتخابی
+        "avg_daily_minutes": round(total_secs / 60 / active_n / max(1, days), 1) if active_n else None,
+        "sessions_30d": sessions_in_range,
+        "sessions_in_range": sessions_in_range,
         "with_open_tickets": Client.objects.filter(tickets__status=TicketStatus.OPEN)
         .distinct().count(),
         "platforms": [[p, n / active_n] for p, n in platforms.most_common()] if active_n else [],
         "latest_version": latest,
         "on_latest": on_latest,
         "updated_to_latest": updated_to_latest,
-        "updates_7d": updates_7d,
-        "updates_30d": updates_30d,
+        "fresh_on_latest": fresh_on_latest,
+        "updates_7d": updated_in_range,
+        "updates_30d": updated_in_range,
+        "updates_in_range": updated_in_range,
+        "updated_to_latest_in_range": updated_to_latest_in_range,
     }
 
 
@@ -442,20 +520,20 @@ def tickets_summary():
     }
 
 
-def devices_by_version() -> dict[str, int]:
-    """{نسخه: شمار کلاینت‌های فعال ۳۰ روز اخیر که همین نسخه را گزارش داده‌اند}"""
-    since = timezone.now() - timedelta(days=30)
-    rows = Client.objects.filter(last_seen__gte=since).exclude(version="").values_list("version").annotate(n=Count("id"))
+def devices_by_version(start_dt=None, end_dt=None) -> dict[str, int]:
+    """{نسخه: شمار کلاینت‌های فعال در بازهٔ انتخابی که همین نسخه را گزارش داده‌اند}"""
+    if start_dt is None:
+        start_dt = timezone.now() - timedelta(days=30)
+    qs = Client.objects.filter(last_seen__gte=start_dt)
+    if end_dt is not None:
+        qs = qs.filter(last_seen__lt=end_dt)
+    rows = qs.exclude(version="").values_list("version").annotate(n=Count("id"))
     return dict(rows)
 
 
-def version_distribution():
-    """سهم نسخه‌ها بین کلاینت‌های فعال ۳۰ روز اخیر و دستگاه‌های قدیمی (برای تب نسخه‌ها): (درصد روی نسخهٔ فعلی، نسخه‌های پرتعداد + بقیه، کل دستگاه‌ها).
-
-    تا چهار نسخه همه با نام می‌آیند؛ بیشتر از آن سه نسخهٔ پرتعداد و بقیه در «سایر نسخه‌ها». نسخهٔ پایدار فعلی هر
-    چقدر هم کم‌تعداد باشد جداگانه دیده می‌شود، چون «چند نفر به‌روزند» مهم‌ترین پرسش این نمودار است.
-    """
-    rows = sorted(devices_by_version().items(), key=lambda kv: (-kv[1], kv[0]))
+def version_distribution(start_dt=None, end_dt=None):
+    """سهم نسخه‌ها بین کلاینت‌های فعال در بازهٔ انتخابی و دستگاه‌های قدیمی (برای تب نسخه‌ها)."""
+    rows = sorted(devices_by_version(start_dt, end_dt).items(), key=lambda kv: (-kv[1], kv[0]))
     # دستگاه‌های قدیمی (فقط از hbbs) نسخه‌شان معلوم نیست ولی به‌روز نیستند؛ در مخرج و به‌صورت یک سهم جدا می‌آیند
     legacy = Client.objects.filter(legacy=True).count()
     total = sum(n for _, n in rows) + legacy
@@ -479,22 +557,41 @@ def version_distribution():
     return (round(on_current / total * 100, 1) if latest else None), top, total
 
 
-def install_charts(days: int = 90) -> dict:
-    """Numbers for the clients «نمودارها» view: installs by version and platform, and new installs per day.
+def install_charts(days: int = 90, *, start_date: date | None = None, end_date: date | None = None) -> dict:
+    """Numbers for the clients «نمودارها» view: installs and updates by version, platform, and day.
 
-    An install is one device that has ever reported (a Client row); «active» means seen in the last
-    30 days. Counting is done by the database per (os, version); the platform name comes from the os text.
+    When `start_date`/`end_date` are given (from the top date range filter), every range-scoped
+    counter and daily series uses that exact range. Otherwise defaults to the last `days` days.
     """
     now = timezone.now()
     latest = latest_stable_version()
-    active_after = now - timedelta(days=30)
     online_after = now - timedelta(seconds=settings.CLIENT_OFFLINE_AFTER_SECONDS)
+
+    tz = timezone.get_current_timezone()
+    today = timezone.localdate()
+    if start_date is not None and end_date is not None:
+        first_day, last_day = start_date, end_date
+        days = (last_day - first_day).days + 1
+        start = timezone.make_aware(datetime.combine(first_day, time.min))
+        end = timezone.make_aware(datetime.combine(last_day + timedelta(days=1), time.min))
+        active_filter = Q(last_seen__gte=start, last_seen__lt=end)
+        new_filter = Q(first_seen__gte=start, first_seen__lt=end)
+        upd_range_filter = Q(updated_at__gte=start, updated_at__lt=end)
+    else:
+        last_day = today
+        first_day = today - timedelta(days=days - 1)
+        start = timezone.make_aware(datetime.combine(first_day, time.min))
+        end = timezone.make_aware(datetime.combine(last_day + timedelta(days=1), time.min))
+        active_after = now - timedelta(days=30)
+        active_filter = Q(last_seen__gte=active_after)
+        new_filter = Q(first_seen__gte=active_after)
+        upd_range_filter = Q(updated_at__gte=active_after)
 
     groups = Client.objects.values("os", "version").annotate(
         n=Count("id"),
-        active=Count("id", filter=Q(last_seen__gte=active_after)),
+        active=Count("id", filter=active_filter),
         online=Count("id", filter=Q(last_seen__gte=online_after)),
-        new30=Count("id", filter=Q(first_seen__gte=active_after)),
+        new30=Count("id", filter=new_filter),
         logged=Count("id", filter=Q(account__isnull=False)),
     )
     platforms: dict[str, dict] = {}
@@ -526,8 +623,14 @@ def install_charts(days: int = 90) -> dict:
     updated_to_latest = (
         ClientUpdate.objects.filter(to_version=latest).values("client_id").distinct().count() if latest else 0
     )
-    updates_30d = ClientUpdate.objects.filter(updated_at__gte=active_after).values("client_id").distinct().count()
+    updates_in_range = ClientUpdate.objects.filter(upd_range_filter).values("client_id").distinct().count()
+    updated_to_latest_in_range = (
+        ClientUpdate.objects.filter(upd_range_filter, to_version=latest).values("client_id").distinct().count()
+        if latest
+        else 0
+    )
     updates_total = ClientUpdate.objects.values("client_id").distinct().count()
+    fresh_on_latest = max(0, on_latest_all - updated_to_latest) if latest else 0
     if latest:
         for row in (
             ClientUpdate.objects.filter(to_version=latest)
@@ -542,10 +645,6 @@ def install_charts(days: int = 90) -> dict:
         p.setdefault("updated_to_latest", 0)
 
     # new installs and version updates per day in the panel's time zone, plus running totals
-    tz = timezone.get_current_timezone()
-    today = timezone.localdate()
-    first_day = today - timedelta(days=days - 1)
-    start = timezone.make_aware(datetime.combine(first_day, time.min))
     running_by_platform: dict[str, int] = {}
     for row in Client.objects.filter(first_seen__lt=start).order_by().values("os").annotate(n=Count("id")):
         plat = platform_of(row["os"]) or "نامشخص"
@@ -553,7 +652,7 @@ def install_charts(days: int = 90) -> dict:
     before = sum(running_by_platform.values())
     per_day: dict = {}
     for row in (
-        Client.objects.filter(first_seen__gte=start)
+        Client.objects.filter(first_seen__gte=start, first_seen__lt=end)
         .annotate(d=TruncDate("first_seen", tzinfo=tz))
         .values("d", "os")
         .annotate(n=Count("id"))
@@ -570,7 +669,7 @@ def install_charts(days: int = 90) -> dict:
     upd_per_day: dict = {}
     upd_latest_per_day: dict = {}
     for row in (
-        ClientUpdate.objects.filter(updated_at__gte=start)
+        ClientUpdate.objects.filter(updated_at__gte=start, updated_at__lt=end)
         .annotate(d=TruncDate("updated_at", tzinfo=tz))
         .values("d", "client__os", "to_version")
         .annotate(n=Count("id"))
@@ -608,21 +707,27 @@ def install_charts(days: int = 90) -> dict:
         })
 
     return {
+        "range": {"from": first_day.isoformat(), "to": last_day.isoformat(), "days": days},
         "latest": latest,
         "totals": {
             "installs": total,
             "active_30d": active,
+            "active_in_range": active,
             "online": sum(p["online"] for p in platforms.values()),
             "new_30d": sum(p["new_30d"] for p in platforms.values()),
+            "new_in_range": sum(p["new_30d"] for p in platforms.values()),
             "logged": sum(p["logged"] for p in platforms.values()),
             "legacy": Client.objects.filter(legacy=True).count(),
             "on_latest": on_latest,
             "on_latest_all": on_latest_all,
-            # سهم از همهٔ دستگاه‌ها (دستگاه‌های قدیمی که به API گزارش نمی‌دهند هم در مخرج‌اند) و فقط از فعال‌های ۳۰ روز
+            # سهم از همهٔ دستگاه‌ها (دستگاه‌های قدیمی که به API گزارش نمی‌دهند هم در مخرج‌اند) و فقط از فعال‌های بازه
             "on_latest_share": round(on_latest_all / total * 100, 1) if latest and total else None,
             "on_latest_share_active": round(on_latest / active * 100, 1) if latest and active else None,
             "updated_to_latest": updated_to_latest,
-            "updates_30d": updates_30d,
+            "fresh_on_latest": fresh_on_latest,
+            "updates_30d": updates_in_range,
+            "updates_in_range": updates_in_range,
+            "updated_to_latest_in_range": updated_to_latest_in_range,
             "updates_total": updates_total,
         },
         "platforms": sorted(
@@ -641,18 +746,19 @@ def install_charts(days: int = 90) -> dict:
     }
 
 
-def failure_charts(days: int = 30, recent: int = 30) -> dict:
-    """Failed connection attempts the apps reported in the last `days` days: per day and side
-    (server / user / peer / network / other), per reason, and the latest ones.
-
-    `sessions` is the number of sessions that did start in the same window (reported by the controlled
-    side), so the panel can show roughly how many attempts fail.
-    """
+def failure_charts(days: int = 30, recent: int = 30, *, start_date: date | None = None, end_date: date | None = None) -> dict:
+    """Failed connection attempts the apps reported in the selected range."""
     tz = timezone.get_current_timezone()
     today = timezone.localdate()
-    first_day = today - timedelta(days=days - 1)
+    if start_date is not None and end_date is not None:
+        first_day, last_day = start_date, end_date
+        days = (last_day - first_day).days + 1
+    else:
+        last_day = today
+        first_day = today - timedelta(days=days - 1)
     start = timezone.make_aware(datetime.combine(first_day, time.min))
-    qs = ConnFailure.objects.filter(created_at__gte=start)
+    end = timezone.make_aware(datetime.combine(last_day + timedelta(days=1), time.min))
+    qs = ConnFailure.objects.filter(created_at__gte=start, created_at__lt=end)
 
     per_day: dict = {}
     for row in qs.annotate(d=TruncDate("created_at", tzinfo=tz)).values("d", "reason").annotate(n=Count("id")):
@@ -681,7 +787,7 @@ def failure_charts(days: int = 30, recent: int = 30) -> dict:
         "total": sum(groups.values()),
         "last_24h": qs.filter(created_at__gte=day_ago).count(),
         "devices": qs.values("client").distinct().count(),
-        "sessions": ConnSession.objects.filter(authorized_at__gte=start).count(),
+        "sessions": ConnSession.objects.filter(authorized_at__gte=start, authorized_at__lt=end).count(),
         "groups": groups,
         "reasons": reasons,
         "daily": daily,

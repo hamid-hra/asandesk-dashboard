@@ -6,7 +6,7 @@
 
 .stats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 14px;

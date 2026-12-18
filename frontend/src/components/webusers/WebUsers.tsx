@@ -7,8 +7,10 @@ import { Avatar } from "@/components/clients/Avatar";
 import s from "@/components/clients/clients.module.css";
 import { KpiStrip } from "@/components/clients/KpiStrip";
 import { SearchBox, Seg } from "@/components/clients/SearchBox";
+import { DateRangeBar } from "@/components/DateRangeBar";
 import { ApiError, api, fetcher } from "@/lib/api";
 import { dfDay, fmt, toFa } from "@/lib/fa";
+import { type DateRange, defaultDateRange, rangeLabel } from "@/lib/jalali";
 import { agoText, formatId } from "@/lib/people";
 import { useToast } from "@/lib/toast";
 
@@ -36,7 +38,7 @@ interface WebUserList {
   total: number;
   page: number;
   pages: number;
-  summary: { total: number; new_7d: number; online: number; blocked: number };
+  summary: { total: number; new_7d: number; new_in_range?: number; verified?: number; online: number; blocked: number };
 }
 
 interface WebConnection {
@@ -71,12 +73,15 @@ export function WebUsers() {
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<number | null>(null);
-  const query = new URLSearchParams({ filter, q, page: String(page) });
+  const [range, setRange] = useState<DateRange>(() => defaultDateRange(7));
+  const rLabel = rangeLabel(range);
+  const query = new URLSearchParams({ filter, q, page: String(page), from: range.from, to: range.to });
   const { data, mutate } = useSWR<WebUserList>(`/api/webusers?${query}`, fetcher, { refreshInterval: 30000, keepPreviousData: true });
   const sum = data?.summary;
 
   const kpis = [
-    { label: "کاربران وب", value: sum ? fmt(sum.total) : "—", sub: sum ? `+${toFa(sum.new_7d)} در ۷ روز اخیر` : "" },
+    { label: "کاربران وب", value: sum ? fmt(sum.total) : "—", sub: sum ? `+${toFa(sum.new_in_range ?? sum.new_7d)} در ${rLabel}` : "" },
+    { label: "احراز هویت‌شده (بله)", value: sum ? fmt(sum.verified ?? 0) : "—", sub: sum && sum.total ? `${toFa(Math.round(((sum.verified ?? 0) / sum.total) * 100))}٪ از کل کاربران وب` : "" },
     { label: "آنلاین هم‌اکنون", value: sum ? fmt(sum.online) : "—", sub: "صفحهٔ آسان دسک وب باز است" },
     { label: "مسدود", value: sum ? fmt(sum.blocked) : "—", sub: "ورود و اشتراک صفحه بسته است" },
   ];
@@ -87,6 +92,7 @@ export function WebUsers() {
         <div className={s.title}>کاربران وب</div>
         <div className={s.subtitle}>حساب‌هایی که در آسان دسک وب (web.asandesk.ir) ساخته شده‌اند؛ رمزها فقط به‌صورت هش ذخیره می‌شوند</div>
       </div>
+      <DateRangeBar value={range} onChange={setRange} />
       <KpiStrip items={kpis} />
       <div className={s.split}>
         <div className={`card ${s.listCard}`}>

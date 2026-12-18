@@ -1,7 +1,9 @@
 "use client";
 
+import { useState } from "react";
 import useSWR from "swr";
 
+import { DateRangeBar } from "@/components/DateRangeBar";
 import { InfoTip } from "@/components/Tip";
 import { ReleaseForm } from "@/components/releases/ReleaseForm";
 import { ReleaseHistory } from "@/components/releases/ReleaseHistory";
@@ -10,6 +12,7 @@ import { UpdateJsonCard } from "@/components/releases/UpdateJsonCard";
 import { fetcher } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { fmt, pctText, toFa } from "@/lib/fa";
+import { type DateRange, defaultDateRange, rangeLabel, rangeQuery } from "@/lib/jalali";
 import { useToast } from "@/lib/toast";
 import type { Release, ReleaseStats } from "@/lib/types";
 
@@ -21,17 +24,25 @@ const pctShare = (v: number) => pctText(v, v < 10 ? 1 : 0);
 export default function ReleasesPage() {
   const { user } = useAuth();
   const flash = useToast();
+  const [range, setRange] = useState<DateRange>(() => defaultDateRange(7));
+  const rLabel = rangeLabel(range);
   const { data: releases, mutate } = useSWR<Release[]>("/api/releases", fetcher);
-  const { data: stats, mutate: mutateStats } = useSWR<ReleaseStats>("/api/releases/stats", fetcher);
+  const { data: stats, mutate: mutateStats } = useSWR<ReleaseStats>(`/api/releases/stats?${rangeQuery(range)}`, fetcher, { keepPreviousData: true });
 
   const statItems: { label: string; value: string; mono: boolean; tip?: string }[] = [
     { label: "آخرین نسخه پایدار", value: stats?.latest_stable ?? "—", mono: true },
     { label: "آخرین نسخه بتا", value: stats?.latest_beta ?? "—", mono: true },
     {
-      label: "نصب تازه · ۳۰ روز اخیر",
-      value: stats ? fmt(stats.installs_30d) : "—",
+      label: `نصب تازه · ${rLabel}`,
+      value: stats ? fmt(stats.installs_in_range ?? stats.installs_30d) : "—",
       mono: false,
-      tip: "هر دستگاهی که تازه نصب کرده و اولین درخواستش در ۳۰ روز اخیر به API رسیده. از خود دانلود نمی‌شمارد، پس با فایل روی CDN هم درست است.",
+      tip: "هر دستگاهی که تازه نصب کرده و اولین درخواستش در بازهٔ انتخابی به API رسیده. از خود دانلود نمی‌شمارد، پس با فایل روی CDN هم درست است.",
+    },
+    {
+      label: `آپدیت شده · ${rLabel}`,
+      value: stats ? fmt(stats.updates_in_range ?? 0) : "—",
+      mono: false,
+      tip: "تعداد دستگاه‌هایی که در بازهٔ انتخابی از نسخهٔ قبلی به نسخهٔ جدیدتر به‌روزرسانی کرده‌اند.",
     },
     { label: "کاربران روی نسخه فعلی", value: stats?.users_on_current == null ? "—" : pctText(stats.users_on_current), mono: false },
   ];
@@ -43,6 +54,8 @@ export default function ReleasesPage() {
         <div style={{ fontSize: 20, fontWeight: 700 }}>نسخه‌ها</div>
         <div style={{ fontSize: 13, color: "var(--muted)" }}>انتشار نسخه جدید و تاریخچه انتشارها</div>
       </div>
+
+      <DateRangeBar value={range} onChange={setRange} />
 
       <div className={s.stats}>
         {statItems.map((k) => (
@@ -64,7 +77,7 @@ export default function ReleasesPage() {
           <span style={{ flex: 1 }} />
           <span style={{ fontSize: 12.5, color: "var(--muted)", whiteSpace: "nowrap" }}>
             {dist
-              ? `از ${fmt(stats?.active_devices ?? 0)} دستگاه${stats?.legacy_devices ? ` (${fmt(stats.legacy_devices)} قدیمی بدون API + بقیه فعال در ۳۰ روز اخیر)` : " فعال در ۳۰ روز اخیر"}`
+              ? `از ${fmt(stats?.active_devices ?? 0)} دستگاه${stats?.legacy_devices ? ` (${fmt(stats.legacy_devices)} قدیمی بدون API + بقیه فعال در ${rLabel})` : ` فعال در ${rLabel}`}`
               : "بدون داده"}
           </span>
         </div>

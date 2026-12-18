@@ -11,6 +11,8 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from clients.stats import parse_date_range
+
 from .models import Direction, WebConnection, WebSession, WebUser
 
 PAGE = 50
@@ -59,15 +61,19 @@ class WebUserListView(APIView):
             page = 1
         total = qs.count()
         users = qs.order_by("-created_at")[(page - 1) * PAGE: page * PAGE]
-        week = now - timedelta(days=7)
+        start_dt, end_dt, start_date, end_date, days, _ = parse_date_range(p, default_days=7)
+        new_in_range = WebUser.objects.filter(created_at__gte=start_dt, created_at__lt=end_dt).count()
         return Response({
             "rows": [row(u, now) for u in users],
             "total": total,
             "page": page,
             "pages": max(1, (total + PAGE - 1) // PAGE),
+            "range": {"from": start_date.isoformat(), "to": end_date.isoformat(), "days": days},
             "summary": {
                 "total": WebUser.objects.count(),
-                "new_7d": WebUser.objects.filter(created_at__gte=week).count(),
+                "new_7d": new_in_range,
+                "new_in_range": new_in_range,
+                "verified": WebUser.objects.filter(bale_verified=True).count(),
                 "online": WebUser.objects.filter(last_seen_at__gte=now - ONLINE_WINDOW).count(),
                 "blocked": WebUser.objects.filter(is_blocked=True).count(),
             },

@@ -14,8 +14,8 @@ from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from clients.models import Client
-from clients.stats import devices_by_version, version_distribution
+from clients.models import Client, ClientUpdate
+from clients.stats import devices_by_version, parse_date_range, version_distribution
 
 from .links import LinkError, fetch_installer, platform_of_name
 from .models import DEFAULT_BALE_URL, Channel, DownloadEvent, Release, ReleaseAsset
@@ -210,19 +210,35 @@ class ReleaseStatsView(APIView):
     def get(self, request):
         stable = latest_release([Channel.STABLE])
         beta = latest_release([Channel.BETA])
-        since = timezone.now() - timedelta(days=30)
-        on_current, distribution, active = version_distribution()
+        start_dt, end_dt, start_date, end_date, days, _ = parse_date_range(request.query_params, default_days=7)
+        on_current, distribution, active = version_distribution(start_dt, end_dt)
+        latest_ver = stable.version if stable else None
+        installs_in_range = Client.objects.filter(first_seen__gte=start_dt, first_seen__lt=end_dt).count()
+        updates_in_range = (
+            ClientUpdate.objects.filter(updated_at__gte=start_dt, updated_at__lt=end_dt)
+            .values("client_id")
+            .distinct()
+            .count()
+        )
+        updated_to_latest_in_range = (
+            ClientUpdate.objects.filter(to_version=latest_ver, updated_at__gte=start_dt, updated_at__lt=end_dt)
+            .values("client_id")
+            .distinct()
+            .count()
+            if latest_ver
+            else 0
+        )
         return Response({
-            "latest_stable": stable.version if stable else None,
+            "range": {"from": start_date.isoformat(), "to": end_date.isoformat(), "days": days},
+            "latest_stable": latest_ver,
             "latest_beta": beta.version if beta else None,
-            # فقط دانلودهایی که از خود پنل شده؛ فایل روی CDN باشد صفر می‌ماند (برای شمار نصب‌ها installs_30d)
-            "downloads_30d": DownloadEvent.objects.filter(ts__gte=since).count(),
-            # نصب تازه = دستگاهی که اولین درخواستش در ۳۰ روز اخیر به API رسیده؛ از CDN هم دیده می‌شود
-            "installs_30d": Client.objects.filter(first_seen__gte=since).count(),
-            # از نسخه‌ای که کلاینت‌های فعال ۳۰ روز اخیر در sysinfo گزارش داده‌اند
+            "downloads_30d": DownloadEvent.objects.filter(ts__gte=start_dt, ts__lt=end_dt).count(),
+            "installs_30d": installs_in_range,
+            "installs_in_range": installs_in_range,
+            "updates_in_range": updates_in_range,
+            "updated_to_latest_in_range": updated_to_latest_in_range,
             "users_on_current": on_current,
             "distribution": distribution,
-            # مخرج سهم‌ها: کلاینت‌های فعال ۳۰ روز + دستگاه‌های قدیمیِ فقط-hbbs
             "active_devices": active,
             "legacy_devices": Client.objects.filter(legacy=True).count(),
         })

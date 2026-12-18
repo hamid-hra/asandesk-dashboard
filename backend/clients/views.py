@@ -99,13 +99,20 @@ class ClientListView(APIView):
 
 class ClientStatsView(APIView):
     def get(self, request):
-        return Response(stats.clients_summary())
+        start_dt, end_dt, start_date, end_date, days, _ = stats.parse_date_range(request.query_params, default_days=7)
+        return Response(stats.clients_summary(start_dt, end_dt, start_date, end_date, days))
 
 
 class ClientChartsView(APIView):
-    """Installs by version, platform and day, and why connections fail, for the «نمودارها» view (needs the clients section)."""
+    """Installs, updates, and connection failures for the «نمودارها» view (supports ?from=&to=)."""
 
     def get(self, request):
+        _, _, start_date, end_date, _, explicit = stats.parse_date_range(request.query_params, default_days=7)
+        if explicit:
+            return Response({
+                **stats.install_charts(start_date=start_date, end_date=end_date),
+                "failures": stats.failure_charts(start_date=start_date, end_date=end_date),
+            })
         return Response({**stats.install_charts(), "failures": stats.failure_charts()})
 
 

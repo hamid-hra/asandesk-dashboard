@@ -48,7 +48,14 @@ function ChartCard({ title, sub, actions, children, grow }: { title: string; sub
 }
 
 /** نمای «نمودارها» در تب کلاینت‌ها: نصب‌ها بر اساس نسخه و پلتفرم، روند نصب و سهم آخرین نسخه. */
-export function ClientChartsView({ data, error, onRetry }: { data: ClientCharts | undefined; error?: unknown; onRetry?: () => void }) {
+export function ClientChartsView({
+  data, error, onRetry, rangeText = "۷ روز اخیر",
+}: {
+  data: ClientCharts | undefined;
+  error?: unknown;
+  onRetry?: () => void;
+  rangeText?: string;
+}) {
   const [scope, setScope] = useState<"installs" | "active_30d">("installs");
 
   const versionItems = useMemo<RadialItem[]>(() => {
@@ -109,17 +116,17 @@ export function ClientChartsView({ data, error, onRetry }: { data: ClientCharts 
       value: fmt(t.installs),
       sub: t.legacy ? `${fmt(t.legacy)} قدیمی (فقط از سرور شناسه) · ${fmt(t.installs - t.legacy)} گزارش‌دهنده` : "دستگاه‌هایی که تا حالا گزارش داده‌اند",
     },
-    { label: "فعال ۳۰ روز", value: fmt(t.active_30d), sub: `${pctText((t.active_30d / t.installs) * 100)} از کل نصب‌ها` },
-    { label: "آنلاین هم‌اکنون", value: fmt(t.online), sub: "در یک دقیقهٔ اخیر گزارش داده‌اند" },
-    { label: "نصب جدید · ۳۰ روز", value: fmt(t.new_30d), sub: "اولین گزارش‌شان در یک ماه اخیر بوده" },
+    { label: `فعال · ${rangeText}`, value: fmt(t.active_in_range ?? t.active_30d), sub: `${pctText(((t.active_in_range ?? t.active_30d) / t.installs) * 100)} از کل نصب‌ها` },
+    { label: "آنلاین هم‌اکنون", value: fmt(t.online), sub: "دستگاه‌های آنلاین فعلی" },
+    { label: `نصب جدید · ${rangeText}`, value: fmt(t.new_in_range ?? t.new_30d), sub: `اولین گزارش در ${rangeText}` },
     {
-      label: "آپدیت به نسخه جدید",
+      label: data.latest ? `آپدیت به ${data.latest}` : "آپدیت به نسخه جدید",
       value: fmt(t.updated_to_latest ?? 0),
       sub: data.latest
-        ? `${fmt(t.updates_30d ?? 0)} آپدیت در ۳۰ روز · ${fmt(t.on_latest_all)} کل روی ${data.latest}`
+        ? `${fmt(t.on_latest_all)} کل (${fmt(t.fresh_on_latest ?? 0)} نصب تازه) · +${fmt(t.updated_to_latest_in_range ?? t.updates_in_range ?? t.updates_30d ?? 0)} در ${rangeText}`
         : "هنوز نسخه‌ای منتشر نشده",
     },
-    { label: "آخرین نسخهٔ پایدار", value: data.latest ?? "—", sub: data.latest ? `${fmt(t.on_latest_all)} دستگاه روی آن، ${fmt(t.on_latest)} تای آن‌ها فعال` : "هنوز نسخه‌ای منتشر نشده" },
+    { label: "آخرین نسخهٔ پایدار", value: data.latest ?? "—", sub: data.latest ? `${fmt(t.on_latest_all)} دستگاه روی آن، ${fmt(t.on_latest)} تای آن‌ها فعال در ${rangeText}` : "هنوز نسخه‌ای منتشر نشده" },
   ];
 
   const platformNames = data.platforms.map((p) => p.platform);
@@ -128,12 +135,12 @@ export function ClientChartsView({ data, error, onRetry }: { data: ClientCharts 
       <KpiStrip items={kpis} />
 
       <div className={s.row}>
-        <ChartCard title="روند نصب و آپدیت" sub="۹۰ روز اخیر، به وقت پنل. می‌توانید مجموع نصب‌ها، نصب جدید روزانه یا آپدیت روزانه به نسخهٔ جدید را ببینید." grow="2 1 560px">
+        <ChartCard title={`روند نصب و آپدیت (${rangeText})`} sub="بر اساس بازهٔ تاریخ انتخاب‌شده در بالای صفحه. می‌توانید مجموع نصب‌ها، نصب جدید روزانه یا آپدیت روزانه را ببینید." grow="2 1 560px">
           <InstallsChart daily={data.daily} platforms={platformNames} />
         </ChartCard>
         <ChartCard
           title="روی آخرین نسخه"
-          sub="سهم همهٔ دستگاه‌ها که روی آخرین نسخهٔ پایدار هستند. دستگاه‌های قدیمی که فقط از سرور شناسه شناخته شده‌اند هم در شمارش‌اند، چون نسخه‌شان قدیمی است. سهم فقط بین کلاینت‌های فعال ۳۰ روز در توضیح زیر عدد آمده است."
+          sub="سهم همهٔ دستگاه‌ها که روی آخرین نسخهٔ پایدار هستند. دستگاه‌های قدیمی که فقط از سرور شناسه شناخته شده‌اند هم در شمارش‌اند. سهم بین فعال‌های بازهٔ انتخابی زیر عدد آمده است."
           grow="1 1 300px"
         >
           <TickGauge
@@ -145,7 +152,7 @@ export function ClientChartsView({ data, error, onRetry }: { data: ClientCharts 
                   <div>{`${fmt(t.on_latest_all)} از ${fmt(t.installs)} دستگاه روی ${data.latest} هستند`}</div>
                   <div>
                     {t.legacy ? `${fmt(t.legacy)} دستگاه قدیمی بدون گزارش · ` : ""}
-                    {t.on_latest_share_active == null ? "" : `بین فعال‌های ۳۰ روز ${pctText(t.on_latest_share_active, 1)} (${fmt(t.on_latest)} از ${fmt(t.active_30d)})`}
+                    {t.on_latest_share_active == null ? "" : `بین فعال‌های ${rangeText}: ${pctText(t.on_latest_share_active, 1)} (${fmt(t.on_latest)} از ${fmt(t.active_in_range ?? t.active_30d)})`}
                   </div>
                 </>
               ) : (
@@ -159,12 +166,12 @@ export function ClientChartsView({ data, error, onRetry }: { data: ClientCharts 
       <div className={s.row}>
         <ChartCard
           title="سهم نسخه‌ها"
-          sub="نصب‌ها به تفکیک نسخه؛ نوار کوچک کنار هر نسخه ویندوز و لینوکس را جدا می‌کند"
+          sub="نصب‌ها به تفکیک نسخه؛ نوار کوچک کنار هر نسخه پلتفرم‌ها را جدا می‌کند"
           grow="1 1 480px"
           actions={
             <div className="seg" role="group" aria-label="مبنای شمارش">
               <button aria-pressed={scope === "installs"} onClick={() => setScope("installs")}>همهٔ نصب‌ها</button>
-              <button aria-pressed={scope === "active_30d"} onClick={() => setScope("active_30d")}>فعال ۳۰ روز</button>
+              <button aria-pressed={scope === "active_30d"} onClick={() => setScope("active_30d")}>فعال ({rangeText})</button>
             </div>
           }
         >

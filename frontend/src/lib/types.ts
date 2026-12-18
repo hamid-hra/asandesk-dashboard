@@ -201,17 +201,27 @@ export interface Release {
   created_at: string;
 }
 
+export interface DateRangeMeta {
+  from: string | null;
+  to: string | null;
+  days: number;
+}
+
 export interface ReleaseStats {
+  range?: DateRangeMeta;
   latest_stable: string | null;
   latest_beta: string | null;
   /** فقط دانلودهایی که از خود پنل شده؛ با فایل روی CDN صفر می‌ماند */
   downloads_30d: number;
-  /** دستگاه‌هایی که اولین درخواستشان در ۳۰ روز اخیر به API رسیده */
+  /** دستگاه‌هایی که اولین درخواستشان در بازهٔ انتخابی به API رسیده */
   installs_30d: number;
+  installs_in_range?: number;
+  updates_in_range?: number;
+  updated_to_latest_in_range?: number;
   users_on_current: number | null;
   /** «versions» فقط در ردیف «سایر نسخه‌ها»: چند نسخه در آن جمع شده */
   distribution: { version: string; share: number; count: number; versions?: number; legacy?: boolean }[] | null;
-  /** مخرج سهم‌ها: کلاینت‌های فعال ۳۰ روز اخیر + دستگاه‌های قدیمی (فقط-hbbs) */
+  /** مخرج سهم‌ها: کلاینت‌های فعال بازهٔ انتخابی + دستگاه‌های قدیمی (فقط-hbbs) */
   active_devices: number;
   /** از active_devices چند تا قدیمی‌اند */
   legacy_devices: number;
@@ -256,24 +266,31 @@ export interface ClientList {
 }
 
 export interface ClientStats {
+  range?: DateRangeMeta;
   total: number;
   legacy: number;
   /** وضعیت آنلاین دستگاه‌های قدیمی معلوم است (ایجنت با حالت شنود تازه گزارش می‌دهد)؟ */
   legacy_status_known: boolean;
   online_legacy: number;
   new_7d: number;
+  new_in_range?: number;
   online: number;
   active_30d: number;
+  active_in_range?: number;
   logged_share: number | null;
   avg_daily_minutes: number | null;
   sessions_30d: number;
+  sessions_in_range?: number;
   with_open_tickets: number;
   platforms: [string, number][];
   latest_version?: string | null;
   on_latest?: number;
   updated_to_latest?: number;
+  fresh_on_latest?: number;
   updates_7d?: number;
   updates_30d?: number;
+  updates_in_range?: number;
+  updated_to_latest_in_range?: number;
 }
 
 export type TicketStatus = "open" | "closed";
@@ -417,27 +434,34 @@ export interface ChartDay {
 
 /** پاسخ /api/clients/charts */
 export interface ClientCharts {
+  range?: DateRangeMeta;
   latest: string | null;
   totals: {
     installs: number;
     active_30d: number;
+    active_in_range?: number;
     online: number;
     new_30d: number;
+    new_in_range?: number;
     logged: number;
     /** دستگاه‌های قدیمی که فقط از سرور شناسه شناخته شده‌اند (در «installs» هم هستند) */
     legacy: number;
-    /** فعال ۳۰ روز روی آخرین نسخه */
+    /** فعال بازه روی آخرین نسخه */
     on_latest: number;
     /** همهٔ دستگاه‌ها (حتی غیرفعال) روی آخرین نسخه */
     on_latest_all: number;
     /** سهم از همهٔ دستگاه‌ها، قدیمی‌ها هم در مخرج */
     on_latest_share: number | null;
-    /** سهم فقط از فعال‌های ۳۰ روز */
+    /** سهم فقط از فعال‌های بازه */
     on_latest_share_active: number | null;
     /** تعداد دستگاه‌هایی که از نسخهٔ قبلی به آخرین نسخه آپدیت کرده‌اند */
     updated_to_latest?: number;
-    /** تعداد دستگاه‌هایی که در ۳۰ روز اخیر آپدیت کرده‌اند */
+    /** نصب‌های تازهٔ مستقیم روی آخرین نسخه */
+    fresh_on_latest?: number;
+    /** تعداد دستگاه‌هایی که در بازهٔ انتخابی آپدیت کرده‌اند */
     updates_30d?: number;
+    updates_in_range?: number;
+    updated_to_latest_in_range?: number;
     /** کل دستگاه‌هایی که تا حالا آپدیت کرده‌اند */
     updates_total?: number;
   };
