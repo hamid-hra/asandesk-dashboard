@@ -52,9 +52,10 @@ export function HomePage({ cfg, me, onLogout, onMe }: { cfg: WebConfig; me: Me; 
   const [shareRemember, setShareRemember] = useState(shareRemembered);
   // صفحه‌ای انتخاب شده و در دست است (برای «به یاد داشته باش» بعد از پایان اتصال هم می‌ماند)
   const [shareHeld, setShareHeld] = useState(false);
-  const [dialog, setDialog] = useState<null | 'otp' | 'qr' | 'account' | 'install' | 'feedback' | 'verify'>(null);
+  const [dialog, setDialog] = useState<null | 'otp' | 'qr' | 'account' | 'install' | 'feedback' | 'verify' | 'delete'>(null);
   const [deviceBlocked, setDeviceBlocked] = useState(false);
   const [trialLeft, setTrialLeft] = useState<number>(() => (me.bale_verified ? 0 : Math.max(0, me.trial_remaining ?? 0)));
+  const shareLogIdsRef = useRef<Set<number>>(new Set());
   const trialExpired = !me.bale_verified && (me.trial_expired || trialLeft <= 0);
 
   useEffect(() => {
@@ -62,17 +63,40 @@ export function HomePage({ cfg, me, onLogout, onMe }: { cfg: WebConfig; me: Me; 
       setTrialLeft(0);
       return;
     }
-    const initial = Math.max(0, me.trial_remaining ?? 0);
-    setTrialLeft(initial);
-    if (initial <= 0) return;
-    const deadline = Date.now() + initial * 1000;
-    const id = window.setInterval(() => {
-      const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
-      setTrialLeft(left);
-      if (left <= 0) window.clearInterval(id);
-    }, 1000);
-    return () => window.clearInterval(id);
+    setTrialLeft(Math.max(0, me.trial_remaining ?? 0));
   }, [me.bale_verified, me.trial_remaining, me.trial_expired]);
+
+  // سهمیهٔ ۱۵ دقیقه‌ای فقط هنگام اتصال فعال (اشتراک صفحه به بیننده) کم می‌شود، نه در حالت بیکار
+  useEffect(() => {
+    if (me.bale_verified || viewers.length === 0) return;
+    const expireNow = () => {
+      hostRef.current?.stopAll();
+      void api.me().then(onMe, () => undefined);
+      toast(t('trial_session_ended'));
+    };
+    const secTimer = window.setInterval(() => {
+      setTrialLeft((prev) => {
+        const next = Math.max(0, prev - 1);
+        if (next <= 0) expireNow();
+        return next;
+      });
+    }, 1000);
+    const pingTimer = window.setInterval(() => {
+      for (const id of shareLogIdsRef.current) {
+        void api.connectionPing(id).then(
+          (r) => {
+            if (typeof r.trial_remaining === 'number') setTrialLeft(r.trial_remaining);
+            if (r.trial_expired) expireNow();
+          },
+          () => undefined,
+        );
+      }
+    }, 15_000);
+    return () => {
+      clearInterval(secTimer);
+      clearInterval(pingTimer);
+    };
+  }, [me.bale_verified, viewers.length, onMe]);
   const [rtt, setRtt] = useState<number | null>(null);
   const [reloading, setReloading] = useState(false);
   const telRef = useRef<Telemetry | null>(null);
@@ -139,12 +163,22 @@ export function HomePage({ cfg, me, onLogout, onMe }: { cfg: WebConfig; me: Me; 
           onLog: (dir, peerId, peerName, connKey) => {
             alog('sharing with', peerId);
             tel?.connOpened(connKey, peerId, peerName);
-            return api.connectionStart(dir, peerId, peerName).catch(() => null);
+            return api.connectionStart(dir, peerId, peerName).then(
+              (r) => {
+                shareLogIdsRef.current.add(r.id);
+                if (typeof r.trial_remaining === 'number') setTrialLeft(r.trial_remaining);
+                return r.id;
+              },
+              () => null,
+            );
           },
           onLogEnd: (id, connKey) => {
             alog('sharing ended', connKey);
             tel?.connClosed(connKey);
-            if (id !== null) void api.connectionEnd(id).catch(() => undefined);
+            if (id !== null) {
+              shareLogIdsRef.current.delete(id);
+              void api.connectionEnd(id).then((r) => r.user && onMe(r.user), () => undefined);
+            }
           },
           onError: (k) => {
             alog('share error', k);
@@ -349,6 +383,11 @@ export function HomePage({ cfg, me, onLogout, onMe }: { cfg: WebConfig; me: Me; 
                   toast(t('auth_bale_verified_ok'));
                 }}
               />
+              <div style={{ borderTop: '1px solid var(--line)', paddingTop: 12, textAlign: 'center' }}>
+                <button type="button" className="link-btn" style={{ color: 'var(--danger)' }} onClick={() => setDialog('delete')}>
+                  {t('delete_account_btn')}
+                </button>
+              </div>
             </div>
           </div>
         ) : (
@@ -360,6 +399,7 @@ export function HomePage({ cfg, me, onLogout, onMe }: { cfg: WebConfig; me: Me; 
                 </span>
                 <div className="t-text">
                   <b>{t('trial_banner_title')}</b>
+                  <span>·</span>
                   <span>
                     {t('trial_banner_body', formatTimer(trialLeft))}
                   </span>
@@ -668,6 +708,18 @@ export function HomePage({ cfg, me, onLogout, onMe }: { cfg: WebConfig; me: Me; 
           me={me}
           onMe={onMe}
           onVerify={() => setDialog('verify')}
+          onDelete={() => setDialog('delete')}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog === 'delete' && (
+        <DeleteAccountDialog
+          cooldownDays={cfg.delete_cooldown_days ?? 14}
+          onDeleted={() => {
+            setDialog(null);
+            toast(t('delete_account_done'));
+            onLogout();
+          }}
           onClose={() => setDialog(null)}
         />
       )}
@@ -722,9 +774,16 @@ export function HomePage({ cfg, me, onLogout, onMe }: { cfg: WebConfig; me: Me; 
             );
           }}
           onFailed={(reason, detail) => telRef.current?.connFailure(session.peerId, reason, detail)}
+          onMe={onMe}
+          onTrialExpired={() => {
+            setSession(null);
+            void api.me().then(onMe, () => undefined);
+            toast(t('trial_session_ended'));
+          }}
           onExit={() => {
             setSession(null);
             loadDevices();
+            if (!me.bale_verified) void api.me().then(onMe, () => undefined);
           }}
         />
       )}
@@ -904,6 +963,7 @@ function BaleVerifyForm({
   onCancel?: () => void;
 }) {
   const baleBotUrl = cfg.bale_bot_url || 'https://ble.ir/@verification_code_bot';
+  const lockedPhone = Boolean(me.phone);
   const [phone, setPhone] = useState(me.phone || '');
   const [sent, setSent] = useState(false);
   const [masked, setMasked] = useState('');
@@ -922,13 +982,13 @@ function BaleVerifyForm({
     setBusy(true);
     setError('');
     try {
-      const r = await api.verifyBaleSend(phone.trim() || undefined);
+      const r = await api.verifyBaleSend(lockedPhone ? undefined : phone.trim() || undefined);
       if (r.already_verified && r.user) {
         onVerified(r.user);
         return;
       }
       setSent(true);
-      setMasked(r.masked_phone || phone.trim());
+      setMasked(r.masked_phone || (lockedPhone ? me.phone : phone.trim()));
       setResendLeft(r.resend_after ?? 60);
     } catch (err) {
       setError(err instanceof ApiError && err.status ? err.message : t('network_error'));
@@ -946,7 +1006,7 @@ function BaleVerifyForm({
     setBusy(true);
     setError('');
     try {
-      const updated = await api.verifyBaleConfirm(otp, phone.trim() || undefined);
+      const updated = await api.verifyBaleConfirm(otp, lockedPhone ? undefined : phone.trim() || undefined);
       onVerified(updated);
     } catch (err) {
       setError(err instanceof ApiError && err.status ? err.message : t('network_error'));
@@ -964,22 +1024,32 @@ function BaleVerifyForm({
             {t('auth_bale_bot_link')}
           </a>
         </div>
-        <input
-          id="f-verify-phone"
-          className="input ltr"
-          dir="ltr"
-          type="tel"
-          value={phone}
-          onChange={(e) => {
-            setPhone(e.target.value);
-            if (sent) {
-              setSent(false);
-              setOtp('');
-            }
-          }}
-          autoComplete="tel"
-          required
-        />
+        {lockedPhone ? (
+          <div className="ident-chip">
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--muted)' }}>
+              <Icon name="lock" size={14} />
+              {t('auth_phone')}
+            </span>
+            <span className="ltr num" style={{ fontWeight: 600 }}>{me.phone}</span>
+          </div>
+        ) : (
+          <input
+            id="f-verify-phone"
+            className="input ltr"
+            dir="ltr"
+            type="tel"
+            value={phone}
+            onChange={(e) => {
+              setPhone(e.target.value);
+              if (sent) {
+                setSent(false);
+                setOtp('');
+              }
+            }}
+            autoComplete="tel"
+            required
+          />
+        )}
       </div>
 
       {sent && (
@@ -1015,7 +1085,7 @@ function BaleVerifyForm({
             {t('cancel')}
           </button>
         )}
-        <button className="btn primary" style={{ flex: 1 }} disabled={busy || !phone.trim() || (sent && otp.length !== 6)}>
+        <button className="btn primary" style={{ flex: 1 }} disabled={busy || (!lockedPhone && !phone.trim()) || (sent && otp.length !== 6)}>
           {busy ? <AsanSpinner /> : <Icon name={sent ? 'check' : 'send'} size={16} />}
           {sent ? t('auth_bale_verify_btn') : t('auth_bale_send')}
         </button>
@@ -1024,7 +1094,54 @@ function BaleVerifyForm({
   );
 }
 
-function AccountDialog({ me, onMe, onVerify, onClose }: { me: Me; onMe: (me: Me) => void; onVerify: () => void; onClose: () => void }) {
+function DeleteAccountDialog({
+  cooldownDays, onDeleted, onClose,
+}: {
+  cooldownDays: number;
+  onDeleted: () => void;
+  onClose: () => void;
+}) {
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      await api.deleteAccount(password);
+      onDeleted();
+    } catch (err) {
+      setError(err instanceof ApiError && err.status ? err.message : t('network_error'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal onClose={onClose} width={440}>
+      <DialogTitle icon="trash">{t('delete_account_title')}</DialogTitle>
+      <div className="alert bad">{t('delete_account_warn', cooldownDays)}</div>
+      <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div className="field">
+          <label htmlFor="f-del-pw">{t('delete_account_pw')}</label>
+          <PasswordInput id="f-del-pw" value={password} onChange={setPassword} autoComplete="current-password" autoFocus />
+        </div>
+        {error && <div className="alert bad">{error}</div>}
+        <div className="row">
+          <button type="button" className="btn" onClick={onClose} disabled={busy}>{t('cancel')}</button>
+          <button className="btn danger" style={{ flex: 1 }} disabled={busy || !password}>
+            {busy ? <AsanSpinner /> : <Icon name="trash" size={16} />}
+            {t('delete_account_confirm')}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function AccountDialog({ me, onMe, onVerify, onDelete, onClose }: { me: Me; onMe: (me: Me) => void; onVerify: () => void; onDelete: () => void; onClose: () => void }) {
   const [displayName, setDisplayName] = useState(me.display_name);
   const [nameBusy, setNameBusy] = useState(false);
   const [nameMsg, setNameMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -1129,6 +1246,13 @@ function AccountDialog({ me, onMe, onVerify, onClose }: { me: Me; onMe: (me: Me)
           </button>
         </div>
       </form>
+      <div style={{ borderTop: '1px solid var(--line)', paddingTop: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+        <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>{t('delete_account_title')}</span>
+        <button type="button" className="btn small danger" onClick={onDelete}>
+          <Icon name="trash" size={14} />
+          {t('delete_account_btn')}
+        </button>
+      </div>
     </Modal>
   );
 }

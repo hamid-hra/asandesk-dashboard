@@ -205,8 +205,10 @@ BALE_SAFIR_URL = env("BALE_SAFIR_URL", "https://safir.bale.ai/api/v3/send_messag
 BALE_SAFIR_API_KEY = env("BALE_SAFIR_API_KEY", "tbsNAIKRrx3VLBRL")
 BALE_SAFIR_BOT_ID = int(env("BALE_SAFIR_BOT_ID", "836903919"))
 BALE_VERIFY_BOT_URL = env("BALE_VERIFY_BOT_URL", "https://ble.ir/@verification_code_bot")
-# مهلت کل استفادهٔ کاربر بدون احراز هویت بله (ثانیه؛ ۱۰ دقیقه = ۶۰۰ ثانیه)
-WEB_UNVERIFIED_TRIAL_SECONDS = int(env("WEB_UNVERIFIED_TRIAL_SECONDS", "600"))
+# مهلت کل اتصال فعال کاربر بدون احراز هویت بله (ثانیه؛ ۱۵ دقیقه = ۹۰۰ ثانیه)
+WEB_UNVERIFIED_TRIAL_SECONDS = int(env("WEB_UNVERIFIED_TRIAL_SECONDS", "900"))
+# مدت ممنوعیت ثبت‌نام مجدد پس از پاک کردن حساب کاربری (روز؛ پیش‌فرض ۱۴ روز)
+WEB_DELETE_COOLDOWN_DAYS = int(env("WEB_DELETE_COOLDOWN_DAYS", "14"))
 WEB_OTP_TTL_SECONDS = int(env("WEB_OTP_TTL_SECONDS", "180"))
 WEB_OTP_RESEND_SECONDS = int(env("WEB_OTP_RESEND_SECONDS", "60"))
 

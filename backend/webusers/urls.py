@@ -16,11 +16,13 @@ urlpatterns = [
     path("verify/bale/send", views.verify_bale_send),
     path("verify/bale/confirm", views.verify_bale_confirm),
     path("me", views.me),
+    path("me/delete", views.delete_account),
     path("me/password", views.change_password),
     path("me/peer", views.peer),
     path("me/peer-key", views.peer_key),
     path("devices", views.devices),
     path("devices/<str:peer_id>", views.device_detail),
     path("connections", views.connections),
+    path("connections/<int:pk>/ping", views.connection_ping),
     path("connections/<int:pk>/end", views.connection_end),
 ]

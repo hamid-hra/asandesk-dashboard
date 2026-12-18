@@ -11,6 +11,7 @@
 import base64
 import hashlib
 import secrets
+from datetime import timedelta
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from django.conf import settings
@@ -66,6 +67,8 @@ class WebUser(models.Model):
     bale_verified = models.BooleanField("احراز هویت بله", default=False)
     bale_verified_at = models.DateTimeField("زمان احراز هویت بله", null=True, blank=True)
     trial_started_at = models.DateTimeField("شروع مهلت بدون احراز هویت", null=True, blank=True)
+    # مجموع ثانیه‌های اتصال فعال مصرف‌شده پیش از احراز هویت بله (سقف پیش‌فرض: ۹۰۰ ثانیه = ۱۵ دقیقه)
+    trial_used_seconds = models.PositiveIntegerField("مصرف اتصال بدون احراز هویت (ثانیه)", default=0)
     created_at = models.DateTimeField("زمان ثبت‌نام", default=timezone.now, db_index=True)
     last_login_at = models.DateTimeField("آخرین ورود", null=True, blank=True)
     last_seen_at = models.DateTimeField("آخرین فعالیت", null=True, blank=True)
@@ -110,14 +113,25 @@ class WebUser(models.Model):
         if not self.sign_seed or not self.sign_pk:
             self.sign_seed, self.sign_pk = new_peer_keys()
 
+    def active_trial_seconds(self, now=None) -> int:
+        """جمع ثانیه‌های مصرف‌شده در نشست‌های فعال (بسته‌شده + نشست‌های باز فعلی)."""
+        now = now or timezone.now()
+        total = int(self.trial_used_seconds or 0)
+        stale_cutoff = now - timedelta(seconds=60)
+        for conn in self.connections.filter(ended_at__isnull=True):
+            # اگر نشست باز برای بیش از ۶۰ ثانیه ping نداشته باشد، فقط تا آخرین ping حساب می‌شود
+            end = conn.last_ping_at if (conn.last_ping_at and conn.last_ping_at < stale_cutoff) else now
+            if end > conn.started_at:
+                total += int((end - conn.started_at).total_seconds())
+        return total
+
     def trial_remaining_seconds(self, now=None) -> int | None:
-        """ثانیه‌های باقی‌مانده از مهلت ۱۰ دقیقه‌ای کاربر بدون احراز هویت بله؛ برای کاربر احراز‌شده None."""
+        """ثانیه‌های باقی‌مانده از سهمیهٔ ۱۵ دقیقه‌ای اتصال فعال کاربر بدون احراز هویت بله؛ برای احراز‌شده None."""
         if self.bale_verified:
             return None
         now = now or timezone.now()
-        anchor = self.trial_started_at or self.created_at
-        elapsed = (now - anchor).total_seconds()
-        return max(0, int(settings.WEB_UNVERIFIED_TRIAL_SECONDS - elapsed))
+        used = self.active_trial_seconds(now)
+        return max(0, int(settings.WEB_UNVERIFIED_TRIAL_SECONDS - used))
 
     def is_trial_expired(self, now=None) -> bool:
         if self.bale_verified:
@@ -215,8 +229,23 @@ class WebConnection(models.Model):
     peer_id = models.CharField(max_length=32, blank=True)
     peer_name = models.CharField(max_length=128, blank=True)
     started_at = models.DateTimeField(default=timezone.now, db_index=True)
+    last_ping_at = models.DateTimeField(null=True, blank=True)
     ended_at = models.DateTimeField(null=True, blank=True)
     ip = models.CharField(max_length=64, blank=True)
 
     class Meta:
         ordering = ["-started_at"]
+
+
+class DeletedWebIdentity(models.Model):
+    """ثبت شماره/ایمیل حساب‌های پاک‌شده تا ۱۴ روز اجازهٔ ثبت‌نام مجدد با همان شماره/ایمیل داده نشود."""
+
+    phone = models.CharField("موبایل", max_length=16, blank=True, db_index=True)
+    email = models.CharField("ایمیل", max_length=254, blank=True, db_index=True)
+    deleted_at = models.DateTimeField("زمان حذف", default=timezone.now)
+    blocked_until = models.DateTimeField("ممنوعیت تا", db_index=True)
+
+    class Meta:
+        ordering = ["-deleted_at"]
+        verbose_name = "شناسهٔ حذف‌شدهٔ وب"
+        verbose_name_plural = "شناسه‌های حذف‌شدهٔ وب"

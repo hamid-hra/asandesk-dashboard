@@ -78,7 +78,8 @@ services:
       BALE_SAFIR_API_KEY: ${BALE_SAFIR_API_KEY:-tbsNAIKRrx3VLBRL}
       BALE_SAFIR_BOT_ID: ${BALE_SAFIR_BOT_ID:-836903919}
       BALE_VERIFY_BOT_URL: ${BALE_VERIFY_BOT_URL:-https://ble.ir/@verification_code_bot}
-      WEB_UNVERIFIED_TRIAL_SECONDS: ${WEB_UNVERIFIED_TRIAL_SECONDS:-600}
+      WEB_UNVERIFIED_TRIAL_SECONDS: ${WEB_UNVERIFIED_TRIAL_SECONDS:-900}
+      WEB_DELETE_COOLDOWN_DAYS: ${WEB_DELETE_COOLDOWN_DAYS:-14}
     volumes:
       - releases:/data/releases
       - static:/data/static

@@ -10,6 +10,7 @@ export interface WebConfig {
   download_url: string;
   bale_bot_url?: string;
   trial_seconds?: number;
+  delete_cooldown_days?: number;
 }
 
 export interface Me {
@@ -23,9 +24,10 @@ export interface Me {
   web_id: string;
   created_at: string;
   bale_verified: boolean;
-  /** ثانیه‌های باقی‌مانده از مهلت ۱۰ دقیقه‌ای کاربر احرازنشده؛ برای احراز‌شده null */
+  /** ثانیه‌های باقی‌مانده از سهمیهٔ ۱۵ دقیقه‌ای اتصال فعال کاربر احرازنشده؛ برای احراز‌شده null */
   trial_remaining: number | null;
   trial_total: number;
+  trial_used?: number;
   trial_expired: boolean;
 }
 
@@ -104,6 +106,7 @@ export const api = {
     ),
   verifyBaleConfirm: (code: string, phone?: string) =>
     call<{ user: Me }>('POST', 'verify/bale/confirm', phone ? { phone, code } : { code }).then((r) => r.user),
+  deleteAccount: (password: string) => call<{ ok: boolean; cooldown_days: number }>('POST', 'me/delete', { password }),
   logout: () => call<object>('POST', 'auth/logout'),
   setDisplayName: (display_name: string) => call<{ user: Me }>('PATCH', 'me', { display_name }).then((r) => r.user),
   changePassword: (current: string, next: string) => call<object>('POST', 'me/password', { current, new: next }),
@@ -115,6 +118,8 @@ export const api = {
     call<{ device: Device }>('PATCH', `devices/${encodeURIComponent(peer_id)}`, patch).then((r) => r.device),
   removeDevice: (peer_id: string) => call<object>('DELETE', `devices/${encodeURIComponent(peer_id)}`),
   connectionStart: (direction: 'in' | 'out', peer_id: string, peer_name: string) =>
-    call<{ id: number }>('POST', 'connections', { direction, peer_id, peer_name }).then((r) => r.id),
-  connectionEnd: (id: number) => call<object>('POST', `connections/${id}/end`),
+    call<{ id: number; trial_remaining?: number | null }>('POST', 'connections', { direction, peer_id, peer_name }),
+  connectionPing: (id: number) =>
+    call<{ trial_remaining: number | null; trial_expired: boolean }>('POST', `connections/${id}/ping`),
+  connectionEnd: (id: number) => call<{ user?: Me }>('POST', `connections/${id}/end`),
 };

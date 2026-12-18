@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { api, type Me, type WebConfig } from '../api';
+import { ApiError, api, type Me, type WebConfig } from '../api';
 import { alog } from '../log';
 import { Icon } from '../icons';
 import { formatId, t, useLang } from '../i18n';
@@ -32,8 +32,13 @@ const FAILURE_REASON: Record<string, string> = {
   err_other: 'other',
 };
 
+function formatTimer(secs: number): string {
+  const s = Math.max(0, Math.floor(secs));
+  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+}
+
 export function SessionView({
-  cfg, peerId, me, onConnected, onExit, onFailed,
+  cfg, peerId, me, onConnected, onExit, onFailed, onMe, onTrialExpired,
 }: {
   cfg: WebConfig;
   peerId: string;
@@ -41,6 +46,8 @@ export function SessionView({
   onConnected: (peer: PeerSummary) => void;
   onExit: () => void;
   onFailed?: (reason: string, detail: string) => void;
+  onMe?: (me: Me) => void;
+  onTrialExpired?: () => void;
 }) {
   useLang();
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -55,6 +62,11 @@ export function SessionView({
   const [attempt, setAttempt] = useState(0);
   const reported = useRef(false);
   const logId = useRef<number | null>(null);
+  const [trialLeft, setTrialLeft] = useState<number | null>(() => (me.bale_verified ? null : Math.max(0, me.trial_remaining ?? 0)));
+  const onMeRef = useRef(onMe);
+  onMeRef.current = onMe;
+  const onTrialExpiredRef = useRef(onTrialExpired);
+  onTrialExpiredRef.current = onTrialExpired;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -85,11 +97,23 @@ export function SessionView({
       if (st.phase === 'connected' && st.peer && !reported.current) {
         reported.current = true;
         onConnected(st.peer);
-        api.connectionStart('out', peerId, st.peer.hostname).then((id) => (logId.current = id), () => undefined);
+        api.connectionStart('out', peerId, st.peer.hostname).then(
+          (r) => {
+            logId.current = r.id;
+            if (!me.bale_verified && typeof r.trial_remaining === 'number') setTrialLeft(r.trial_remaining);
+          },
+          (err) => {
+            if (err instanceof ApiError && err.code === 'verification_required') {
+              s.close();
+              onTrialExpiredRef.current?.();
+            }
+          },
+        );
       }
       if (st.phase === 'closed' && logId.current !== null) {
-        void api.connectionEnd(logId.current).catch(() => undefined);
+        const id = logId.current;
         logId.current = null;
+        void api.connectionEnd(id).then((r) => r.user && onMeRef.current?.(r.user), () => undefined);
       }
     });
     void s.start();
@@ -97,8 +121,9 @@ export function SessionView({
       unsub();
       s.close();
       if (logId.current !== null) {
-        void api.connectionEnd(logId.current).catch(() => undefined);
+        const id = logId.current;
         logId.current = null;
+        void api.connectionEnd(id).then((r) => r.user && onMeRef.current?.(r.user), () => undefined);
       }
     };
     // onConnected عمداً در وابستگی‌ها نیست: هر رندر صفحهٔ اصلی تابع تازه می‌سازد و جلسه نباید دوباره شروع شود
@@ -112,6 +137,42 @@ export function SessionView({
   }, []);
 
   const connected = state?.phase === 'connected';
+
+  // در طول نشست فعال: شمارش معکوس سهمیهٔ ۱۵ دقیقه‌ای و ping هر ۱۵ ثانیه به سرور
+  useEffect(() => {
+    if (!connected || me.bale_verified) return;
+    const expireNow = () => {
+      sessionRef.current?.close();
+      if (logId.current !== null) {
+        const id = logId.current;
+        logId.current = null;
+        void api.connectionEnd(id).then((r) => r.user && onMeRef.current?.(r.user), () => undefined);
+      }
+      onTrialExpiredRef.current?.();
+    };
+    const secTimer = window.setInterval(() => {
+      setTrialLeft((prev) => {
+        if (prev === null) return null;
+        const next = Math.max(0, prev - 1);
+        if (next <= 0) expireNow();
+        return next;
+      });
+    }, 1000);
+    const pingTimer = window.setInterval(() => {
+      if (logId.current === null) return;
+      void api.connectionPing(logId.current).then(
+        (r) => {
+          if (typeof r.trial_remaining === 'number') setTrialLeft(r.trial_remaining);
+          if (r.trial_expired) expireNow();
+        },
+        () => undefined,
+      );
+    }, 15_000);
+    return () => {
+      clearInterval(secTimer);
+      clearInterval(pingTimer);
+    };
+  }, [connected, me.bale_verified]);
 
   // کیبورد: وقتی تصویر فوکوس دارد همهٔ کلیدها به دستگاه مقصد می‌رود
   useEffect(() => {
@@ -293,6 +354,13 @@ export function SessionView({
           }}
           onCancel={() => setPanel(null)}
         />
+      )}
+
+      {connected && !me.bale_verified && trialLeft !== null && (
+        <div className="session-trial-badge num">
+          <Icon name="clock" size={14} />
+          {t('trial_session_left', formatTimer(trialLeft))}
+        </div>
       )}
 
       {connected && !state?.hasVideo && (

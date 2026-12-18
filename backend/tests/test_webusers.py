@@ -168,9 +168,10 @@ def test_multistep_register_with_bale_otp(db, monkeypatch):
     assert me["bale_verified"] is True and me["trial_remaining"] is None and me["trial_expired"] is False
 
 
-def test_unverified_trial_expires_and_unlocks_on_bale_verify(db, monkeypatch):
+def test_unverified_trial_expires_after_15m_active_session_and_unlocks_on_bale_verify(db, monkeypatch):
     from datetime import timedelta
     from django.utils import timezone
+    from webusers.models import WebConnection
 
     sent = []
     monkeypatch.setattr("webusers.bale.send_bale_otp", lambda phone, otp: sent.append((phone, otp)))
@@ -179,13 +180,18 @@ def test_unverified_trial_expires_and_unlocks_on_bale_verify(db, monkeypatch):
     r = post(c, "/api/web/auth/register", {"identifier": "user@example.com", "password": SIGNUP["password"], "skip_bale": True})
     assert r.status_code == 200
     me = r.json()["user"]
-    assert me["bale_verified"] is False and me["trial_expired"] is False and me["trial_remaining"] > 500
+    # سهمیه ۱۵ دقیقه (۹۰۰ ثانیه) است و در حالت بیکار کم نمی‌شود
+    assert me["bale_verified"] is False and me["trial_expired"] is False and me["trial_remaining"] == 900
     assert c.get("/api/web/me/peer-key", **H).status_code == 200
 
-    # پس از گذشت ۱۰ دقیقه دسترسی قفل می‌شود
-    u = WebUser.objects.get()
-    u.trial_started_at = timezone.now() - timedelta(minutes=11)
-    u.save(update_fields=["trial_started_at"])
+    # شروع و پایان یک اتصال فعال ۱۵ دقیقه‌ای سهمیه را تمام می‌کند
+    rc = post(c, "/api/web/connections", {"direction": "out", "peer_id": "123456789"})
+    assert rc.status_code == 200
+    conn_id = rc.json()["id"]
+    WebConnection.objects.filter(pk=conn_id).update(started_at=timezone.now() - timedelta(minutes=16))
+    rp = post(c, f"/api/web/connections/{conn_id}/ping")
+    assert rp.status_code == 200 and rp.json()["trial_expired"] is True and rp.json()["trial_remaining"] == 0
+
     me2 = c.get("/api/web/me").json()["user"]
     assert me2["trial_expired"] is True and me2["trial_remaining"] == 0
     assert c.get("/api/web/me/peer").status_code == 403
@@ -198,6 +204,29 @@ def test_unverified_trial_expires_and_unlocks_on_bale_verify(db, monkeypatch):
     r_conf = post(c, "/api/web/verify/bale/confirm", {"phone": "09387776228", "code": sent[0][1]})
     assert r_conf.status_code == 200 and r_conf.json()["user"]["bale_verified"] is True
     assert c.get("/api/web/me/peer-key", **H).status_code == 200
+
+
+def test_phone_cannot_be_changed_for_bale_verify_and_delete_blocks_for_14_days(db, monkeypatch):
+    sent = []
+    monkeypatch.setattr("webusers.bale.send_bale_otp", lambda phone, otp: sent.append((phone, otp)))
+
+    c = Client()
+    assert post(c, "/api/web/auth/register", {"identifier": "09228393096", "password": SIGNUP["password"], "skip_bale": True}).status_code == 200
+    # تلاش برای تغییر شماره هنگام احراز هویت باید رد شود
+    r_diff = post(c, "/api/web/verify/bale/send", {"phone": "09387776228"})
+    assert r_diff.status_code == 400 and len(sent) == 0
+
+    # پاک کردن حساب کاربری با تایید رمز عبور
+    assert post(c, "/api/web/me/delete", {"password": "wrong"}).status_code == 400
+    r_del = post(c, "/api/web/me/delete", {"password": SIGNUP["password"]})
+    assert r_del.status_code == 200 and r_del.json()["cooldown_days"] == 14
+    assert not WebUser.objects.exists()
+
+    # تا ۱۴ روز ثبت‌نام مجدد با همان شماره مسدود است
+    r_chk = post(Client(), "/api/web/auth/check-identifier", {"identifier": "09228393096"})
+    assert r_chk.status_code == 403 and r_chk.json()["code"] == "delete_cooldown"
+    r_reg = post(Client(), "/api/web/auth/register", {"identifier": "09228393096", "password": SIGNUP["password"], "skip_bale": True})
+    assert r_reg.status_code == 403 and r_reg.json()["code"] == "delete_cooldown"
 
 
 def test_login_with_bale_otp_and_forgot_password(db, monkeypatch):

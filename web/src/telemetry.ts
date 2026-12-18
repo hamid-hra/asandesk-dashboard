@@ -13,7 +13,8 @@ export interface DeviceIdentity {
   username: string;
 }
 
-const HEARTBEAT_MS = 15_000;
+// هماهنگ با کلاینت دسکتاپ ۱.۵.۵: هر ۱ ساعت یک heartbeat (به‌جای هر ۱۵ ثانیه)
+const HEARTBEAT_MS = 3_600_000;
 const FAILURE_GAP_MS = 30_000;
 
 async function post(path: string, body: object): Promise<Response | null> {

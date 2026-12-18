@@ -6,10 +6,13 @@
 
 import json
 import logging
+import math
+from datetime import timedelta
 from functools import wraps
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
+from django.db.models import F
 from django.http import JsonResponse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
@@ -21,7 +24,7 @@ from .auth import (
     parse_login, password_errors, registration_errors, session_from_request, set_session_cookie,
 )
 from .bale import BaleError, issue_otp, mask_phone, verify_otp
-from .models import Direction, OtpPurpose, WebConnection, WebDevice, WebSession, WebUser, sha256
+from .models import DeletedWebIdentity, Direction, OtpPurpose, WebConnection, WebDevice, WebSession, WebUser, sha256
 
 log = logging.getLogger(__name__)
 
@@ -64,18 +67,54 @@ def web_view(methods: tuple[str, ...], auth: bool = True):
     return deco
 
 
-def ensure_trial_started(user: WebUser, now=None):
-    if not user.bale_verified and user.trial_started_at is None:
-        now = now or timezone.now()
-        user.trial_started_at = now
-        WebUser.objects.filter(pk=user.pk, trial_started_at__isnull=True).update(trial_started_at=now)
+def reconcile_open_connections(user: WebUser, now=None):
+    """نشست‌های بازی که بیش از ۶۰ ثانیه ping نداشته‌اند بسته می‌شوند و مدتشان به مصرف کاربر اضافه می‌شود."""
+    now = now or timezone.now()
+    cutoff = now - timedelta(seconds=60)
+    stale = list(user.connections.filter(ended_at__isnull=True))
+    added = 0
+    for conn in stale:
+        anchor = conn.last_ping_at or conn.started_at
+        if anchor < cutoff:
+            updated = WebConnection.objects.filter(pk=conn.pk, user=user, ended_at__isnull=True).update(ended_at=anchor)
+            if updated and not user.bale_verified and anchor > conn.started_at:
+                added += int((anchor - conn.started_at).total_seconds())
+    if added > 0:
+        WebUser.objects.filter(pk=user.pk).update(trial_used_seconds=F("trial_used_seconds") + added)
+        user.refresh_from_db(fields=["trial_used_seconds"])
+
+
+def close_connection_and_charge(user: WebUser, conn: WebConnection, now=None):
+    """بستن اتمیک یک نشست و ثبت مدت فعال آن برای سهمیهٔ ۱۵ دقیقه‌ای کاربر احرازنشده."""
+    now = now or timezone.now()
+    updated = WebConnection.objects.filter(pk=conn.pk, user=user, ended_at__isnull=True).update(ended_at=now, last_ping_at=now)
+    if updated and not user.bale_verified and now > conn.started_at:
+        secs = int((now - conn.started_at).total_seconds())
+        if secs > 0:
+            WebUser.objects.filter(pk=user.pk).update(trial_used_seconds=F("trial_used_seconds") + secs)
+            user.refresh_from_db(fields=["trial_used_seconds"])
+
+
+def deleted_cooldown_error(field: str, value: str | None, now=None) -> str | None:
+    """بررسی ممنوعیت ۱۴ روزهٔ ثبت‌نام مجدد برای شماره یا ایمیلی که اخیراً حذف شده است."""
+    if not value:
+        return None
+    now = now or timezone.now()
+    rec = DeletedWebIdentity.objects.filter(blocked_until__gt=now, **{field: value}).order_by("-blocked_until").first()
+    if rec is None:
+        return None
+    days_left = max(1, math.ceil((rec.blocked_until - now).total_seconds() / 86400))
+    if field == "phone":
+        return f"حساب کاربری با این شماره اخیراً پاک شده است؛ تا {days_left} روز دیگر امکان ثبت‌نام مجدد با این شماره وجود ندارد."
+    return f"حساب کاربری با این ایمیل اخیراً پاک شده است؛ تا {days_left} روز دیگر امکان ثبت‌نام مجدد با این ایمیل وجود ندارد."
 
 
 def trial_expired_error(user: WebUser) -> JsonResponse | None:
-    ensure_trial_started(user)
-    if user.is_trial_expired():
+    now = timezone.now()
+    reconcile_open_connections(user, now)
+    if user.is_trial_expired(now):
         return error(
-            "مهلت ۱۰ دقیقه‌ای استفادهٔ بدون احراز هویت به پایان رسید. برای ادامه از طریق بله احراز هویت کنید.",
+            "سهمیهٔ ۱۵ دقیقه‌ای اتصال بدون احراز هویت به پایان رسید. برای ادامه از طریق بله احراز هویت کنید.",
             403,
             code="verification_required",
         )
@@ -84,7 +123,7 @@ def trial_expired_error(user: WebUser) -> JsonResponse | None:
 
 def me_payload(user: WebUser) -> dict:
     now = timezone.now()
-    ensure_trial_started(user, now)
+    reconcile_open_connections(user, now)
     remaining = user.trial_remaining_seconds(now)
     return {
         "display_name": user.display_name,
@@ -96,6 +135,7 @@ def me_payload(user: WebUser) -> dict:
         "bale_verified": user.bale_verified,
         "trial_remaining": remaining,
         "trial_total": settings.WEB_UNVERIFIED_TRIAL_SECONDS,
+        "trial_used": user.active_trial_seconds(now) if not user.bale_verified else 0,
         "trial_expired": user.is_trial_expired(now),
     }
 
@@ -129,12 +169,13 @@ def config(request, data, session):
         "download_url": settings.WEB_DOWNLOAD_URL,
         "bale_bot_url": settings.BALE_VERIFY_BOT_URL,
         "trial_seconds": settings.WEB_UNVERIFIED_TRIAL_SECONDS,
+        "delete_cooldown_days": settings.WEB_DELETE_COOLDOWN_DAYS,
     })
 
 
 @web_view(("POST",), auth=False)
 def check_identifier(request, data, session):
-    """مرحلهٔ ۱ ثبت‌نام: بررسی معتبر و یکتا بودن ایمیل یا شماره موبایل."""
+    """مرحلهٔ ۱ ثبت‌نام: بررسی معتبر، یکتا و نبودن در بازهٔ ممنوعیت ۱۴ روزهٔ حذف حساب."""
     if not within_limit("webcheck", request, 30, 60):
         return error("تلاش بیش از حد؛ یک دقیقه بعد دوباره امتحان کنید.", 429)
     parsed = parse_login(data.get("identifier"))
@@ -145,6 +186,9 @@ def check_identifier(request, data, session):
     if WebUser.objects.filter(**{field: value}).exists():
         msg = "با این ایمیل قبلا حساب ساخته شده است." if field == "email" else "با این شماره قبلا حساب ساخته شده است."
         return error(msg, fields={"identifier": msg})
+    cooldown_msg = deleted_cooldown_error(field, value)
+    if cooldown_msg:
+        return error(cooldown_msg, 403, code="delete_cooldown", fields={"identifier": cooldown_msg})
     return JsonResponse({"ok": True, "kind": field, "value": value})
 
 
@@ -184,6 +228,9 @@ def send_otp(request, data, session):
         if WebUser.objects.filter(phone=target_phone).exists():
             msg = "با این شماره قبلا حساب ساخته شده است."
             return error(msg, fields={"phone": msg})
+        cooldown_msg = deleted_cooldown_error("phone", target_phone)
+        if cooldown_msg:
+            return error(cooldown_msg, 403, code="delete_cooldown", fields={"phone": cooldown_msg})
     else:
         identifier = data.get("identifier")
         if not isinstance(identifier, str) or not identifier.strip():
@@ -231,15 +278,24 @@ def register(request, data, session):
     phone = clean.get("phone")
     bale_verified = False
 
+    for fld, val in (("email", email), ("phone", phone)):
+        cooldown_msg = deleted_cooldown_error(fld, val, now)
+        if cooldown_msg:
+            return error(cooldown_msg, 403, code="delete_cooldown", fields={"identifier": cooldown_msg})
+
     if otp_code and not skip_bale:
         raw_phone = data.get("phone")
         target_phone = normalize_phone(raw_phone) if raw_phone else phone
         if not target_phone:
             msg = "شمارهٔ موبایل معتبر نیست."
             return error(msg, fields={"phone": msg})
-        if target_phone != phone and WebUser.objects.filter(phone=target_phone).exists():
-            msg = "با این شماره قبلا حساب ساخته شده است."
-            return error(msg, fields={"phone": msg})
+        if target_phone != phone:
+            if WebUser.objects.filter(phone=target_phone).exists():
+                msg = "با این شماره قبلا حساب ساخته شده است."
+                return error(msg, fields={"phone": msg})
+            cooldown_msg = deleted_cooldown_error("phone", target_phone, now)
+            if cooldown_msg:
+                return error(cooldown_msg, 403, code="delete_cooldown", fields={"phone": cooldown_msg})
         _, otp_err = verify_otp(OtpPurpose.REGISTER, target_phone, otp_code)
         if otp_err:
             return error(otp_err, fields={"otp_code": otp_err})
@@ -325,20 +381,32 @@ def reset_password(request, data, session):
 
 @web_view(("POST",))
 def verify_bale_send(request, data, session):
-    """ارسال کد تایید بله برای کاربر واردشده که هنوز احراز هویت نکرده است."""
+    """ارسال کد تایید بله برای کاربر واردشده. اگر کاربر با شماره ثبت‌نام کرده، شماره قابل تغییر نیست."""
     user = session.user
     if user.bale_verified:
         return JsonResponse({"already_verified": True, "user": me_payload(user)})
     if not within_limit("webotp_ip", request, 20, 3600):
         return error("درخواست‌های کد تایید بیش از حد مجاز است. کمی بعد دوباره امتحان کنید.", 429)
     raw_phone = data.get("phone")
-    target_phone = normalize_phone(raw_phone) if raw_phone else user.phone
-    if not target_phone:
-        msg = "شمارهٔ موبایل معتبر نیست."
-        return error(msg, fields={"phone": msg})
-    if target_phone != user.phone and WebUser.objects.filter(phone=target_phone).exclude(pk=user.pk).exists():
-        msg = "این شماره قبلا برای حساب دیگری ثبت شده است."
-        return error(msg, fields={"phone": msg})
+    if user.phone:
+        # شمارهٔ ثبت‌نام‌شده قفل است و کاربر باید با همان شماره احراز هویت کند
+        if raw_phone:
+            req_phone = normalize_phone(raw_phone)
+            if req_phone != user.phone:
+                msg = "شمارهٔ موبایل ثبت‌شده قابل تغییر نیست. باید با همان شماره‌ای که ثبت‌نام کرده‌اید احراز هویت کنید."
+                return error(msg, 400, fields={"phone": msg})
+        target_phone = user.phone
+    else:
+        target_phone = normalize_phone(raw_phone)
+        if not target_phone:
+            msg = "شمارهٔ موبایل معتبر نیست."
+            return error(msg, fields={"phone": msg})
+        if WebUser.objects.filter(phone=target_phone).exclude(pk=user.pk).exists():
+            msg = "این شماره قبلا برای حساب دیگری ثبت شده است."
+            return error(msg, fields={"phone": msg})
+        cooldown_msg = deleted_cooldown_error("phone", target_phone)
+        if cooldown_msg:
+            return error(cooldown_msg, 403, code="delete_cooldown", fields={"phone": cooldown_msg})
     if not within_limit(f"webotp_ph:{target_phone}", request, 6, 3600):
         return error("تعداد ارسال کد برای این شماره بیش از حد مجاز است. کمی بعد دوباره امتحان کنید.", 429)
     try:
@@ -356,13 +424,24 @@ def verify_bale_confirm(request, data, session):
     if user.bale_verified:
         return JsonResponse({"user": me_payload(user)})
     raw_phone = data.get("phone")
-    target_phone = normalize_phone(raw_phone) if raw_phone else user.phone
-    if not target_phone:
-        msg = "شمارهٔ موبایل معتبر نیست."
-        return error(msg, fields={"phone": msg})
-    if target_phone != user.phone and WebUser.objects.filter(phone=target_phone).exclude(pk=user.pk).exists():
-        msg = "این شماره قبلا برای حساب دیگری ثبت شده است."
-        return error(msg, fields={"phone": msg})
+    if user.phone:
+        if raw_phone:
+            req_phone = normalize_phone(raw_phone)
+            if req_phone != user.phone:
+                msg = "شمارهٔ موبایل ثبت‌شده قابل تغییر نیست. باید با همان شماره‌ای که ثبت‌نام کرده‌اید احراز هویت کنید."
+                return error(msg, 400, fields={"phone": msg})
+        target_phone = user.phone
+    else:
+        target_phone = normalize_phone(raw_phone)
+        if not target_phone:
+            msg = "شمارهٔ موبایل معتبر نیست."
+            return error(msg, fields={"phone": msg})
+        if WebUser.objects.filter(phone=target_phone).exclude(pk=user.pk).exists():
+            msg = "این شماره قبلا برای حساب دیگری ثبت شده است."
+            return error(msg, fields={"phone": msg})
+        cooldown_msg = deleted_cooldown_error("phone", target_phone)
+        if cooldown_msg:
+            return error(cooldown_msg, 403, code="delete_cooldown", fields={"phone": cooldown_msg})
     _, otp_err = verify_otp(OtpPurpose.VERIFY, target_phone, data.get("code"), user=user)
     if otp_err:
         return error(otp_err, fields={"code": otp_err})
@@ -376,6 +455,31 @@ def verify_bale_confirm(request, data, session):
         msg = "این شماره قبلا برای حساب دیگری ثبت شده است."
         return error(msg, fields={"phone": msg})
     return JsonResponse({"user": me_payload(user)})
+
+
+@web_view(("POST",))
+def delete_account(request, data, session):
+    """پاک کردن حساب کاربری توسط خود کاربر؛ شماره و ایمیل آن تا ۱۴ روز امکان ثبت‌نام مجدد ندارند."""
+    if not within_limit("webdel", request, 5, 3600):
+        return error("تلاش بیش از حد؛ کمی بعد دوباره امتحان کنید.", 429)
+    user = session.user
+    password = data.get("password")
+    if not isinstance(password, str) or not password or not user.check_password(password):
+        msg = "رمز عبور اشتباه است."
+        return error(msg, 400, fields={"password": msg})
+    now = timezone.now()
+    cooldown_days = max(1, int(settings.WEB_DELETE_COOLDOWN_DAYS))
+    with transaction.atomic():
+        DeletedWebIdentity.objects.create(
+            phone=user.phone or "",
+            email=user.email or "",
+            deleted_at=now,
+            blocked_until=now + timedelta(days=cooldown_days),
+        )
+        user.delete()
+    response = JsonResponse({"ok": True, "cooldown_days": cooldown_days})
+    clear_session_cookie(response)
+    return response
 
 
 @web_view(("POST",), auth=False)
@@ -530,7 +634,8 @@ def device_detail(request, data, session, peer_id):
 
 @web_view(("POST",))
 def connections(request, data, session):
-    expired = trial_expired_error(session.user)
+    user = session.user
+    expired = trial_expired_error(user)
     if expired is not None:
         return expired
     direction = data.get("direction")
@@ -539,14 +644,39 @@ def connections(request, data, session):
     # یک کاربر واقعی در دقیقه چند اتصال بیشتر نمی‌زند؛ سقف جلوی پر کردن جدول را می‌گیرد
     if not within_limit(f"webconn:{session.user_id}", request, 30, 60):
         return error("تلاش بیش از حد.", 429)
+    now = timezone.now()
     conn = WebConnection.objects.create(
-        user=session.user, direction=direction, peer_id=str(data.get("peer_id") or "")[:32],
+        user=user, direction=direction, peer_id=str(data.get("peer_id") or "")[:32],
         peer_name=str(data.get("peer_name") or "")[:128], ip=request_ip(request),
+        started_at=now, last_ping_at=now,
     )
-    return JsonResponse({"id": conn.pk})
+    return JsonResponse({"id": conn.pk, "trial_remaining": user.trial_remaining_seconds(now)})
+
+
+@web_view(("POST",))
+def connection_ping(request, data, session, pk):
+    """تمدید نشست فعال و بررسی باقی‌ماندهٔ سهمیهٔ ۱۵ دقیقه‌ای اتصال بدون احراز هویت."""
+    user = session.user
+    now = timezone.now()
+    conn = WebConnection.objects.filter(pk=pk, user=user, ended_at__isnull=True).first()
+    if conn is not None:
+        WebConnection.objects.filter(pk=conn.pk, ended_at__isnull=True).update(last_ping_at=now)
+        conn.last_ping_at = now
+    if user.bale_verified:
+        return JsonResponse({"trial_remaining": None, "trial_expired": False})
+    remaining = user.trial_remaining_seconds(now)
+    if remaining is not None and remaining <= 0:
+        if conn is not None:
+            close_connection_and_charge(user, conn, now)
+        return JsonResponse({"trial_remaining": 0, "trial_expired": True})
+    return JsonResponse({"trial_remaining": remaining, "trial_expired": False})
 
 
 @web_view(("POST",))
 def connection_end(request, data, session, pk):
-    WebConnection.objects.filter(pk=pk, user=session.user, ended_at__isnull=True).update(ended_at=timezone.now())
-    return JsonResponse({})
+    user = session.user
+    now = timezone.now()
+    conn = WebConnection.objects.filter(pk=pk, user=user, ended_at__isnull=True).first()
+    if conn is not None:
+        close_connection_and_charge(user, conn, now)
+    return JsonResponse({"user": me_payload(user)})
