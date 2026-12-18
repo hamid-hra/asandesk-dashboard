@@ -232,6 +232,7 @@ export interface ClientRow {
   platform: string;
   version: string;
   version_old: boolean;
+  version_updated_at?: string | null;
   ip: string;
   mins_30d: number;
   sessions_30d: number;
@@ -268,6 +269,11 @@ export interface ClientStats {
   sessions_30d: number;
   with_open_tickets: number;
   platforms: [string, number][];
+  latest_version?: string | null;
+  on_latest?: number;
+  updated_to_latest?: number;
+  updates_7d?: number;
+  updates_30d?: number;
 }
 
 export type TicketStatus = "open" | "closed";
@@ -295,6 +301,9 @@ export interface ClientDetail {
   memory: string;
   version: string;
   version_old: boolean;
+  initial_version?: string;
+  version_updated_at?: string | null;
+  updates?: { from: string; to: string; at: string }[];
   ip: string;
   devices: number;
   mins_30d: number;
@@ -377,6 +386,7 @@ export interface ChartPlatform {
   new_30d: number;
   logged: number;
   on_latest: number;
+  updated_to_latest?: number;
   share: number;
 }
 
@@ -398,6 +408,11 @@ export interface ChartDay {
   platforms: Record<string, number>;
   /** مجموع نصب‌ها تا پایان همین روز، به تفکیک پلتفرم */
   platform_totals: Record<string, number>;
+  updates?: number;
+  updates_to_latest?: number;
+  update_total?: number;
+  update_platforms?: Record<string, number>;
+  update_platform_totals?: Record<string, number>;
 }
 
 /** پاسخ /api/clients/charts */
@@ -419,6 +434,12 @@ export interface ClientCharts {
     on_latest_share: number | null;
     /** سهم فقط از فعال‌های ۳۰ روز */
     on_latest_share_active: number | null;
+    /** تعداد دستگاه‌هایی که از نسخهٔ قبلی به آخرین نسخه آپدیت کرده‌اند */
+    updated_to_latest?: number;
+    /** تعداد دستگاه‌هایی که در ۳۰ روز اخیر آپدیت کرده‌اند */
+    updates_30d?: number;
+    /** کل دستگاه‌هایی که تا حالا آپدیت کرده‌اند */
+    updates_total?: number;
   };
   platforms: ChartPlatform[];
   versions: ChartVersion[];

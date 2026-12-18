@@ -105,6 +105,12 @@ export function ClientPanel({ id, onClose, onChanged }: { id: string; onClose: (
     : [
     ["سیستم‌عامل", c.os || "—"],
     ["نسخه برنامه", c.version || "—"],
+    ...(c.version_updated_at
+      ? [[
+          "آخرین آپدیت",
+          `${dfDay.format(new Date(c.version_updated_at))}${c.updates?.[0]?.from ? ` (از ${c.updates[0].from === "legacy" ? "نسخه قدیمی" : c.updates[0].from})` : ""}`,
+        ] as [string, string]]
+      : []),
     ["IP", c.ip || "—"],
     ["نام دستگاه", c.hostname ? `${c.hostname}${c.os_user ? ` · ${c.os_user}` : ""}` : "—"],
     ["سخت‌افزار", [c.cpu, c.memory].filter(Boolean).join(" · ") || "—"],

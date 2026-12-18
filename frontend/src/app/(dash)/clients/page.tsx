@@ -61,6 +61,15 @@ function ClientsInner() {
       sub: st ? `${st.legacy ? `${toFa(st.legacy)} قدیمی · ` : ""}+${toFa(st.new_7d)} در ۷ روز اخیر` : "",
     },
     {
+      label: st?.latest_version ? `آپدیت به ${st.latest_version}` : "آپدیت به نسخه جدید",
+      value: st ? fmt(st.updated_to_latest ?? 0) : "—",
+      sub: st
+        ? st.latest_version
+          ? `${fmt(st.on_latest ?? 0)} کل روی ${st.latest_version} · +${toFa(st.updates_7d ?? 0)} آپدیت در ۷ روز`
+          : "هنوز نسخه‌ای منتشر نشده"
+        : "",
+    },
+    {
       label: "آنلاین هم‌اکنون",
       value: st ? fmt(st.online) : "—",
       sub: st
@@ -92,7 +101,7 @@ function ClientsInner() {
     <div className={s.page}>
       <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
         <div className={s.title}>کلاینت‌ها</div>
-        <div className={s.subtitle}>{view === "charts" ? "نصب‌ها بر اساس نسخه، پلتفرم و روز" : "فعالیت، مصرف و پشتیبانی هر کلاینت"}</div>
+        <div className={s.subtitle}>{view === "charts" ? "نصب‌ها و آپدیت‌ها بر اساس نسخه، پلتفرم و روز" : "فعالیت، مصرف و پشتیبانی هر کلاینت"}</div>
       </div>
       <ViewTabs tabs={tabs} value={view} onChange={setView} />
       {view === "charts" && <ClientChartsView data={charts} error={chartsError} onRetry={() => reloadCharts()} />}

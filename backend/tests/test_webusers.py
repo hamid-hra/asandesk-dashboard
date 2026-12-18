@@ -134,3 +134,92 @@ def test_existing_accounts_keep_their_name_and_login():
     executor.migrate(executor.loader.graph.leaf_nodes())
     u = WebUser.objects.get()
     assert (u.display_name, u.email, u.phone, u.web_id) == ("حمید رضایی", "hamid@example.com", "09121234567", "3000000001")
+
+
+def test_bale_phone_formatting():
+    from webusers.bale import bale_phone_number
+
+    assert bale_phone_number("09387776228") == "989387776228"
+    assert bale_phone_number("+98 938 777 6228") == "989387776228"
+    assert bale_phone_number("۰۹۳۸۷۷۷۶۲۲۸") == "989387776228"
+    assert bale_phone_number("invalid") is None
+
+
+def test_multistep_register_with_bale_otp(db, monkeypatch):
+    sent = []
+    monkeypatch.setattr("webusers.bale.send_bale_otp", lambda phone, otp: sent.append((phone, otp)))
+
+    c = Client()
+    # مرحله ۱: ایمیل یا موبایل
+    r1 = post(c, "/api/web/auth/check-identifier", {"identifier": "09387776228"})
+    assert r1.status_code == 200 and r1.json()["kind"] == "phone" and r1.json()["value"] == "09387776228"
+    # مرحله ۲: رمز عبور
+    r2 = post(c, "/api/web/auth/check-password", {"identifier": "09387776228", "password": SIGNUP["password"]})
+    assert r2.status_code == 200
+    # مرحله ۳: ارسال کد بله و ثبت‌نام تاییدشده
+    r_otp = post(c, "/api/web/auth/otp/send", {"purpose": "register", "phone": "09387776228"})
+    assert r_otp.status_code == 200 and len(sent) == 1
+    code = sent[0][1]
+    r_reg = post(c, "/api/web/auth/register", {
+        "identifier": "09387776228", "password": SIGNUP["password"], "display_name": "سجاد", "otp_code": code,
+    })
+    assert r_reg.status_code == 200
+    me = r_reg.json()["user"]
+    assert me["bale_verified"] is True and me["trial_remaining"] is None and me["trial_expired"] is False
+
+
+def test_unverified_trial_expires_and_unlocks_on_bale_verify(db, monkeypatch):
+    from datetime import timedelta
+    from django.utils import timezone
+
+    sent = []
+    monkeypatch.setattr("webusers.bale.send_bale_otp", lambda phone, otp: sent.append((phone, otp)))
+
+    c = Client()
+    r = post(c, "/api/web/auth/register", {"identifier": "user@example.com", "password": SIGNUP["password"], "skip_bale": True})
+    assert r.status_code == 200
+    me = r.json()["user"]
+    assert me["bale_verified"] is False and me["trial_expired"] is False and me["trial_remaining"] > 500
+    assert c.get("/api/web/me/peer-key", **H).status_code == 200
+
+    # پس از گذشت ۱۰ دقیقه دسترسی قفل می‌شود
+    u = WebUser.objects.get()
+    u.trial_started_at = timezone.now() - timedelta(minutes=11)
+    u.save(update_fields=["trial_started_at"])
+    me2 = c.get("/api/web/me").json()["user"]
+    assert me2["trial_expired"] is True and me2["trial_remaining"] == 0
+    assert c.get("/api/web/me/peer").status_code == 403
+    assert c.get("/api/web/me/peer-key", **H).status_code == 403
+    assert post(c, "/api/web/connections", {"direction": "out", "peer_id": "123456789"}).status_code == 403
+
+    # احراز هویت بله داخل برنامه دسترسی را فورا باز می‌کند
+    r_send = post(c, "/api/web/verify/bale/send", {"phone": "09387776228"})
+    assert r_send.status_code == 200 and len(sent) == 1
+    r_conf = post(c, "/api/web/verify/bale/confirm", {"phone": "09387776228", "code": sent[0][1]})
+    assert r_conf.status_code == 200 and r_conf.json()["user"]["bale_verified"] is True
+    assert c.get("/api/web/me/peer-key", **H).status_code == 200
+
+
+def test_login_with_bale_otp_and_forgot_password(db, monkeypatch):
+    sent = []
+    monkeypatch.setattr("webusers.bale.send_bale_otp", lambda phone, otp: sent.append((phone, otp)))
+
+    post(Client(), "/api/web/auth/register", {"identifier": "09387776228", "password": SIGNUP["password"], "skip_bale": True})
+
+    # ورود با کد یک‌بارمصرف بله
+    c = Client()
+    assert post(c, "/api/web/auth/otp/send", {"purpose": "login", "identifier": "09387776228"}).status_code == 200
+    r_login = post(c, "/api/web/auth/login-otp", {"identifier": "09387776228", "code": sent[-1][1]})
+    assert r_login.status_code == 200 and r_login.json()["user"]["bale_verified"] is True
+    assert c.get("/api/web/me").status_code == 200
+
+    # فراموشی رمز عبور با بله
+    assert post(Client(), "/api/web/auth/otp/send", {"purpose": "reset", "identifier": "09387776228"}).status_code == 200
+    r_reset = post(Client(), "/api/web/auth/reset-password", {
+        "identifier": "09387776228", "code": sent[-1][1], "password": "new-strong-password-2026",
+    })
+    assert r_reset.status_code == 200
+    # نشست قبلی باطل شده و با رمز جدید می‌توان وارد شد
+    assert c.get("/api/web/me").status_code == 401
+    assert post(Client(), "/api/web/auth/login", {"identifier": "09387776228", "password": "new-strong-password-2026"}).status_code == 200
+

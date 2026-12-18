@@ -92,6 +92,7 @@ class ClientListView(APIView):
                 blocked=p.get("blocked") == "1",
                 direction=p.get("dir", ""),
                 legacy=p.get("legacy", ""),
+                updated=p.get("updated") == "1",
             )
         )
 
@@ -149,6 +150,12 @@ class ClientDetailView(APIView):
             "memory": c.memory,
             "version": c.version,
             "version_old": stats.version_old(c.version, latest),
+            "initial_version": c.initial_version,
+            "version_updated_at": c.version_updated_at.isoformat() if c.version_updated_at else None,
+            "updates": [
+                {"from": u.from_version, "to": u.to_version, "at": u.updated_at.isoformat()}
+                for u in c.version_updates.all()[:10]
+            ],
             "ip": c.ip,
             "devices": c.account.clients.count() if c.account_id else 1,
             "mins_30d": round(secs / 60),

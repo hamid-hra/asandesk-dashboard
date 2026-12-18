@@ -6,7 +6,7 @@ import { formatId, relativeDay, t, useLang } from '../i18n';
 import { GatewayClient, type GatewayState } from '../net/gateway';
 import { ShareHost, shareRemembered, shareSupported, type IncomingRequest, type Viewer } from '../net/share';
 import { webCodecsAvailable } from '../net/video';
-import { AsanLoader, AsanSpinner } from '../loader';
+import { AsanLoader, AsanSpinner, ShieldLogo } from '../loader';
 import { alog } from '../log';
 import { installPromptNow, onInstallPrompt, promptInstall } from '../pwa';
 import { hideSplash } from '../splash';
@@ -19,6 +19,21 @@ type Tab = 'all' | 'recent' | 'fav';
 
 function cleanCode(v: string): string {
   return v.replace(/[\s‌]/g, '').replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).slice(0, 32);
+}
+
+function cleanOtp(v: string): string {
+  return v
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/\D/g, '')
+    .slice(0, 6);
+}
+
+function formatTimer(secs: number): string {
+  const s = Math.max(0, Math.floor(secs));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
 }
 
 export function HomePage({ cfg, me, onLogout, onMe }: { cfg: WebConfig; me: Me; onLogout: () => void; onMe: (me: Me) => void }) {
@@ -37,8 +52,27 @@ export function HomePage({ cfg, me, onLogout, onMe }: { cfg: WebConfig; me: Me; 
   const [shareRemember, setShareRemember] = useState(shareRemembered);
   // صفحه‌ای انتخاب شده و در دست است (برای «به یاد داشته باش» بعد از پایان اتصال هم می‌ماند)
   const [shareHeld, setShareHeld] = useState(false);
-  const [dialog, setDialog] = useState<null | 'otp' | 'qr' | 'account' | 'install' | 'feedback'>(null);
+  const [dialog, setDialog] = useState<null | 'otp' | 'qr' | 'account' | 'install' | 'feedback' | 'verify'>(null);
   const [deviceBlocked, setDeviceBlocked] = useState(false);
+  const [trialLeft, setTrialLeft] = useState<number>(() => (me.bale_verified ? 0 : Math.max(0, me.trial_remaining ?? 0)));
+  const trialExpired = !me.bale_verified && (me.trial_expired || trialLeft <= 0);
+
+  useEffect(() => {
+    if (me.bale_verified) {
+      setTrialLeft(0);
+      return;
+    }
+    const initial = Math.max(0, me.trial_remaining ?? 0);
+    setTrialLeft(initial);
+    if (initial <= 0) return;
+    const deadline = Date.now() + initial * 1000;
+    const id = window.setInterval(() => {
+      const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      setTrialLeft(left);
+      if (left <= 0) window.clearInterval(id);
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [me.bale_verified, me.trial_remaining, me.trial_expired]);
   const [rtt, setRtt] = useState<number | null>(null);
   const [reloading, setReloading] = useState(false);
   const telRef = useRef<Telemetry | null>(null);
@@ -70,6 +104,10 @@ export function HomePage({ cfg, me, onLogout, onMe }: { cfg: WebConfig; me: Me; 
 
   // گزارش به داشبورد مثل کلاینت، و اشتراک صفحه (کلید هویت حساب و اتصال به درگاه)
   useEffect(() => {
+    if (trialExpired) {
+      setGwState('offline');
+      return;
+    }
     let disposed = false;
     let host: ShareHost | null = null;
     let gw: GatewayClient | null = null;
@@ -124,17 +162,23 @@ export function HomePage({ cfg, me, onLogout, onMe }: { cfg: WebConfig; me: Me; 
           },
           onRtt: setRtt,
           onIncoming: (uuid, relay) => void host?.handleIncoming(uuid, relay),
-          // ورود باطل شده (مسدودی یا رمز تازه از پنل): به صفحهٔ ورود برمی‌گردیم
+          // ورود باطل شده (مسدودی، پایان مهلت یا رمز تازه از پنل): وضعیت را بررسی می‌کنیم
           onUnauthorized: () =>
-            void api.me().catch((e) => {
-              if (e instanceof ApiError && e.status === 401) onLogoutRef.current();
-            }),
+            void api.me().then(
+              (fresh) => onMe(fresh),
+              (e) => {
+                if (e instanceof ApiError && e.status === 401) onLogoutRef.current();
+              },
+            ),
         });
         gwRef.current = gw;
         gw.start();
       },
       (e) => {
         alog('peer key failed', e instanceof Error ? e.message : String(e));
+        if (e instanceof ApiError && e.code === 'verification_required') {
+          void api.me().then(onMe, () => undefined);
+        }
         setGwState('offline');
       },
     );
@@ -154,21 +198,30 @@ export function HomePage({ cfg, me, onLogout, onMe }: { cfg: WebConfig; me: Me; 
     };
     // نام نمایشی جدا (پایین) به اشتراک صفحه داده می‌شود تا عوض کردنش درگاه و بیننده‌ها را قطع نکند
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cfg, me.web_id, canShare]);
+  }, [cfg, me.web_id, me.bale_verified, trialExpired, canShare]);
 
   useEffect(() => {
     hostRef.current?.setName(me.display_name);
   }, [me.display_name]);
+
+  // پایان مهلت ۱۰ دقیقه‌ای بدون احراز هویت: اتصال‌های باز بسته می‌شود
+  useEffect(() => {
+    if (trialExpired) {
+      setSession(null);
+      hostRef.current?.stopAll();
+      gwRef.current?.stop();
+    }
+  }, [trialExpired]);
 
   // دستگاه از پنل مسدود شد: مثل برنامهٔ دسکتاپ دیگر نه اتصالی می‌گیرد نه می‌دهد؛ با رفع مسدودیت برمی‌گردد
   useEffect(() => {
     if (deviceBlocked) {
       hostRef.current?.stopAll();
       gwRef.current?.stop();
-    } else {
+    } else if (!trialExpired) {
       gwRef.current?.start();
     }
-  }, [deviceBlocked]);
+  }, [deviceBlocked, trialExpired]);
 
   // لودینگ آغازین تا وقتی دستگاه‌ها آمده‌اند و وضعیت درگاه معلوم است؛ حداکثر چند ثانیه
   useEffect(() => {
@@ -215,6 +268,10 @@ export function HomePage({ cfg, me, onLogout, onMe }: { cfg: WebConfig; me: Me; 
     }
     if (deviceBlocked) {
       setCodeError(t('asan_blocked_title'));
+      return;
+    }
+    if (trialExpired) {
+      setDialog('verify');
       return;
     }
     setCodeError('');
@@ -276,14 +333,53 @@ export function HomePage({ cfg, me, onLogout, onMe }: { cfg: WebConfig; me: Me; 
       </TitleBar>
 
       <main className="main">
-        <Hero
-          state={deviceBlocked ? 'device_blocked' : canShare ? gwState : 'unsupported'}
-          code={me.web_id}
-          onCopy={async () => toast((await copyText(me.web_id)) ? t('copied') : me.web_id)}
-          onOtp={() => setDialog('otp')}
-          onQr={() => setDialog('qr')}
-          onTakeOver={() => gwRef.current?.takeOver()}
-        />
+        {trialExpired ? (
+          <div className="trial-gate">
+            <div className="card trial-gate-card">
+              <div className="trial-gate-head">
+                <ShieldLogo size={68} />
+                <h2>{t('trial_expired_title')}</h2>
+                <p>{t('trial_expired_body')}</p>
+              </div>
+              <BaleVerifyForm
+                cfg={cfg}
+                me={me}
+                onVerified={(updated) => {
+                  onMe(updated);
+                  toast(t('auth_bale_verified_ok'));
+                }}
+              />
+            </div>
+          </div>
+        ) : (
+          <>
+            {!me.bale_verified && (
+              <div className="trial-bar">
+                <span className="t-icon">
+                  <Icon name="warning" size={20} />
+                </span>
+                <div className="t-text">
+                  <b>{t('trial_banner_title')}</b>
+                  <span>
+                    {t('trial_banner_body', formatTimer(trialLeft))}
+                  </span>
+                </div>
+                <span className="trial-timer num">{formatTimer(trialLeft)}</span>
+                <button className="btn primary small" onClick={() => setDialog('verify')}>
+                  <Icon name="shield" size={15} />
+                  {t('auth_bale_verify_now')}
+                </button>
+              </div>
+            )}
+
+            <Hero
+              state={deviceBlocked ? 'device_blocked' : canShare ? gwState : 'unsupported'}
+              code={me.web_id}
+              onCopy={async () => toast((await copyText(me.web_id)) ? t('copied') : me.web_id)}
+              onOtp={() => setDialog('otp')}
+              onQr={() => setDialog('qr')}
+              onTakeOver={() => gwRef.current?.takeOver()}
+            />
 
         {viewers.length > 0 && (
           <div className="share-bar">
@@ -455,6 +551,8 @@ export function HomePage({ cfg, me, onLogout, onMe }: { cfg: WebConfig; me: Me; 
             </div>
           </section>
         </div>
+          </>
+        )}
       </main>
 
       <StatusBar server={server} host={cfg.rendezvous_host} delay={rtt} onReload={reload} reloading={reloading} />
@@ -565,7 +663,29 @@ export function HomePage({ cfg, me, onLogout, onMe }: { cfg: WebConfig; me: Me; 
           </div>
         </Modal>
       )}
-      {dialog === 'account' && <AccountDialog me={me} onMe={onMe} onClose={() => setDialog(null)} />}
+      {dialog === 'account' && (
+        <AccountDialog
+          me={me}
+          onMe={onMe}
+          onVerify={() => setDialog('verify')}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog === 'verify' && (
+        <Modal onClose={() => setDialog(null)} width={440}>
+          <DialogTitle icon="shield">{t('auth_bale_title')}</DialogTitle>
+          <BaleVerifyForm
+            cfg={cfg}
+            me={me}
+            onVerified={(updated) => {
+              onMe(updated);
+              setDialog(null);
+              toast(t('auth_bale_verified_ok'));
+            }}
+            onCancel={() => setDialog(null)}
+          />
+        </Modal>
+      )}
       {renaming && (
         <RenameDialog
           device={renaming}
@@ -775,7 +895,136 @@ function IncomingDialog({
   );
 }
 
-function AccountDialog({ me, onMe, onClose }: { me: Me; onMe: (me: Me) => void; onClose: () => void }) {
+function BaleVerifyForm({
+  cfg, me, onVerified, onCancel,
+}: {
+  cfg: WebConfig;
+  me: Me;
+  onVerified: (updated: Me) => void;
+  onCancel?: () => void;
+}) {
+  const baleBotUrl = cfg.bale_bot_url || 'https://ble.ir/@verification_code_bot';
+  const [phone, setPhone] = useState(me.phone || '');
+  const [sent, setSent] = useState(false);
+  const [masked, setMasked] = useState('');
+  const [otp, setOtp] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [resendLeft, setResendLeft] = useState(0);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (resendLeft <= 0) return;
+    const id = window.setInterval(() => setResendLeft((s) => Math.max(0, s - 1)), 1000);
+    return () => clearInterval(id);
+  }, [resendLeft]);
+
+  const sendCode = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const r = await api.verifyBaleSend(phone.trim() || undefined);
+      if (r.already_verified && r.user) {
+        onVerified(r.user);
+        return;
+      }
+      setSent(true);
+      setMasked(r.masked_phone || phone.trim());
+      setResendLeft(r.resend_after ?? 60);
+    } catch (err) {
+      setError(err instanceof ApiError && err.status ? err.message : t('network_error'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!sent) {
+      await sendCode();
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      const updated = await api.verifyBaleConfirm(otp, phone.trim() || undefined);
+      onVerified(updated);
+    } catch (err) {
+      setError(err instanceof ApiError && err.status ? err.message : t('network_error'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div className="field">
+        <div className="auth-row-between">
+          <label htmlFor="f-verify-phone">{t('auth_phone')}</label>
+          <a className="bale-bot-link" href={baleBotUrl} target="_blank" rel="noopener noreferrer">
+            {t('auth_bale_bot_link')}
+          </a>
+        </div>
+        <input
+          id="f-verify-phone"
+          className="input ltr"
+          dir="ltr"
+          type="tel"
+          value={phone}
+          onChange={(e) => {
+            setPhone(e.target.value);
+            if (sent) {
+              setSent(false);
+              setOtp('');
+            }
+          }}
+          autoComplete="tel"
+          required
+        />
+      </div>
+
+      {sent && (
+        <>
+          <div className="alert info">{t('auth_bale_sent_to', masked)}</div>
+          <div className="field">
+            <label htmlFor="f-verify-otp">{t('auth_bale_code')}</label>
+            <input
+              id="f-verify-otp"
+              className="input ltr num otp-input"
+              dir="ltr"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              value={otp}
+              onChange={(e) => setOtp(cleanOtp(e.target.value))}
+              autoFocus
+              required
+            />
+          </div>
+          <div className="auth-row-between">
+            <span />
+            <button type="button" className="link-btn" disabled={busy || resendLeft > 0} onClick={sendCode}>
+              {resendLeft > 0 ? t('auth_bale_resend_in', resendLeft) : t('auth_bale_resend')}
+            </button>
+          </div>
+        </>
+      )}
+
+      {error && <div className="alert bad">{error}</div>}
+      <div className="row">
+        {onCancel && (
+          <button type="button" className="btn" onClick={onCancel}>
+            {t('cancel')}
+          </button>
+        )}
+        <button className="btn primary" style={{ flex: 1 }} disabled={busy || !phone.trim() || (sent && otp.length !== 6)}>
+          {busy ? <AsanSpinner /> : <Icon name={sent ? 'check' : 'send'} size={16} />}
+          {sent ? t('auth_bale_verify_btn') : t('auth_bale_send')}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function AccountDialog({ me, onMe, onVerify, onClose }: { me: Me; onMe: (me: Me) => void; onVerify: () => void; onClose: () => void }) {
   const [displayName, setDisplayName] = useState(me.display_name);
   const [nameBusy, setNameBusy] = useState(false);
   const [nameMsg, setNameMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -829,6 +1078,17 @@ function AccountDialog({ me, onMe, onClose }: { me: Me; onMe: (me: Me) => void; 
             <span className={ltr ? 'ltr' : ''} style={{ textAlign: 'start' }}>{v}</span>
           </div>
         ))}
+        <span style={{ color: 'var(--muted)' }}>{t('auth_bale_title')}</span>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <span className={`verified-pill ${me.bale_verified ? 'ok' : 'warn'}`}>
+            {me.bale_verified ? t('auth_bale_verified') : t('auth_bale_unverified')}
+          </span>
+          {!me.bale_verified && (
+            <button type="button" className="link-btn" onClick={onVerify}>
+              {t('auth_bale_verify_now')}
+            </button>
+          )}
+        </span>
       </div>
       <form onSubmit={saveName} style={{ display: 'flex', flexDirection: 'column', gap: 10, borderTop: '1px solid var(--line)', paddingTop: 14 }}>
         <div className="field">
@@ -841,7 +1101,6 @@ function AccountDialog({ me, onMe, onClose }: { me: Me; onMe: (me: Me) => void; 
             onChange={(e) => setDisplayName(e.target.value)}
             autoComplete="nickname"
           />
-          <span className="hint">{t('auth_display_name_hint')}</span>
         </div>
         {nameMsg && <div className={`alert ${nameMsg.ok ? 'ok' : 'bad'}`}>{nameMsg.text}</div>}
         <div className="row">

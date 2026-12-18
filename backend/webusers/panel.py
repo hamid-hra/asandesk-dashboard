@@ -27,6 +27,7 @@ def row(u: WebUser, now) -> dict:
         "phone": u.phone or "",
         "web_id": u.web_id,
         "blocked": u.is_blocked,
+        "bale_verified": u.bale_verified,
         "online": bool(u.last_seen_at and now - u.last_seen_at < ONLINE_WINDOW),
         "created_at": u.created_at.isoformat(),
         "last_login_at": u.last_login_at.isoformat() if u.last_login_at else None,

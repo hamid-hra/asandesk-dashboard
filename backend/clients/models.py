@@ -1,4 +1,5 @@
 import hashlib
+import re
 import secrets
 from datetime import timedelta
 
@@ -10,6 +11,46 @@ from django.utils import timezone
 
 def sha256(value: str) -> str:
     return hashlib.sha256(value.encode()).hexdigest()
+
+
+def version_key(v: str) -> list[int]:
+    """1.4.10.2 بعد از 1.4.9.3؛ «نامشخص» آخر."""
+    if not v or not v[0].isdigit():
+        return [-1]
+    return [int(x) if x.isdigit() else -1 for x in re.split(r"[.+-]", v)]
+
+
+def _base_version(v: str) -> tuple[int, ...]:
+    main = v.split("-", 1)[0].split("+", 1)[0]
+    parts = []
+    for x in main.split("."):
+        if x.isdigit():
+            parts.append(int(x))
+        else:
+            break
+    return tuple(parts)
+
+
+def is_version_upgrade(old: str, new: str) -> bool:
+    """آیا تغییر نسخه از old به new به‌روزرسانی به نسخهٔ جدیدتر است؟"""
+    if not new or new == old:
+        return False
+    if not old or old == "legacy":
+        return True
+    bo, bn = _base_version(old), _base_version(new)
+    if bo and bn:
+        # هم‌طول کردن بخش‌های عددی (مثلاً 1.5 و 1.5.1 → (1,5,0) < (1,5,1))
+        m = max(len(bo), len(bn))
+        po = bo + (0,) * (m - len(bo))
+        pn = bn + (0,) * (m - len(bn))
+        if pn != po:
+            return pn > po
+        # نسخهٔ پایه یکی است: از بتا به پایدار (1.5.0-beta → 1.5.0) به‌روزرسانی است
+        if "-" in old and "-" not in new:
+            return True
+        if "-" not in old and "-" in new:
+            return False
+    return version_key(new) > version_key(old)
 
 
 def presence_refresh_cutoff(now):
@@ -89,6 +130,9 @@ class Client(models.Model):
     cpu = models.CharField("پردازنده", max_length=200, blank=True)
     memory = models.CharField("حافظه", max_length=32, blank=True)
     version = models.CharField("نسخه برنامه", max_length=32, blank=True)
+    # اولین نسخه‌ای که دستگاه با آن گزارش داده (یا «legacy» اگر قبلاً فقط از hbbs شناخته شده بود)
+    initial_version = models.CharField("نسخهٔ اولیه", max_length=32, blank=True, editable=False)
+    version_updated_at = models.DateTimeField("زمان آخرین به‌روزرسانی", null=True, blank=True, db_index=True)
     ip = models.CharField("IP", max_length=64, blank=True)
     # کلید «ارسال موقعیت تقریبی» در تنظیمات کلاینت (پرچم loc در sysinfo).
     # فقط وقتی روشن است IP ذخیره می‌شود؛ خاموش‌کردنش IP ذخیره‌شده را هم پاک می‌کند.
@@ -138,6 +182,24 @@ class Client(models.Model):
         if self.account_id:
             return self.account.display_name
         return self.hostname or self.rd_id
+
+
+class ClientUpdate(models.Model):
+    """ثبت هر بار به‌روزرسانی نرم‌افزار یک کلاینت به نسخهٔ جدیدتر (از تغییر version در sysinfo)."""
+
+    client = models.ForeignKey(Client, on_delete=models.CASCADE, related_name="version_updates")
+    # نسخهٔ قبلی؛ برای دستگاهی که از حالت legacy (بدون API) به‌روزرسانی شده «legacy» ذخیره می‌شود
+    from_version = models.CharField("از نسخه", max_length=32, blank=True)
+    to_version = models.CharField("به نسخه", max_length=32, db_index=True)
+    updated_at = models.DateTimeField("زمان به‌روزرسانی", default=timezone.now, db_index=True)
+
+    class Meta:
+        ordering = ["-updated_at"]
+        indexes = [
+            models.Index(fields=["to_version", "updated_at"], name="clientupd_ver_at_idx"),
+        ]
+        verbose_name = "به‌روزرسانی کلاینت"
+        verbose_name_plural = "به‌روزرسانی‌های کلاینت"
 
 
 class AccessToken(models.Model):

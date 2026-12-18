@@ -23,6 +23,7 @@ interface WebUserRow {
   phone: string;
   web_id: string;
   blocked: boolean;
+  bale_verified?: boolean;
   online: boolean;
   created_at: string;
   last_login_at: string | null;
@@ -123,6 +124,11 @@ export function WebUsers() {
                     <div className={s.whoText}>
                       <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
                         <span className={s.name}>{u.name}</span>
+                        {u.bale_verified && (
+                          <span className={s.tag} style={{ background: "var(--accent-soft)", color: "var(--accent-strong)" }}>
+                            تایید بله
+                          </span>
+                        )}
                         {u.blocked && (
                           <span className={s.tag} style={{ background: "var(--danger-soft)", color: "var(--danger-strong)" }}>
                             مسدود
@@ -207,6 +213,7 @@ function WebUserPanel({ id, onClose, onChanged }: { id: number; onClose: () => v
     ["ایمیل", u.email || "—", true],
     ["موبایل", u.phone || "—", true],
     ["کد اتصال", formatId(u.web_id), true],
+    ["احراز هویت بله", u.bale_verified ? "تایید شده" : "تایید نشده"],
     ["ثبت‌نام", `${day(u.created_at)} · IP ${u.signup_ip || "—"}`],
     ["آخرین ورود", u.last_login_at ? agoText(u.last_login_at) : "هرگز"],
     ["آخرین IP", u.last_ip || "—", true],

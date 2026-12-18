@@ -11,12 +11,12 @@ import s from "./charts.module.css";
 const H = 250;
 const TOP = 22;
 
-type Mode = "total" | "new";
+type Mode = "total" | "new" | "updates";
 
 const tickLabel = (v: number) => (v >= 1000 ? toFa((v / 1000).toFixed(v % 1000 ? 1 : 0)) + "K" : toFa(Number.isInteger(v) ? v : v.toFixed(1)));
 const dayText = (iso: string) => dfDay.format(new Date(`${iso}T12:00:00`));
 
-/** نصب‌ها در ۹۰ روز اخیر: «مجموع نصب‌ها» (سطح) یا «نصب جدید روزانه» (ستون‌های جدا برای هر پلتفرم). */
+/** نصب‌ها و آپدیت‌ها در ۹۰ روز اخیر: «مجموع نصب‌ها»، «نصب جدید روزانه» یا «آپدیت روزانه». */
 export function InstallsChart({ daily, platforms }: { daily: ChartDay[]; platforms: string[] }) {
   const [mode, setMode] = useState<Mode>("total");
   // «all» = همهٔ پلتفرم‌ها (پیش‌فرض)؛ یا نام یک پلتفرم برای دیدن فقط همان
@@ -26,11 +26,12 @@ export function InstallsChart({ daily, platforms }: { daily: ChartDay[]; platfor
   const shown = plat === "all" ? platforms : platforms.filter((p) => p === plat);
   const totalOf = (d: ChartDay) => (plat === "all" ? d.total : (d.platform_totals?.[plat] ?? 0));
   const newOf = (d: ChartDay) => (plat === "all" ? d.new : (d.platforms[plat] ?? 0));
-  const values = daily.map((d) => (mode === "total" ? totalOf(d) : newOf(d)));
+  const updOf = (d: ChartDay) => (plat === "all" ? (d.updates ?? 0) : (d.update_platforms?.[plat] ?? 0));
+  const values = daily.map((d) => (mode === "total" ? totalOf(d) : mode === "new" ? newOf(d) : updOf(d)));
   const maxV = niceMax(Math.max(0, ...values), 4);
   const y = (v: number) => H - (v / maxV) * (H - TOP);
   const x = (i: number) => (n > 1 ? (i / (n - 1)) * 1000 : 500);
-  const empty = daily.every((d) => totalOf(d) === 0);
+  const empty = mode === "updates" ? daily.every((d) => updOf(d) === 0) : daily.every((d) => totalOf(d) === 0);
 
   const ticks = [0, 1, 2, 3, 4].map((k) => {
     const yy = TOP + (k / 4) * (H - TOP);
@@ -46,6 +47,7 @@ export function InstallsChart({ daily, platforms }: { daily: ChartDay[]; platfor
         <div className="seg" role="group" aria-label="نوع نمودار">
           <button aria-pressed={mode === "total"} onClick={() => setMode("total")}>مجموع نصب‌ها</button>
           <button aria-pressed={mode === "new"} onClick={() => setMode("new")}>نصب جدید روزانه</button>
+          <button aria-pressed={mode === "updates"} onClick={() => setMode("updates")}>آپدیت روزانه</button>
         </div>
         <div className={s.dotLegend} role="group" aria-label="پلتفرم">
           <button type="button" aria-pressed={plat === "all"} onClick={() => setPlat("all")}>
@@ -87,11 +89,12 @@ export function InstallsChart({ daily, platforms }: { daily: ChartDay[]; platfor
                 <path d={smooth(values.map((v, i) => [x(i), y(v)]))} fill="none" stroke="var(--ok)" strokeWidth="2.4" vectorEffect="non-scaling-stroke" />
               </>
             )}
-            {mode === "new" &&
+            {(mode === "new" || mode === "updates") &&
               daily.map((d, i) => {
                 let base = H;
+                const map = mode === "new" ? d.platforms : (d.update_platforms ?? {});
                 return shown.map((p) => {
-                  const v = d.platforms[p] ?? 0;
+                  const v = map[p] ?? 0;
                   if (!v) return null;
                   const h = (v / maxV) * (H - TOP);
                   base -= h;
@@ -99,30 +102,62 @@ export function InstallsChart({ daily, platforms }: { daily: ChartDay[]; platfor
                 });
               })}
           </svg>
-          {empty && <div className={s.noData}>هنوز نصبی ثبت نشده</div>}
+          {empty && <div className={s.noData}>{mode === "updates" ? "هنوز آپدیتی ثبت نشده" : "هنوز نصبی ثبت نشده"}</div>}
           {hd && hover != null && (
             <>
               <div className={s.cursor} style={{ left: tipBox(hover, n).left }} />
               {mode === "total" && <div className={s.marker} style={{ left: tipBox(hover, n).left, top: `${(y(totalOf(hd)) / H) * 100}%`, width: 11, height: 11, border: "2.5px solid var(--ok)" }} />}
               <div dir="rtl" className={s.tip} style={tipBox(hover, n)}>
                 <div className={s.tipTitle}>{dayText(hd.date)}</div>
-                <div className={s.tipRow}>
-                  <span>مجموع نصب‌ها{plat === "all" ? "" : ` · ${plat}`}</span>
-                  <b>{fmt(totalOf(hd))}</b>
-                </div>
-                <div className={s.tipRow}>
-                  <span>نصب جدید این روز</span>
-                  <b>{fmt(newOf(hd))}</b>
-                </div>
-                {shown
-                  .filter((p) => hd.platforms[p])
-                  .map((p) => (
-                    <div key={p} className={s.tipRow}>
-                      <span className="dot" style={{ background: platformColor(p) }} />
-                      <span>{p}</span>
-                      <b>{fmt(hd.platforms[p])}</b>
+                {mode === "updates" ? (
+                  <>
+                    <div className={s.tipRow}>
+                      <span>آپدیت این روز{plat === "all" ? "" : ` · ${plat}`}</span>
+                      <b>{fmt(updOf(hd))}</b>
                     </div>
-                  ))}
+                    {plat === "all" && (hd.updates_to_latest ?? 0) > 0 && (
+                      <div className={s.tipRow}>
+                        <span>به آخرین نسخه</span>
+                        <b>{fmt(hd.updates_to_latest ?? 0)}</b>
+                      </div>
+                    )}
+                    {shown
+                      .filter((p) => hd.update_platforms?.[p])
+                      .map((p) => (
+                        <div key={p} className={s.tipRow}>
+                          <span className="dot" style={{ background: platformColor(p) }} />
+                          <span>{p}</span>
+                          <b>{fmt(hd.update_platforms?.[p] ?? 0)}</b>
+                        </div>
+                      ))}
+                  </>
+                ) : (
+                  <>
+                    <div className={s.tipRow}>
+                      <span>مجموع نصب‌ها{plat === "all" ? "" : ` · ${plat}`}</span>
+                      <b>{fmt(totalOf(hd))}</b>
+                    </div>
+                    <div className={s.tipRow}>
+                      <span>نصب جدید این روز</span>
+                      <b>{fmt(newOf(hd))}</b>
+                    </div>
+                    {updOf(hd) > 0 && (
+                      <div className={s.tipRow}>
+                        <span>آپدیت این روز</span>
+                        <b>{fmt(updOf(hd))}</b>
+                      </div>
+                    )}
+                    {shown
+                      .filter((p) => hd.platforms[p])
+                      .map((p) => (
+                        <div key={p} className={s.tipRow}>
+                          <span className="dot" style={{ background: platformColor(p) }} />
+                          <span>{p}</span>
+                          <b>{fmt(hd.platforms[p])}</b>
+                        </div>
+                      ))}
+                  </>
+                )}
               </div>
             </>
           )}

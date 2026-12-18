@@ -13,6 +13,7 @@ import hashlib
 import secrets
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from django.conf import settings
 from django.contrib.auth.hashers import check_password, make_password
 from django.db import models
 from django.utils import timezone
@@ -62,6 +63,9 @@ class WebUser(models.Model):
     sign_pk = models.CharField(max_length=64, editable=False)
 
     is_blocked = models.BooleanField("مسدود", default=False)
+    bale_verified = models.BooleanField("احراز هویت بله", default=False)
+    bale_verified_at = models.DateTimeField("زمان احراز هویت بله", null=True, blank=True)
+    trial_started_at = models.DateTimeField("شروع مهلت بدون احراز هویت", null=True, blank=True)
     created_at = models.DateTimeField("زمان ثبت‌نام", default=timezone.now, db_index=True)
     last_login_at = models.DateTimeField("آخرین ورود", null=True, blank=True)
     last_seen_at = models.DateTimeField("آخرین فعالیت", null=True, blank=True)
@@ -105,6 +109,60 @@ class WebUser(models.Model):
             self.peer_uuid = b64(secrets.token_bytes(16))
         if not self.sign_seed or not self.sign_pk:
             self.sign_seed, self.sign_pk = new_peer_keys()
+
+    def trial_remaining_seconds(self, now=None) -> int | None:
+        """ثانیه‌های باقی‌مانده از مهلت ۱۰ دقیقه‌ای کاربر بدون احراز هویت بله؛ برای کاربر احراز‌شده None."""
+        if self.bale_verified:
+            return None
+        now = now or timezone.now()
+        anchor = self.trial_started_at or self.created_at
+        elapsed = (now - anchor).total_seconds()
+        return max(0, int(settings.WEB_UNVERIFIED_TRIAL_SECONDS - elapsed))
+
+    def is_trial_expired(self, now=None) -> bool:
+        if self.bale_verified:
+            return False
+        left = self.trial_remaining_seconds(now)
+        return left is not None and left <= 0
+
+
+class OtpPurpose(models.TextChoices):
+    REGISTER = "register", "ثبت‌نام"
+    LOGIN = "login", "ورود"
+    RESET = "reset", "بازیابی رمز"
+    VERIFY = "verify", "احراز هویت"
+
+
+class WebOtp(models.Model):
+    """کد یک‌بارمصرف ۶ رقمی ارسال‌شده از طریق پیام‌رسان بله (فقط هش کد ذخیره می‌شود)."""
+
+    MAX_ATTEMPTS = 5
+
+    purpose = models.CharField(max_length=16, choices=OtpPurpose.choices, db_index=True)
+    phone = models.CharField(max_length=16, db_index=True)
+    user = models.ForeignKey(WebUser, null=True, blank=True, on_delete=models.CASCADE, related_name="otps")
+    code_hash = models.CharField(max_length=64)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+    expires_at = models.DateTimeField(db_index=True)
+    consumed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["purpose", "phone", "-created_at"], name="webotp_purpose_phone_idx"),
+        ]
+
+    @staticmethod
+    def generate_code() -> str:
+        return f"{secrets.randbelow(900_000) + 100_000}"
+
+    @staticmethod
+    def hash_code(purpose: str, phone: str, code: str) -> str:
+        return sha256(f"{purpose}:{phone}:{code}")
+
+    def check_code(self, code: str) -> bool:
+        return secrets.compare_digest(self.code_hash, self.hash_code(self.purpose, self.phone, code))
 
 
 class WebSession(models.Model):

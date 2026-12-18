@@ -112,6 +112,13 @@ export function ClientChartsView({ data, error, onRetry }: { data: ClientCharts 
     { label: "فعال ۳۰ روز", value: fmt(t.active_30d), sub: `${pctText((t.active_30d / t.installs) * 100)} از کل نصب‌ها` },
     { label: "آنلاین هم‌اکنون", value: fmt(t.online), sub: "در یک دقیقهٔ اخیر گزارش داده‌اند" },
     { label: "نصب جدید · ۳۰ روز", value: fmt(t.new_30d), sub: "اولین گزارش‌شان در یک ماه اخیر بوده" },
+    {
+      label: "آپدیت به نسخه جدید",
+      value: fmt(t.updated_to_latest ?? 0),
+      sub: data.latest
+        ? `${fmt(t.updates_30d ?? 0)} آپدیت در ۳۰ روز · ${fmt(t.on_latest_all)} کل روی ${data.latest}`
+        : "هنوز نسخه‌ای منتشر نشده",
+    },
     { label: "آخرین نسخهٔ پایدار", value: data.latest ?? "—", sub: data.latest ? `${fmt(t.on_latest_all)} دستگاه روی آن، ${fmt(t.on_latest)} تای آن‌ها فعال` : "هنوز نسخه‌ای منتشر نشده" },
   ];
 
@@ -121,7 +128,7 @@ export function ClientChartsView({ data, error, onRetry }: { data: ClientCharts 
       <KpiStrip items={kpis} />
 
       <div className={s.row}>
-        <ChartCard title="روند نصب" sub="۹۰ روز اخیر، به وقت پنل. با دکمه‌های بالا، همه یا فقط یک پلتفرم را ببینید." grow="2 1 560px">
+        <ChartCard title="روند نصب و آپدیت" sub="۹۰ روز اخیر، به وقت پنل. می‌توانید مجموع نصب‌ها، نصب جدید روزانه یا آپدیت روزانه به نسخهٔ جدید را ببینید." grow="2 1 560px">
           <InstallsChart daily={data.daily} platforms={platformNames} />
         </ChartCard>
         <ChartCard

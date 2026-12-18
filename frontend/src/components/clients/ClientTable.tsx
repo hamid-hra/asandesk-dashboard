@@ -64,11 +64,15 @@ function Row({ c, selected, onSelect }: { c: ClientRow; selected: boolean; onSel
         <span dir="ltr" className="mono" style={{ fontSize: 12, whiteSpace: "nowrap" }}>
           {c.version || "—"}
         </span>
-        {c.version_old && (
+        {c.version_old ? (
           <span className={s.tag} style={{ fontWeight: 600, background: "var(--warn-soft)", color: "var(--warn-text)" }}>
             قدیمی
           </span>
-        )}
+        ) : c.version_updated_at ? (
+          <span className={s.tag} style={{ fontWeight: 600, background: "var(--accent-soft)", color: "var(--accent-strong)" }}>
+            آپدیت شده
+          </span>
+        ) : null}
       </div>
     </button>
   );
@@ -208,11 +212,14 @@ function Header({ sort, onSort, filters: f, onFilters, facets }: HeaderProps) {
         </MenuSection>
       </ColumnHead>
 
-      <ColumnHead label="نسخه" sort={dirOf("version")} filtered={!!f.version || f.old}>
+      <ColumnHead label="نسخه" sort={dirOf("version")} filtered={!!f.version || f.old || f.updated}>
         <SortChoices keys={["version"]} sort={sort} onSort={onSort} />
         <MenuSection title="نمایش">
           <Choice kind="check" on={f.old} onClick={() => set({ old: !f.old })}>
             فقط نسخهٔ قدیمی
+          </Choice>
+          <Choice kind="check" on={f.updated} onClick={() => set({ updated: !f.updated })}>
+            آپدیت‌شده به نسخه جدید
           </Choice>
         </MenuSection>
         <MenuSection title="نسخهٔ برنامه" scroll>

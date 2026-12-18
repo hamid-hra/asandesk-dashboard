@@ -33,10 +33,11 @@ export interface ClientFilters {
   version: string;
   seen: string;
   old: boolean;
+  updated: boolean;
   newOnly: boolean;
 }
 
-export const NO_FILTERS: ClientFilters = { status: "", account: "", tickets: false, blocked: false, legacy: "", os: "", version: "", seen: "", old: false, newOnly: false };
+export const NO_FILTERS: ClientFilters = { status: "", account: "", tickets: false, blocked: false, legacy: "", os: "", version: "", seen: "", old: false, updated: false, newOnly: false };
 
 export const STATUS_LABEL = { online: "آنلاین", offline: "آفلاین" } as const;
 export const ACCOUNT_LABEL = { logged: "وارد شده", guest: "مهمان" } as const;
@@ -63,13 +64,14 @@ export function queryParams(sort: SortState, f: ClientFilters, q: string, page: 
   if (f.version) p.set("version", f.version);
   if (f.seen) p.set("seen", f.seen);
   if (f.old) p.set("old", "1");
+  if (f.updated) p.set("updated", "1");
   if (f.newOnly) p.set("new", "1");
   return p;
 }
 
 /** شمار فیلترهای روشن (ترتیب جزو آن نیست) */
 export const activeCount = (f: ClientFilters) =>
-  [f.status, f.account, f.legacy, f.os, f.version, f.seen].filter(Boolean).length + [f.tickets, f.blocked, f.old, f.newOnly].filter(Boolean).length;
+  [f.status, f.account, f.legacy, f.os, f.version, f.seen].filter(Boolean).length + [f.tickets, f.blocked, f.old, f.updated, f.newOnly].filter(Boolean).length;
 
 export interface Chip {
   key: string;
@@ -87,6 +89,7 @@ export function chips(f: ClientFilters): Chip[] {
   if (f.os) out.push({ key: "os", label: `سیستم‌عامل: ${f.os.slice(2)}`, clear: { os: "" } });
   if (f.version) out.push({ key: "version", label: `نسخه: ${f.version}`, clear: { version: "" } });
   if (f.old) out.push({ key: "old", label: "فقط نسخهٔ قدیمی", clear: { old: false } });
+  if (f.updated) out.push({ key: "updated", label: "آپدیت‌شده به نسخه جدید", clear: { updated: false } });
   if (f.newOnly) out.push({ key: "new", label: "نصب تازه · ۷ روز", clear: { newOnly: false } });
   if (f.legacy) out.push({ key: "legacy", label: `نوع: ${LEGACY_LABEL[f.legacy]}`, clear: { legacy: "" } });
   if (f.tickets) out.push({ key: "tickets", label: "دارای بازخورد جدید", clear: { tickets: false } });

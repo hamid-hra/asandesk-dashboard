@@ -8,6 +8,8 @@ export interface WebConfig {
   gw_ws: string;
   rendezvous_host: string;
   download_url: string;
+  bale_bot_url?: string;
+  trial_seconds?: number;
 }
 
 export interface Me {
@@ -20,6 +22,11 @@ export interface Me {
   phone: string;
   web_id: string;
   created_at: string;
+  bale_verified: boolean;
+  /** ثانیه‌های باقی‌مانده از مهلت ۱۰ دقیقه‌ای کاربر احرازنشده؛ برای احراز‌شده null */
+  trial_remaining: number | null;
+  trial_total: number;
+  trial_expired: boolean;
 }
 
 export interface Device {
@@ -75,9 +82,28 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 export const api = {
   config: () => call<WebConfig>('GET', 'config'),
   me: () => call<{ user: Me }>('GET', 'me').then((r) => r.user),
+  checkIdentifier: (identifier: string) =>
+    call<{ ok: boolean; kind: 'email' | 'phone'; value: string }>('POST', 'auth/check-identifier', { identifier }),
+  checkPassword: (identifier: string, password: string) =>
+    call<{ ok: boolean }>('POST', 'auth/check-password', { identifier, password }),
+  sendOtp: (payload: { purpose: 'register' | 'login' | 'reset'; identifier?: string; phone?: string }) =>
+    call<{ ok: boolean; resend_after: number; masked_phone: string }>('POST', 'auth/otp/send', payload),
   login: (identifier: string, password: string, remember: boolean) =>
     call<{ user: Me }>('POST', 'auth/login', { identifier, password, remember }).then((r) => r.user),
-  register: (data: Record<string, string>) => call<{ user: Me }>('POST', 'auth/register', data).then((r) => r.user),
+  loginOtp: (identifier: string, code: string, remember: boolean) =>
+    call<{ user: Me }>('POST', 'auth/login-otp', { identifier, code, remember }).then((r) => r.user),
+  resetPassword: (identifier: string, code: string, password: string) =>
+    call<{ ok: boolean }>('POST', 'auth/reset-password', { identifier, code, password }),
+  register: (data: Record<string, string | boolean>) =>
+    call<{ user: Me }>('POST', 'auth/register', data).then((r) => r.user),
+  verifyBaleSend: (phone?: string) =>
+    call<{ ok?: boolean; already_verified?: boolean; resend_after?: number; masked_phone?: string; user?: Me }>(
+      'POST',
+      'verify/bale/send',
+      phone ? { phone } : {},
+    ),
+  verifyBaleConfirm: (code: string, phone?: string) =>
+    call<{ user: Me }>('POST', 'verify/bale/confirm', phone ? { phone, code } : { code }).then((r) => r.user),
   logout: () => call<object>('POST', 'auth/logout'),
   setDisplayName: (display_name: string) => call<{ user: Me }>('PATCH', 'me', { display_name }).then((r) => r.user),
   changePassword: (current: string, next: string) => call<object>('POST', 'me/password', { current, new: next }),

@@ -200,6 +200,15 @@ WEB_DOWNLOAD_URL = env("WEB_DOWNLOAD_URL", "https://asandesk.ir/download")
 WEB_APP_URL = env("WEB_APP_URL", "http://web")
 WEB_SIGNUPS_PER_IP_HOUR = int(env("WEB_SIGNUPS_PER_IP_HOUR", "10"))
 WEB_LOGINS_PER_IP_MINUTE = int(env("WEB_LOGINS_PER_IP_MINUTE", "10"))
+# احراز هویت با پیام‌رسان بله (سفیر بله: https://docs.bale.ai/safir)
+BALE_SAFIR_URL = env("BALE_SAFIR_URL", "https://safir.bale.ai/api/v3/send_message")
+BALE_SAFIR_API_KEY = env("BALE_SAFIR_API_KEY", "tbsNAIKRrx3VLBRL")
+BALE_SAFIR_BOT_ID = int(env("BALE_SAFIR_BOT_ID", "836903919"))
+BALE_VERIFY_BOT_URL = env("BALE_VERIFY_BOT_URL", "https://ble.ir/@verification_code_bot")
+# مهلت کل استفادهٔ کاربر بدون احراز هویت بله (ثانیه؛ ۱۰ دقیقه = ۶۰۰ ثانیه)
+WEB_UNVERIFIED_TRIAL_SECONDS = int(env("WEB_UNVERIFIED_TRIAL_SECONDS", "600"))
+WEB_OTP_TTL_SECONDS = int(env("WEB_OTP_TTL_SECONDS", "180"))
+WEB_OTP_RESEND_SECONDS = int(env("WEB_OTP_RESEND_SECONDS", "60"))
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 

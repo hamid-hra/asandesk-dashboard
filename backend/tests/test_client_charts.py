@@ -110,3 +110,54 @@ def test_legacy_devices_count_in_the_latest_version_share_and_the_per_platform_t
     last = body["daily"][-1]
     assert last["platform_totals"]["Windows"] == 1 and last["platform_totals"]["نامشخص"] == 8
     assert last["total"] == 9
+
+
+@pytest.mark.django_db
+def test_version_upgrade_tracking_in_stats_charts_and_list():
+    import json
+    from django.test import Client as HttpClient
+    from clients.models import ClientUpdate
+
+    Release.objects.create(version="1.5.5", published_on=timezone.localdate(), notes="x", platforms=["Windows"])
+    http = HttpClient()
+
+    # ۱) نصب جدید روی ۱.۵.۵: آپدیت محسوب نمی‌شود
+    http.post("/api/heartbeat", json.dumps({"id": "100000001", "uuid": "u-fresh"}), content_type="application/json")
+    http.post("/api/sysinfo", json.dumps({"id": "100000001", "uuid": "u-fresh", "os": WIN, "version": "1.5.5"}), content_type="application/json")
+    assert ClientUpdate.objects.count() == 0
+
+    # ۲) نصب قدیمی روی ۱.۵.۰ و سپس آپدیت به ۱.۵.۵: آپدیت ثبت می‌شود
+    http.post("/api/heartbeat", json.dumps({"id": "100000002", "uuid": "u-up"}), content_type="application/json")
+    http.post("/api/sysinfo", json.dumps({"id": "100000002", "uuid": "u-up", "os": WIN, "version": "1.5.0"}), content_type="application/json")
+    assert ClientUpdate.objects.count() == 0
+    http.post("/api/sysinfo", json.dumps({"id": "100000002", "uuid": "u-up", "os": WIN, "version": "1.5.5"}), content_type="application/json")
+    assert ClientUpdate.objects.count() == 1
+    upd = ClientUpdate.objects.get()
+    assert (upd.from_version, upd.to_version) == ("1.5.0", "1.5.5")
+    # ارسال تکراری همان نسخه آپدیت جدید نمی‌سازد
+    http.post("/api/sysinfo", json.dumps({"id": "100000002", "uuid": "u-up", "os": WIN, "version": "1.5.5"}), content_type="application/json")
+    assert ClientUpdate.objects.count() == 1
+
+    # ۳) دستگاه legacy که به ۱.۵.۵ آپدیت می‌کند
+    Client.objects.create(rd_id="100000003", legacy=True)
+    http.post("/api/heartbeat", json.dumps({"id": "100000003", "uuid": "u-leg"}), content_type="application/json")
+    http.post("/api/sysinfo", json.dumps({"id": "100000003", "uuid": "u-leg", "os": LINUX, "version": "1.5.5"}), content_type="application/json")
+    assert ClientUpdate.objects.filter(client__rd_id="100000003", from_version="legacy", to_version="1.5.5").exists()
+
+    p = panel()
+    st = p.get("/api/clients/stats").json()
+    assert st["latest_version"] == "1.5.5"
+    assert st["on_latest"] == 3
+    assert st["updated_to_latest"] == 2
+    assert st["updates_7d"] == 2
+
+    ch = p.get("/api/clients/charts").json()
+    assert ch["totals"]["updated_to_latest"] == 2
+    assert ch["totals"]["updates_30d"] == 2
+    assert ch["daily"][-1]["updates"] == 2
+    assert ch["daily"][-1]["updates_to_latest"] == 2
+    assert ch["daily"][-1]["update_platforms"] == {"Windows": 1, "Linux": 1}
+
+    filtered = p.get("/api/clients?updated=1").json()
+    assert {r["id"] for r in filtered["results"]} == {"100000002", "100000003"}
+

@@ -1,6 +1,5 @@
 """محاسبه آمار کلاینت‌ها و تیکت‌ها برای پنل."""
 
-import re
 from collections import Counter
 from datetime import datetime, time, timedelta
 
@@ -16,7 +15,9 @@ from monitoring.models import monitored_servers
 from releases.models import Channel
 from releases.services import latest_release
 
-from .models import CONN_FAILURE_GROUPS, Client, ConnFailure, ConnSession, Ticket, TicketStatus, platform_of
+from .models import (
+    CONN_FAILURE_GROUPS, Client, ClientUpdate, ConnFailure, ConnSession, Ticket, TicketStatus, platform_of, version_key,
+)
 
 
 def close_stale_sessions():
@@ -181,6 +182,7 @@ def client_rows(
     filter_: str, sort: str, q: str, *, page: int = 1, page_size: int = DEFAULT_PAGE_SIZE, platform: str = "",
     os_name: str = "", version: str = "", seen: str = "", old: bool = False, new: bool = False, status: str = "",
     account: str = "", tickets: bool = False, blocked: bool = False, direction: str = "", legacy: str = "",
+    updated: bool = False,
 ):
     """Rows of the clients table.
 
@@ -235,6 +237,11 @@ def client_rows(
             qs = qs.filter(legacy=False)
     if new:
         qs = qs.filter(first_seen__gte=now - timedelta(days=7))
+    if updated:
+        upd_qs = ClientUpdate.objects.filter(client=OuterRef("pk"))
+        if latest:
+            upd_qs = upd_qs.filter(to_version=latest)
+        qs = qs.filter(Exists(upd_qs))
 
     row_filters = dict(platform=platform, os_name=os_name, version=version, old=old, latest=latest)
     rows = _apply_row_filters(qs, skip=None, **row_filters)
@@ -316,6 +323,7 @@ def client_rows(
             "platform": c.platform,
             "version": c.version,
             "version_old": version_old(c.version, latest),
+            "version_updated_at": c.version_updated_at.isoformat() if c.version_updated_at else None,
             "ip": c.ip,
             "mins_30d": round(secs / 60),
             "sessions_30d": n,
@@ -332,14 +340,15 @@ def client_rows(
 
 def _version_key(v: str):
     """1.4.10.2 بعد از 1.4.9.3؛ «نامشخص» آخر."""
-    parts = [int(x) if x.isdigit() else -1 for x in re.split(r"[.+-]", v)] if v and v[0].isdigit() else [-1]
-    return parts
+    return version_key(v)
 
 
 def clients_summary():
     close_stale_sessions()
     now = timezone.now()
     since = now - timedelta(days=30)
+    week_ago = now - timedelta(days=7)
+    latest = latest_stable_version()
     total = Client.objects.count()
     active = Client.objects.filter(last_seen__gte=since)
     agg = active.aggregate(
@@ -353,12 +362,18 @@ def clients_summary():
     platforms = Counter()
     for os_name, n in active.order_by().values("os").annotate(n=Count("id")).values_list("os", "n"):
         platforms[platform_of(os_name) or "نامشخص"] += n
+    on_latest = Client.objects.filter(version=latest).count() if latest else 0
+    updated_to_latest = (
+        ClientUpdate.objects.filter(to_version=latest).values("client_id").distinct().count() if latest else 0
+    )
+    updates_7d = ClientUpdate.objects.filter(updated_at__gte=week_ago).values("client_id").distinct().count()
+    updates_30d = ClientUpdate.objects.filter(updated_at__gte=since).values("client_id").distinct().count()
     return {
         "total": total,
         "legacy": Client.objects.filter(legacy=True).count(),
         "legacy_status_known": legacy_status_known(),
         "online_legacy": Client.objects.filter(legacy=True, last_seen__gte=now - timedelta(seconds=settings.CLIENT_OFFLINE_AFTER_SECONDS)).count(),
-        "new_7d": Client.objects.filter(first_seen__gte=now - timedelta(days=7)).count(),
+        "new_7d": Client.objects.filter(first_seen__gte=week_ago).count(),
         "online": Client.objects.filter(
             last_seen__gte=now - timedelta(seconds=settings.CLIENT_OFFLINE_AFTER_SECONDS)
         ).count(),
@@ -370,6 +385,11 @@ def clients_summary():
         "with_open_tickets": Client.objects.filter(tickets__status=TicketStatus.OPEN)
         .distinct().count(),
         "platforms": [[p, n / active_n] for p, n in platforms.most_common()] if active_n else [],
+        "latest_version": latest,
+        "on_latest": on_latest,
+        "updated_to_latest": updated_to_latest,
+        "updates_7d": updates_7d,
+        "updates_30d": updates_30d,
     }
 
 
@@ -502,7 +522,26 @@ def install_charts(days: int = 90) -> dict:
     on_latest = sum(p["on_latest"] for p in platforms.values())
     on_latest_all = sum(p["on_latest_all"] for p in platforms.values())
 
-    # new installs per day in the panel's time zone, plus the running total
+    # آمار به‌روزرسانی به نسخهٔ جدید (ClientUpdate)
+    updated_to_latest = (
+        ClientUpdate.objects.filter(to_version=latest).values("client_id").distinct().count() if latest else 0
+    )
+    updates_30d = ClientUpdate.objects.filter(updated_at__gte=active_after).values("client_id").distinct().count()
+    updates_total = ClientUpdate.objects.values("client_id").distinct().count()
+    if latest:
+        for row in (
+            ClientUpdate.objects.filter(to_version=latest)
+            .order_by()
+            .values("client__os")
+            .annotate(n=Count("client_id", distinct=True))
+        ):
+            plat = platform_of(row["client__os"]) or "نامشخص"
+            if plat in platforms:
+                platforms[plat]["updated_to_latest"] = platforms[plat].get("updated_to_latest", 0) + row["n"]
+    for p in platforms.values():
+        p.setdefault("updated_to_latest", 0)
+
+    # new installs and version updates per day in the panel's time zone, plus running totals
     tz = timezone.get_current_timezone()
     today = timezone.localdate()
     first_day = today - timedelta(days=days - 1)
@@ -522,7 +561,27 @@ def install_charts(days: int = 90) -> dict:
         day = per_day.setdefault(row["d"], {})
         plat = platform_of(row["os"]) or "نامشخص"
         day[plat] = day.get(plat, 0) + row["n"]
-    series, running = [], before
+
+    upd_running_by_platform: dict[str, int] = {}
+    for row in ClientUpdate.objects.filter(updated_at__lt=start).order_by().values("client__os").annotate(n=Count("id")):
+        plat = platform_of(row["client__os"]) or "نامشخص"
+        upd_running_by_platform[plat] = upd_running_by_platform.get(plat, 0) + row["n"]
+    upd_before = sum(upd_running_by_platform.values())
+    upd_per_day: dict = {}
+    upd_latest_per_day: dict = {}
+    for row in (
+        ClientUpdate.objects.filter(updated_at__gte=start)
+        .annotate(d=TruncDate("updated_at", tzinfo=tz))
+        .values("d", "client__os", "to_version")
+        .annotate(n=Count("id"))
+    ):
+        day = upd_per_day.setdefault(row["d"], {})
+        plat = platform_of(row["client__os"]) or "نامشخص"
+        day[plat] = day.get(plat, 0) + row["n"]
+        if latest and row["to_version"] == latest:
+            upd_latest_per_day[row["d"]] = upd_latest_per_day.get(row["d"], 0) + row["n"]
+
+    series, running, upd_running = [], before, upd_before
     for i in range(days):
         d = first_day + timedelta(days=i)
         by_platform = per_day.get(d, {})
@@ -530,8 +589,23 @@ def install_charts(days: int = 90) -> dict:
         running += new
         for plat, n in by_platform.items():
             running_by_platform[plat] = running_by_platform.get(plat, 0) + n
-        series.append({"date": d.isoformat(), "new": new, "total": running, "platforms": by_platform,
-                       "platform_totals": dict(running_by_platform)})
+        upd_by_platform = upd_per_day.get(d, {})
+        upd_n = sum(upd_by_platform.values())
+        upd_running += upd_n
+        for plat, n in upd_by_platform.items():
+            upd_running_by_platform[plat] = upd_running_by_platform.get(plat, 0) + n
+        series.append({
+            "date": d.isoformat(),
+            "new": new,
+            "total": running,
+            "platforms": by_platform,
+            "platform_totals": dict(running_by_platform),
+            "updates": upd_n,
+            "updates_to_latest": upd_latest_per_day.get(d, 0),
+            "update_total": upd_running,
+            "update_platforms": upd_by_platform,
+            "update_platform_totals": dict(upd_running_by_platform),
+        })
 
     return {
         "latest": latest,
@@ -547,6 +621,9 @@ def install_charts(days: int = 90) -> dict:
             # سهم از همهٔ دستگاه‌ها (دستگاه‌های قدیمی که به API گزارش نمی‌دهند هم در مخرج‌اند) و فقط از فعال‌های ۳۰ روز
             "on_latest_share": round(on_latest_all / total * 100, 1) if latest and total else None,
             "on_latest_share_active": round(on_latest / active * 100, 1) if latest and active else None,
+            "updated_to_latest": updated_to_latest,
+            "updates_30d": updates_30d,
+            "updates_total": updates_total,
         },
         "platforms": sorted(
             ({"platform": name, **vals, "share": round(vals["installs"] / total * 100, 1) if total else 0} for name, vals in platforms.items()),

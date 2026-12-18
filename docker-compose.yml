@@ -75,6 +75,10 @@ services:
       WEB_RS_PUBLIC_KEY: ${WEB_RS_PUBLIC_KEY:-joRoqzc0SDOHe61V9WrRORk4PqBVzBntfGtzveM3h8M=}
       WEB_RELAY_WS_MAP: ${WEB_RELAY_WS_MAP:-}
       WEB_DOWNLOAD_URL: ${WEB_DOWNLOAD_URL:-https://asandesk.ir/download}
+      BALE_SAFIR_API_KEY: ${BALE_SAFIR_API_KEY:-tbsNAIKRrx3VLBRL}
+      BALE_SAFIR_BOT_ID: ${BALE_SAFIR_BOT_ID:-836903919}
+      BALE_VERIFY_BOT_URL: ${BALE_VERIFY_BOT_URL:-https://ble.ir/@verification_code_bot}
+      WEB_UNVERIFIED_TRIAL_SECONDS: ${WEB_UNVERIFIED_TRIAL_SECONDS:-600}
     volumes:
       - releases:/data/releases
       - static:/data/static

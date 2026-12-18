@@ -31,8 +31,8 @@ from rest_framework.throttling import SimpleRateThrottle
 from accounts.throttles import request_ip, within_limit
 
 from .models import (
-    CONN_FAILURE_GROUPS, AccessToken, Account, Client, ConnFailure, ConnSession, FeedbackCategory, Priority, Ticket,
-    TicketImage, TicketMessage, presence_refresh_cutoff, sha256,
+    CONN_FAILURE_GROUPS, AccessToken, Account, Client, ClientUpdate, ConnFailure, ConnSession, FeedbackCategory, Priority, Ticket,
+    TicketImage, TicketMessage, is_version_upgrade, presence_refresh_cutoff, sha256,
 )
 
 log = logging.getLogger(__name__)
@@ -77,7 +77,7 @@ def device(data: dict, request, create: bool, *, heartbeat_at=None) -> tuple[Cli
     else:
         clients = Client.objects.only(
             "rd_id", "uuid_hash", "blocked", "legacy", "last_seen",
-            "share_location", "ip", "sysinfo_at", "revoked_at",
+            "share_location", "ip", "sysinfo_at", "revoked_at", "initial_version",
         ).annotate(has_sessions_to_reconcile=Exists(sessions_to_reconcile(OuterRef("pk"), heartbeat_at)))
     client = clients.filter(rd_id=rd_id).first()
     if client is None:
@@ -108,7 +108,11 @@ def device(data: dict, request, create: bool, *, heartbeat_at=None) -> tuple[Cli
     if client.legacy:
         # دستگاهی که قبلاً فقط از دیتابیس hbbs می‌شناختیم حالا خودش به API گزارش داد
         client.legacy = False
-        client.save(update_fields=["legacy"])
+        upd_fields = ["legacy"]
+        if not client.initial_version:
+            client.initial_version = "legacy"
+            upd_fields.append("initial_version")
+        client.save(update_fields=upd_fields)
     return client, False
 
 
@@ -189,20 +193,39 @@ class SysinfoView(ClientView):
         client, _ = device(data, request, create=True)
         if client is None:
             return text("ID_NOT_FOUND")
+        prev_version = client.version
+        new_version = s(data, "version", 32)
+        now = timezone.now()
         client.hostname = s(data, "hostname", 128)
         client.os_user = s(data, "username", 128)
         client.os = s(data, "os", 200)
         client.cpu = s(data, "cpu", 200)
         client.memory = s(data, "memory", 32)
-        client.version = s(data, "version", 32)
-        client.sysinfo_at = timezone.now()
+        client.version = new_version
+        client.sysinfo_at = now
         # کلاینت‌هایی که پرچم loc نمی‌فرستند (قدیمی) موقعیت را خاموش نکرده‌اند
         client.share_location = bool(data.get("loc", True))
         fields = ["hostname", "os_user", "os", "cpu", "memory", "version", "sysinfo_at", "share_location"]
+        upgraded_from = None
+        if new_version:
+            if not prev_version:
+                if client.initial_version == "legacy":
+                    # دستگاهی که قبلاً legacy بود حالا با نسخهٔ جدید گزارش داده: به‌روزرسانی محسوب می‌شود
+                    upgraded_from = "legacy"
+                elif not client.initial_version:
+                    client.initial_version = new_version
+                    fields.append("initial_version")
+            elif is_version_upgrade(prev_version, new_version):
+                upgraded_from = prev_version
+        if upgraded_from is not None:
+            client.version_updated_at = now
+            fields.append("version_updated_at")
         if not client.share_location and client.ip:
             client.ip = ""
             fields.append("ip")
         client.save(update_fields=fields)
+        if upgraded_from is not None:
+            ClientUpdate.objects.create(client=client, from_version=upgraded_from, to_version=new_version, updated_at=now)
         touch(client, request)
         return text("SYSINFO_UPDATED")
 
