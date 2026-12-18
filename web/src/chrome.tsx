@@ -17,11 +17,11 @@ export function TitleBar({ children }: { children?: ReactNode }) {
         <span className="web-tag">{t('web_version')}</span>
       </div>
       <div className="spacer" />
-      <div className="seg" role="group" aria-label="language">
+      <div className="seg seg-lang" role="group" aria-label="language">
         <button className={lang === 'fa' ? 'on' : ''} onClick={() => setLang('fa')}>FA</button>
         <button className={lang === 'en' ? 'on' : ''} onClick={() => setLang('en')}>EN</button>
       </div>
-      <div className="seg" role="group" aria-label="theme">
+      <div className="seg seg-theme" role="group" aria-label="theme">
         <button className={theme === 'light' ? 'on' : ''} onClick={() => setTheme('light')} title={t('theme_light')}>
           <Icon name="sun" size={14} />
         </button>
@@ -29,6 +29,7 @@ export function TitleBar({ children }: { children?: ReactNode }) {
           <Icon name="moon" size={14} />
         </button>
       </div>
+      {children && <span className="titlebar-sep" />}
       {children}
     </header>
   );

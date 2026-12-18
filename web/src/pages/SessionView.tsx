@@ -356,6 +356,22 @@ export function SessionView({
         />
       )}
 
+      {connected && peer && peer.displays.length > 1 && (
+        <div className="session-monitors" onMouseDown={(e) => e.stopPropagation()}>
+          {peer.displays.map((_, i) => (
+            <button
+              key={i}
+              type="button"
+              className={peer.current === i ? 'on' : ''}
+              onClick={() => sessionRef.current?.switchDisplay(i)}
+            >
+              <Icon name="monitor" size={13} />
+              {t('asan_monitor_short', i + 1)}
+            </button>
+          ))}
+        </div>
+      )}
+
       {connected && !me.bale_verified && trialLeft !== null && (
         <div className="session-trial-badge num">
           <Icon name="clock" size={14} />

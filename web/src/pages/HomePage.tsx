@@ -12,10 +12,38 @@ import { installPromptNow, onInstallPrompt, promptInstall } from '../pwa';
 import { hideSplash } from '../splash';
 import { Telemetry } from '../telemetry';
 import { FeedbackDialog } from './FeedbackDialog';
-import { DialogTitle, Menu, Modal, PasswordInput, QrCode, copyText, toast } from '../ui';
+import { DialogTitle, Menu, Modal, PasswordInput, copyText, toast } from '../ui';
 import { SessionView } from './SessionView';
 
 type Tab = 'all' | 'recent' | 'fav';
+
+const PEER_NOTES_KEY = 'asw_peer_notes';
+
+function loadPeerNotes(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(PEER_NOTES_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const out: Record<string, string> = {};
+      for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+        if (typeof v === 'string' && v.trim()) out[k] = v.trim().slice(0, 300);
+      }
+      return out;
+    }
+  } catch {
+    /* ignore */
+  }
+  return {};
+}
+
+function savePeerNotes(notes: Record<string, string>) {
+  try {
+    localStorage.setItem(PEER_NOTES_KEY, JSON.stringify(notes));
+  } catch {
+    /* ignore */
+  }
+}
 
 function cleanCode(v: string): string {
   return v.replace(/[\s‌]/g, '').replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).slice(0, 32);
@@ -52,7 +80,9 @@ export function HomePage({ cfg, me, onLogout, onMe }: { cfg: WebConfig; me: Me; 
   const [shareRemember, setShareRemember] = useState(shareRemembered);
   // صفحه‌ای انتخاب شده و در دست است (برای «به یاد داشته باش» بعد از پایان اتصال هم می‌ماند)
   const [shareHeld, setShareHeld] = useState(false);
-  const [dialog, setDialog] = useState<null | 'otp' | 'qr' | 'account' | 'install' | 'feedback' | 'verify' | 'delete'>(null);
+  const [dialog, setDialog] = useState<null | 'account' | 'install' | 'feedback' | 'verify' | 'delete'>(null);
+  const [peerNotes, setPeerNotes] = useState<Record<string, string>>(loadPeerNotes);
+  const [editingNote, setEditingNote] = useState<Device | null>(null);
   const [deviceBlocked, setDeviceBlocked] = useState(false);
   const [trialLeft, setTrialLeft] = useState<number>(() => (me.bale_verified ? 0 : Math.max(0, me.trial_remaining ?? 0)));
   const shareLogIdsRef = useRef<Set<number>>(new Set());
@@ -335,6 +365,18 @@ export function HomePage({ cfg, me, onLogout, onMe }: { cfg: WebConfig; me: Me; 
     }
   };
 
+  const updatePeerNote = (peerId: string, raw: string) => {
+    const clean = raw.trim().slice(0, 300);
+    setPeerNotes((prev) => {
+      const next = { ...prev };
+      if (clean) next[peerId] = clean;
+      else delete next[peerId];
+      savePeerNotes(next);
+      return next;
+    });
+    toast(t(clean ? 'asan_peer_note_saved' : 'asan_peer_note_cleared'));
+  };
+
   const shown = useMemo(() => {
     let list = devices;
     if (tab === 'fav') list = list.filter((d) => d.favorite);
@@ -415,9 +457,13 @@ export function HomePage({ cfg, me, onLogout, onMe }: { cfg: WebConfig; me: Me; 
             <Hero
               state={deviceBlocked ? 'device_blocked' : canShare ? gwState : 'unsupported'}
               code={me.web_id}
+              otp={otp}
               onCopy={async () => toast((await copyText(me.web_id)) ? t('copied') : me.web_id)}
-              onOtp={() => setDialog('otp')}
-              onQr={() => setDialog('qr')}
+              onCopyOtp={async () => {
+                if (!otp) return;
+                toast((await copyText(otp)) ? t('copied') : otp);
+              }}
+              onRefreshOtp={() => hostRef.current?.refreshOtp()}
               onTakeOver={() => gwRef.current?.takeOver()}
             />
 
@@ -467,6 +513,7 @@ export function HomePage({ cfg, me, onLogout, onMe }: { cfg: WebConfig; me: Me; 
                     id="target-code"
                     className={`code-input num${codeError ? ' bad' : ''}`}
                     value={formatId(code)}
+                    placeholder="000 000 000"
                     onChange={(e) => {
                       setCode(cleanCode(e.target.value));
                       setCodeError('');
@@ -558,35 +605,47 @@ export function HomePage({ cfg, me, onLogout, onMe }: { cfg: WebConfig; me: Me; 
                   {!query && tab !== 'fav' && <span>{t('no_devices_sub')}</span>}
                 </div>
               ) : (
-                shown.map((d) => (
-                  <article key={d.peer_id} className="device">
-                    <div className="device-top">
-                      <span className="os-box">
-                        <Icon name={osIcon(d.platform)} size={30} />
-                      </span>
-                      <div className="device-text">
-                        <div className="device-name">
-                          <span className="d" />
-                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{d.name || formatId(d.peer_id)}</span>
+                shown.map((d) => {
+                  const hasNote = Boolean(peerNotes[d.peer_id]);
+                  return (
+                    <article key={d.peer_id} className="device">
+                      <div className="device-top">
+                        <span className="os-box">
+                          <Icon name={osIcon(d.platform)} size={32} />
+                        </span>
+                        <div className="device-text">
+                          <div className="device-name">
+                            <span className="d" />
+                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{d.name || formatId(d.peer_id)}</span>
+                          </div>
+                          <div className="device-id num">{formatId(d.peer_id)}</div>
+                          <div className="device-when">{relativeDay(d.last_connected_at)}</div>
                         </div>
-                        <div className="device-id num">{formatId(d.peer_id)}</div>
-                        <div className="device-when">{relativeDay(d.last_connected_at)}</div>
+                        <button className={`star${d.favorite ? ' on' : ''}`} onClick={() => toggleFavorite(d)} title={d.favorite ? t('fav_remove') : t('fav_add')}>
+                          <Icon name="star" size={17} />
+                        </button>
                       </div>
-                      <button className={`star${d.favorite ? ' on' : ''}`} onClick={() => toggleFavorite(d)} title={d.favorite ? t('fav_remove') : t('fav_add')}>
-                        <Icon name="star" size={17} />
-                      </button>
-                    </div>
-                    <div className="device-actions">
-                      <button className="btn" onClick={() => startSession(d.peer_id)}>
-                        <Icon name="monitor" size={16} />
-                        {t('connect')}
-                      </button>
-                      <button className="btn square" onClick={(e) => setMenu({ kind: 'device', anchor: e.currentTarget, device: d })} aria-label={t('more')}>
-                        <Icon name="more" size={16} />
-                      </button>
-                    </div>
-                  </article>
-                ))
+                      <div className="device-actions">
+                        <button className="btn device-connect" onClick={() => startSession(d.peer_id)}>
+                          <Icon name="monitor" size={15} />
+                          {t('connect')}
+                        </button>
+                        <button
+                          type="button"
+                          className={`btn square${hasNote ? ' note-on' : ''}`}
+                          onClick={() => setEditingNote(d)}
+                          title={t(hasNote ? 'asan_peer_note_edit' : 'asan_peer_note')}
+                          aria-label={t(hasNote ? 'asan_peer_note_edit' : 'asan_peer_note')}
+                        >
+                          <Icon name={hasNote ? 'noteFilled' : 'note'} size={15} />
+                        </button>
+                        <button className="btn square" onClick={(e) => setMenu({ kind: 'device', anchor: e.currentTarget, device: d })} aria-label={t('more')}>
+                          <Icon name="more" size={15} />
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })
               )}
             </div>
           </section>
@@ -668,6 +727,10 @@ export function HomePage({ cfg, me, onLogout, onMe }: { cfg: WebConfig; me: Me; 
             <Icon name="edit" size={16} />
             {t('rename')}
           </button>
+          <button onClick={() => setEditingNote(menu.device!)}>
+            <Icon name={peerNotes[menu.device.peer_id] ? 'noteFilled' : 'note'} size={16} />
+            {t(peerNotes[menu.device.peer_id] ? 'asan_peer_note_edit' : 'asan_peer_note')}
+          </button>
           <button onClick={async () => toast((await copyText(menu.device!.peer_id)) ? t('copied') : '')}>
             <Icon name="copy" size={16} />
             {t('copy')}
@@ -679,16 +742,16 @@ export function HomePage({ cfg, me, onLogout, onMe }: { cfg: WebConfig; me: Me; 
         </Menu>
       )}
 
-      {dialog === 'otp' && <OtpDialog otp={otp} onNew={() => hostRef.current?.refreshOtp()} onClose={() => setDialog(null)} />}
-      {dialog === 'qr' && (
-        <Modal onClose={() => setDialog(null)} width={340}>
-          <DialogTitle icon="qr">{t('asan_show_qr')}</DialogTitle>
-          <QrCode text={me.web_id} />
-          <p style={{ textAlign: 'center' }}>{t('asan_qr_hint')}</p>
-          <div className="row">
-            <button className="btn" onClick={() => setDialog(null)}>{t('ok')}</button>
-          </div>
-        </Modal>
+      {editingNote && (
+        <PeerNoteDialog
+          device={editingNote}
+          initial={peerNotes[editingNote.peer_id] ?? ''}
+          onSave={(note) => {
+            updatePeerNote(editingNote.peer_id, note);
+            setEditingNote(null);
+          }}
+          onClose={() => setEditingNote(null)}
+        />
       )}
       {dialog === 'install' && (
         <Modal onClose={() => setDialog(null)}>
@@ -795,15 +858,17 @@ export function HomePage({ cfg, me, onLogout, onMe }: { cfg: WebConfig; me: Me; 
 }
 
 function Hero({
-  state, code, onCopy, onOtp, onQr, onTakeOver,
+  state, code, otp, onCopy, onCopyOtp, onRefreshOtp, onTakeOver,
 }: {
   state: GatewayState | 'unsupported' | 'device_blocked';
   code: string;
+  otp: string;
   onCopy: () => void;
-  onOtp: () => void;
-  onQr: () => void;
+  onCopyOtp: () => void;
+  onRefreshOtp: () => void;
   onTakeOver: () => void;
 }) {
+  const [otpVisible, setOtpVisible] = useState(false);
   const look =
     state === 'online' ? '' : state === 'connecting' || state === 'busy' || state === 'replaced' ? 'connecting' : 'offline';
   const icon =
@@ -840,6 +905,8 @@ function Hero({
         return [t('asan_state_offline_title'), t('asan_state_offline_body'), t('asan_state_offline_badge')];
     }
   })();
+  const hasOtp = state !== 'unsupported' && state !== 'device_blocked' && Boolean(otp);
+  const showOtp = hasOtp && otpVisible;
   return (
     <section className={`hero ${look}`}>
       <div className="hero-status">
@@ -858,25 +925,52 @@ function Hero({
       <div className="hero-code">
         <div className="hero-label">
           {t('asan_your_code')}
-          <span className="badge">
-            <span className="d" />
-            {badge}
-          </span>
+          {state !== 'device_blocked' && (
+            <span className="badge">
+              <span className="d" />
+              {badge}
+            </span>
+          )}
         </div>
-        <div className="big-code num">{formatId(code)}</div>
-        <div className="hero-actions">
-          <button className="hero-btn" onClick={onQr}>
-            <Icon name="qr" size={20} />
-            {t('asan_show_qr')}
+        <div className="hero-id-row">
+          <span className="hero-id-spacer" aria-hidden="true" />
+          <button type="button" className="big-code-btn num" onClick={onCopy} title={t('asan_copy_code')}>
+            {formatId(code)}
           </button>
-          <button className="hero-btn" onClick={onOtp} disabled={state === 'unsupported' || state === 'device_blocked'}>
-            <Icon name="key" size={20} />
-            {t('otp')}
+          <button type="button" className="hero-copy-btn" onClick={onCopy} title={t('asan_copy_code')} aria-label={t('asan_copy_code')}>
+            <Icon name="copy" size={17} />
           </button>
-          <button className="hero-btn" onClick={onCopy}>
-            <Icon name="copy" size={20} />
-            {t('asan_copy_code')}
+        </div>
+        <div className="hero-otp-box">
+          <button
+            type="button"
+            className="hero-otp-icon"
+            disabled={!hasOtp}
+            onClick={() => setOtpVisible((v) => !v)}
+            title={hasOtp ? t(showOtp ? 'asan_hide_otp' : 'asan_show_otp') : t('otp')}
+            aria-label={hasOtp ? t(showOtp ? 'asan_hide_otp' : 'asan_show_otp') : t('otp')}
+          >
+            <Icon name={showOtp ? 'eyeOff' : 'eye'} size={17} />
           </button>
+          <button
+            type="button"
+            className={`hero-otp-val num${showOtp ? '' : hasOtp ? ' masked' : ' empty'}`}
+            disabled={!hasOtp}
+            onClick={() => (showOtp ? onCopyOtp() : setOtpVisible(true))}
+            title={showOtp ? t('copy') : t('otp')}
+          >
+            {showOtp ? otp : hasOtp ? '••••••' : '—'}
+          </button>
+          {showOtp && (
+            <button type="button" className="hero-otp-icon" onClick={onCopyOtp} title={t('copy')} aria-label={t('copy')}>
+              <Icon name="copy" size={14} />
+            </button>
+          )}
+          {hasOtp && (
+            <button type="button" className="hero-otp-icon" onClick={onRefreshOtp} title={t('otp_new')} aria-label={t('otp_new')}>
+              <Icon name="refresh" size={16} />
+            </button>
+          )}
         </div>
         <div className="hero-note">
           <Icon name="info" size={14} />
@@ -887,22 +981,52 @@ function Hero({
   );
 }
 
-function OtpDialog({ otp, onNew, onClose }: { otp: string; onNew: () => void; onClose: () => void }) {
+function PeerNoteDialog({
+  device, initial, onSave, onClose,
+}: {
+  device: Device;
+  initial: string;
+  onSave: (note: string) => void;
+  onClose: () => void;
+}) {
+  const [note, setNote] = useState(initial);
+  const displayName = device.name || formatId(device.peer_id);
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    onSave(note);
+  };
   return (
-    <Modal onClose={onClose} width={380}>
-      <DialogTitle icon="key">{t('otp_title')}</DialogTitle>
-      <p>{t('otp_sub')}</p>
-      <div className="otp-value">{otp}</div>
-      <div className="row">
-        <button className="btn" onClick={onNew}>
-          <Icon name="refresh" size={16} />
-          {t('otp_new')}
-        </button>
-        <button className="btn primary" onClick={async () => toast((await copyText(otp)) ? t('copied') : otp)}>
-          <Icon name="copy" size={16} />
-          {t('copy')}
-        </button>
-      </div>
+    <Modal onClose={onClose} width={420}>
+      <DialogTitle icon="note">
+        <span style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+          <span>{t('asan_peer_note_title')}</span>
+          <span style={{ fontSize: 12, fontWeight: 400, color: 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {displayName}
+          </span>
+        </span>
+      </DialogTitle>
+      <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <textarea
+          className="note-textarea"
+          value={note}
+          onChange={(e) => setNote(e.target.value.slice(0, 300))}
+          maxLength={300}
+          placeholder={t('asan_peer_note_hint')}
+          autoFocus
+        />
+        <div className="note-count num">{note.length} / 300</div>
+        <div className="row" style={{ justifyContent: initial ? 'space-between' : 'flex-end' }}>
+          {initial && (
+            <button type="button" className="btn small" style={{ color: 'var(--danger)', borderColor: 'transparent', minWidth: 0 }} onClick={() => onSave('')}>
+              {t('asan_peer_note_clear')}
+            </button>
+          )}
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button type="button" className="btn small" onClick={onClose}>{t('cancel')}</button>
+            <button type="submit" className="btn small primary">{t('asan_peer_note_save')}</button>
+          </div>
+        </div>
+      </form>
     </Modal>
   );
 }

@@ -221,6 +221,20 @@ const P: Record<string, ReactNode> = {
       <path d="M12 11v5.5M12 7.5v.01" />
     </>
   ),
+  note: (
+    <>
+      <path d="M5 4h14a1 1 0 0 1 1 1v9.5L14.5 20H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z" />
+      <path d="M14 20v-5a1 1 0 0 1 1-1h5" />
+      <path d="M8 9h8M8 13h4" />
+    </>
+  ),
+  noteFilled: (
+    <>
+      <path fill="currentColor" fillOpacity="0.18" d="M5 4h14a1 1 0 0 1 1 1v9.5L14.5 20H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z" />
+      <path d="M14 20v-5a1 1 0 0 1 1-1h5" />
+      <path d="M8 9h8M8 13h4" />
+    </>
+  ),
 };
 
 /** آیکون سیستم‌عامل‌ها (توپر، مثل کارت دستگاه‌های دسکتاپ) */
