@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 
 import { Icon } from "@/components/Icon";
 import { toFa } from "@/lib/fa";
-import { jStamp, type UpdateJob } from "@/lib/settings";
+import { copyText, jStamp, type JobActivity, type UpdateJob } from "@/lib/settings";
+import { useToast } from "@/lib/toast";
 
 import s from "./settings.module.css";
 import { I, Modal } from "./ui";
@@ -15,32 +16,34 @@ export type JobKind = "panel" | "web" | "agent";
 
 // [کف درصد، سقف درصد، متن مرحله، نشانهٔ رسیدن به مرحله در لاگ]
 type Step = [number, number, string, RegExp | null];
-const REPLACE = /\b(Built|Recreate|Recreated|Creating|Created)\b/;
-const START = /\bStart(ing|ed)\b/;
 
-// job_script: [1/2] git pull، [2/2] docker compose up -d --build
+// panel_job_script: [1/4] git pull، [2/4] build پنل، [3/4] up -d پنل، [4/4] reload nginx
 const PANEL_STEPS: Step[] = [
   [2, 8, "آماده‌سازی…", null],
-  [8, 15, "گرفتن کد جدید از GitHub…", /\[1\/2\]/],
-  [15, 72, "ساختن سرویس‌ها (build)…", /\[2\/2\]/],
-  [72, 86, "جایگزینی سرویس‌ها با نسخهٔ تازه…", REPLACE],
-  [86, 97, "راه‌اندازی دوباره و بررسی سلامت سرویس‌ها…", START],
+  [8, 16, "گرفتن کد جدید از GitHub…", /\[1\/[24]\]/],
+  [16, 74, "ساختن ایمیج‌های پنل (build)…", /\[2\/[24]\]/],
+  [74, 90, "جایگزینی سرویس‌های پنل…", /\[3\/4\]|Recreating |Creating /],
+  [90, 97, "بارگذاری مجدد Nginx و بررسی سلامت…", /\[4\/4\]|Starting |Started /],
 ];
-// web_job_script: [1/3] git fetch، [2/3] git pull، [3/3] ساختن web و webgw
+// web_job_script: [1/3] git pull، [2/3] build web+webgw، [3/3] up -d web+webgw
 const WEB_STEPS: Step[] = [
-  [2, 6, "آماده‌سازی…", null],
-  [6, 14, "بررسی تغییرات تازه در GitHub…", /\[1\/3\]/],
-  [14, 20, "گرفتن کد جدید کلاینت وب…", /\[2\/3\]/],
-  [20, 80, "ساختن کلاینت وب و درگاه (build)…", /\[3\/3\]/],
-  [80, 90, "جایگزینی سرویس‌های web و webgw…", REPLACE],
-  [90, 97, "راه‌اندازی دوباره…", START],
+  [2, 8, "آماده‌سازی…", null],
+  [8, 18, "گرفتن کد جدید کلاینت وب از GitHub…", /\[1\/3\]/],
+  [18, 82, "ساختن ایمیج‌های web و webgw (build)…", /\[2\/3\]/],
+  [82, 97, "جایگزینی سرویس‌های web و webgw…", /\[3\/3\]|Recreating |Starting /],
+];
+// agent job_script: [1/2] git pull، [2/2] docker compose up -d --build
+const AGENT_STEPS: Step[] = [
+  [2, 10, "آماده‌سازی…", null],
+  [10, 22, "گرفتن کد جدید ایجنت از GitHub…", /\[1\/2\]/],
+  [22, 84, "ساختن ایمیج ایجنت (build)…", /\[2\/2\]/],
+  [84, 97, "راه‌اندازی دوبارهٔ ایجنت…", /Recreating |Creating |Starting /],
 ];
 
 const KINDS: Record<JobKind, { steps: Step[]; tau: number; running: string; ok: string; failed: string }> = {
-  // به‌روزرسانی پنل معمولاً ۳ تا ۶ دقیقه، کلاینت وب و ایجنت یکی دو دقیقه
   panel: { steps: PANEL_STEPS, tau: 140, running: "در حال به‌روزرسانی پنل…", ok: "پنل به‌روز شد", failed: "به‌روزرسانی پنل ناموفق بود" },
   web: { steps: WEB_STEPS, tau: 60, running: "در حال به‌روزرسانی کلاینت وب…", ok: "کلاینت وب به‌روز شد", failed: "به‌روزرسانی کلاینت وب ناموفق بود" },
-  agent: { steps: PANEL_STEPS, tau: 50, running: "در حال به‌روزرسانی ایجنت…", ok: "ایجنت به‌روز شد", failed: "به‌روزرسانی ایجنت ناموفق بود" },
+  agent: { steps: AGENT_STEPS, tau: 50, running: "در حال به‌روزرسانی ایجنت…", ok: "ایجنت به‌روز شد", failed: "به‌روزرسانی ایجنت ناموفق بود" },
 };
 
 export function jobText(kind: JobKind, job: UpdateJob): string {
@@ -49,8 +52,8 @@ export function jobText(kind: JobKind, job: UpdateJob): string {
 }
 
 /**
- * درصد تقریبی پیشرفت. مرحله از روی لاگ معلوم است؛ داخل هر مرحله زمان سپری‌شده جلو می‌برد ولی از سقف
- * همان مرحله رد نمی‌شود. `restarting` یعنی خود پنل در حال راه‌اندازی دوباره است (آخرین مرحله).
+ * درصد تقریبی پیشرفت. مرحله از روی نشانه‌های واقعی لاگ تشخیص داده می‌شود؛ دیگر چاپ شدن `Built`
+ * برای یک سرویس، کل درصد را به‌اشتباه روی ۸۶٪ قفل نمی‌کند.
  */
 export function jobProgress(kind: JobKind, job: UpdateJob, restarting = false): { pct: number; stage: string } {
   if (job.state === "ok") return { pct: 100, stage: "به‌روزرسانی تمام شد" };
@@ -61,20 +64,27 @@ export function jobProgress(kind: JobKind, job: UpdateJob, restarting = false): 
     if (re && re.test(log)) i = n;
   });
   if (restarting) i = steps.length - 1;
-  const [floor, ceil, stage] = steps[i];
+  const [floor, ceil, defaultStage] = steps[i];
   const sec = job.started_at ? Math.max(0, (Date.now() - new Date(job.started_at).getTime()) / 1000) : 0;
   const pct = Math.max(floor, Math.min(ceil, 100 * (1 - Math.exp(-sec / tau))));
+  const stage = job.activity?.active_steps?.length ? job.activity.summary : defaultStage;
   return job.state === "failed" ? { pct: Math.max(pct, 30), stage: "به‌روزرسانی ناموفق بود" } : { pct, stage };
+}
+
+function formatDuration(sec: number): string {
+  const s = Math.max(0, Math.round(sec));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${toFa(m)}:${toFa(String(r).padStart(2, "0"))}`;
 }
 
 function elapsed(job: UpdateJob): string {
   if (!job.started_at) return "";
   const end = job.finished_at && !job.finished_at.startsWith("0001") ? new Date(job.finished_at).getTime() : Date.now();
-  const sec = Math.max(0, Math.round((end - new Date(job.started_at).getTime()) / 1000));
-  return `${toFa(Math.floor(sec / 60))}:${toFa(String(sec % 60).padStart(2, "0"))}`;
+  return formatDuration((end - new Date(job.started_at).getTime()) / 1000);
 }
 
-/** هر ثانیه دوباره رندر می‌شود تا درصد زمان‌محور جلو برود */
+/** هر ثانیه دوباره رندر می‌شود تا زمان و درصد زنده بماند */
 function useTick(active: boolean) {
   const [, tick] = useState(0);
   useEffect(() => {
@@ -86,22 +96,103 @@ function useTick(active: boolean) {
 
 const tone = (job: UpdateJob) => (job.state === "running" ? "running" : job.state === "ok" ? "ok" : "failed");
 
+function LiveDiagnostics({ activity }: { activity: JobActivity }) {
+  const idle = activity.idle_seconds;
+  return (
+    <div
+      className={s.note}
+      data-tone={activity.stalled ? "warn" : "info"}
+      style={{ flexDirection: "column", alignItems: "stretch", gap: 8 }}
+    >
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <Icon d={activity.stalled ? I.alert : I.info} size={18} />
+        <b style={{ flex: 1 }}>
+          {activity.stalled ? "این مرحله بیش از حد معمول طول کشیده است" : "پردازش در حال انجام"}
+        </b>
+        {idle != null && (
+          <span style={{ fontSize: 11.5, color: "var(--muted)", whiteSpace: "nowrap" }}>
+            آخرین خروجی: {idle < 5 ? "همین الان" : `${formatDuration(idle)} پیش`}
+          </span>
+        )}
+      </div>
+
+      <div style={{ fontSize: 12.5, lineHeight: 1.7 }}>{activity.hint}</div>
+
+      {activity.active_steps.length > 0 ? (
+        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          {activity.active_steps.map((st) => (
+            <div
+              key={st.id}
+              dir="ltr"
+              className="mono"
+              style={{
+                fontSize: 11.5,
+                padding: "8px 10px",
+                borderRadius: 8,
+                background: "var(--surface)",
+                border: "1px solid var(--border)",
+                display: "flex",
+                flexDirection: "column",
+                gap: 4,
+                textAlign: "left",
+              }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontWeight: 600 }}>
+                <span>
+                  [{st.service}{st.step ? ` ${st.step}` : ""}] {st.command}
+                </span>
+                {st.elapsed_sec > 0 && (
+                  <span style={{ color: st.elapsed_sec >= 180 ? "var(--danger-strong)" : "var(--muted)", whiteSpace: "nowrap" }}>
+                    {formatDuration(st.elapsed_sec)}
+                  </span>
+                )}
+              </div>
+              {st.last_line && <div style={{ color: "var(--muted)", wordBreak: "break-word" }}>{st.last_line}</div>}
+            </div>
+          ))}
+        </div>
+      ) : activity.last_line ? (
+        <div
+          dir="ltr"
+          className="mono"
+          style={{
+            fontSize: 11.5,
+            padding: "7px 10px",
+            borderRadius: 8,
+            background: "var(--surface)",
+            border: "1px solid var(--border)",
+            color: "var(--muted)",
+            textAlign: "left",
+            wordBreak: "break-word",
+          }}
+        >
+          {activity.last_line}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /**
- * پنجرهٔ وسط صفحه برای هر به‌روزرسانی: نشان آسان‌دسک که پر می‌شود، درصد و مرحله، و زیرش لاگ زنده.
- * بستنش کار را متوقف نمی‌کند؛ کارت همان بخش وضعیت را نشان می‌دهد و دوباره بازش می‌کند.
+ * پنجرهٔ وسط صفحه برای هر به‌روزرسانی: نشان آسان‌دسک که پر می‌شود، درصد و مرحله،
+ * باکس تشخیص زندهٔ پردازش فعلی، دکمهٔ توقف در صورت گیر کردن، و زیرش لاگ زنده.
  */
 export function UpdateProgressDialog({
-  kind, title, job, restarting = false, onClose, children, actions,
+  kind, title, job, restarting = false, onClose, onCancel, children, actions,
 }: {
   kind: JobKind;
   title: string;
   job: UpdateJob;
   restarting?: boolean;
   onClose: () => void;
+  onCancel?: () => Promise<void>;
   children?: React.ReactNode;
   actions?: React.ReactNode;
 }) {
+  const flash = useToast();
   const running = job.state === "running";
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   useTick(running);
   const logRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -109,21 +200,65 @@ export function UpdateProgressDialog({
     if (el) el.scrollTop = el.scrollHeight;
   }, [job.log]);
   const { pct, stage } = jobProgress(kind, job, restarting);
+
+  const doCancel = async () => {
+    if (!onCancel) return;
+    setCancelling(true);
+    try {
+      await onCancel();
+      setConfirmCancel(false);
+    } finally {
+      setCancelling(false);
+    }
+  };
+
   return (
     <Modal
       title={title}
       onClose={onClose}
-      width={680}
+      width={720}
       footer={
         <>
-          {running && <span className={s.sub} style={{ marginInlineEnd: "auto" }}>با بستن این پنجره به‌روزرسانی ادامه پیدا می‌کند.</span>}
-          {actions}
-          <button className={s.btnGhost} onClick={onClose}>{running ? "پنهان کردن" : "بستن"}</button>
+          {running && !confirmCancel && (
+            <span className={s.sub} style={{ marginInlineEnd: "auto" }}>
+              با بستن این پنجره به‌روزرسانی ادامه پیدا می‌کند.
+            </span>
+          )}
+          {running && onCancel && !confirmCancel && (
+            <button className={s.btnGhost} style={{ color: "var(--danger-strong)" }} onClick={() => setConfirmCancel(true)}>
+              توقف به‌روزرسانی
+            </button>
+          )}
+          {running && confirmCancel && (
+            <>
+              <span className={s.sub} style={{ marginInlineEnd: "auto", color: "var(--danger-strong)" }}>
+                بیلد فعلی متوقف شود؟ سرویس‌های در حال اجرا قطع نمی‌شوند.
+              </span>
+              <button className={s.btnGhost} onClick={() => setConfirmCancel(false)} disabled={cancelling}>انصراف</button>
+              <button className={s.btnPrimary} style={{ background: "var(--danger-strong)" }} onClick={doCancel} disabled={cancelling}>
+                {cancelling ? "در حال توقف…" : "بله، متوقف کن"}
+              </button>
+            </>
+          )}
+          {!confirmCancel && (
+            <>
+              {job.log && (
+                <button
+                  className={s.btnGhost}
+                  onClick={async () => flash((await copyText(job.log || "")) ? "لاگ کپی شد" : "کپی نشد")}
+                >
+                  کپی لاگ
+                </button>
+              )}
+              {actions}
+              <button className={s.btnGhost} onClick={onClose}>{running ? "پنهان کردن" : "بستن"}</button>
+            </>
+          )}
         </>
       }
     >
       <div className={s.progHero} data-state={job.state}>
-        <UpdateBottle pct={pct} tone={tone(job)} size={running ? 176 : 132} />
+        <UpdateBottle pct={pct} tone={tone(job)} size={running ? 168 : 132} />
         <span className={s.status}>
           <span className="dot" style={{ background: job.state === "ok" ? "var(--ok)" : job.state === "failed" ? "var(--danger)" : "var(--warn)" }} />
           {running ? "در جریان" : job.state === "ok" ? "موفق" : "ناموفق"}
@@ -136,6 +271,7 @@ export function UpdateProgressDialog({
           مدت: {elapsed(job)}
         </small>
       </div>
+      {running && job.activity && <LiveDiagnostics activity={job.activity} />}
       {children}
       <div className={s.jobLog} dir="ltr" role="log" aria-label="لاگ به‌روزرسانی" ref={logRef}>
         <pre>{job.log || "…"}</pre>
@@ -150,7 +286,7 @@ export function JobStatusRow({ kind, job, restarting = false, onOpen }: { kind: 
   useTick(running);
   const { pct, stage } = jobProgress(kind, job, restarting);
   return (
-    <div className={s.note} data-tone={job.state === "failed" ? "danger" : job.state === "ok" ? "ok" : "info"} style={{ alignItems: "center" }}>
+    <div className={s.note} data-tone={job.state === "failed" ? "danger" : job.state === "ok" ? "ok" : job.activity?.stalled ? "warn" : "info"} style={{ alignItems: "center" }}>
       <UpdateBottle pct={pct} tone={tone(job)} size={36} />
       <span style={{ flex: 1, minWidth: 0 }}>
         <b>{jobText(kind, job)}</b>

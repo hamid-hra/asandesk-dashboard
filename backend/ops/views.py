@@ -106,6 +106,18 @@ class UpdateStartView(OwnerView):
         return Response(shape(raw), status=status.HTTP_202_ACCEPTED)
 
 
+class UpdateCancelView(OwnerView):
+    """توقف کار به‌روزرسانی پنل که در حال اجرا یا گیر کرده است."""
+
+    def post(self, request):
+        try:
+            raw = control.call("POST", "/update/cancel")
+        except ControlError as e:
+            return Response({"detail": e.message}, status=e.status)
+        record("system.update", "به‌روزرسانی در حال اجرای پنل را متوقف کرد", request=request)
+        return Response(shape(raw))
+
+
 def agent_shape(raw: dict) -> dict:
     """Agents (Asan-desk-agent started with docker compose) on the panel's own server, and the agent update job."""
     agents = []
@@ -161,6 +173,16 @@ class AgentsStartView(OwnerView):
             return Response({"detail": e.message}, status=e.status)
         record("system.agent_update", f"به‌روزرسانی ایجنت ({project}) را شروع کرد", request=request)
         return Response(agent_shape(raw), status=status.HTTP_202_ACCEPTED)
+
+
+class AgentsCancelView(OwnerView):
+    def post(self, request):
+        try:
+            raw = control.call("POST", "/agents/cancel")
+        except ControlError as e:
+            return Response({"detail": e.message}, status=e.status)
+        record("system.agent_update", "به‌روزرسانی در حال اجرای ایجنت را متوقف کرد", request=request)
+        return Response(agent_shape(raw))
 
 
 def web_running() -> dict | None:
@@ -241,6 +263,16 @@ class WebUpdateStartView(OwnerView):
         target = (before["check"] or {}).get("remote_version") or "آخرین نسخه"
         record("system.web_update", f"به‌روزرسانی کلاینت وب را شروع کرد ({running} ← {target})", request=request)
         return Response(web_shape(raw), status=status.HTTP_202_ACCEPTED)
+
+
+class WebUpdateCancelView(OwnerView):
+    def post(self, request):
+        try:
+            raw = control.call("POST", "/web/cancel")
+        except ControlError as e:
+            return Response({"detail": e.message}, status=e.status)
+        record("system.web_update", "به‌روزرسانی در حال اجرای کلاینت وب را متوقف کرد", request=request)
+        return Response(web_shape(raw))
 
 
 def remote_server(request):

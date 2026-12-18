@@ -347,14 +347,57 @@ def test_a_broken_web_changelog_is_just_empty():
     assert control.parse_web_changelog("not json") == [] and control.parse_web_changelog('{"a": 1}') == []
 
 
-def test_the_web_job_refuses_panel_changes_and_rebuilds_only_web_and_webgw():
+def test_the_web_job_rebuilds_only_web_and_webgw_independently():
     script = control.web_job_script("main", INFO)
-    assert "grep -v -E '^(web|webgw)/'" in script and "exit 12" in script
-    assert script.index("exit 12") < script.index("pull --ff-only")  # checked before anything changes
-    assert "up -d --build --no-deps web webgw" in script
+    assert "build --progress=plain web webgw" in script
+    assert "up -d --no-deps web webgw" in script
+    assert "exit 12" not in script  # web update runs independently even when panel files also exist
     assert "su-exec 1000:1000" in script
     quoted = control.web_job_script("x'; reboot; echo '", {**INFO, "project": "p; reboot"})
     assert "-p 'p; reboot'" in quoted and "'x'\"'\"'; reboot; echo '\"'\"''" in quoted
+
+
+def test_panel_job_never_touches_web_and_skips_control_unless_changed():
+    script = control.panel_job_script("main", INFO)
+    assert 'TARGETS="backend scheduler frontend"' in script
+    assert "webgw" not in script.split("echo")[0] and "build --progress=plain $TARGETS" in script
+    assert "up -d --no-deps $TARGETS" in script
+    assert "grep -q '^control/'" in script
+    assert "nginx -s reload" in script
+
+
+def test_analyze_job_log_identifies_slow_buildkit_step_and_stall():
+    from datetime import datetime, timezone
+
+    raw = (
+        "2026-12-18T10:00:00.000000000Z [2/4] ساخت ایمیج‌های پنل\n"
+        "2026-12-18T10:00:01.000000000Z #62 [frontend] resolving provenance for metadata file\n"
+        "2026-12-18T10:00:02.000000000Z #62 DONE 0.0s\n"
+        "2026-12-18T10:00:02.000000000Z #33 [control 2/4] RUN apk add --no-cache docker-cli docker-cli-buildx\n"
+        "2026-12-18T10:03:00.000000000Z #33 177.2 ( 1/16) Installing docker-cli (29.9.3-r1)\n"
+        "2026-12-18T10:15:00.000000000Z #33 897.7 ( 2/16) Installing docker-cli-buildx (0.38.1-r0)\n"
+    )
+    plain, act = control.analyze_job_log(raw, now=datetime(2026, 12, 18, 10, 16, 0, tzinfo=timezone.utc))
+    assert "#62 DONE 0.0s" in plain and "2026-12-18T10:00:00" not in plain
+    assert act["stalled"] is True
+    assert act["idle_seconds"] == 60
+    assert len(act["active_steps"]) == 1
+    assert act["active_steps"][0]["service"] == "control"
+    assert act["active_steps"][0]["step"] == "2/4"
+    assert act["active_steps"][0]["elapsed_sec"] == 897.7
+    assert "BUILD_PROXY" in act["hint"]
+
+
+def test_cancel_job_stops_running_job_and_rejects_when_idle(docker):
+    docker.when("inspect", control.JOB_NAME, result=done(json.dumps({"Running": True, "ExitCode": 0})))
+    docker.when("rm", "-f", control.JOB_NAME, result=done())
+    control.cancel_job(control.JOB_NAME)
+    assert ("rm", "-f", control.JOB_NAME) in docker.calls
+
+    docker.rules.clear()
+    with pytest.raises(control.ApiError) as e:
+        control.cancel_job(control.JOB_NAME)
+    assert e.value.status == 409
 
 
 def test_the_web_job_waits_for_a_running_panel_update_and_the_other_way_round(docker):

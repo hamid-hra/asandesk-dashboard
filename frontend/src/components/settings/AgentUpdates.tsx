@@ -55,6 +55,14 @@ export function AgentUpdates() {
       setStarting(null);
     }
   };
+  const cancel = async () => {
+    try {
+      await mutate(await api<AgentsInfo>("/api/settings/system/update/agents/cancel", { method: "POST" }), { revalidate: false });
+      flash("به‌روزرسانی ایجنت متوقف شد");
+    } catch (e) {
+      flash(errText(e));
+    }
+  };
 
   return (
     <div className={`card ${s.cardPad}`}>
@@ -112,7 +120,7 @@ export function AgentUpdates() {
       {job && <JobStatusRow kind="agent" job={job} onOpen={() => setProgressOpen(true)} />}
 
       {job && progressOpen && (
-        <UpdateProgressDialog kind="agent" title="به‌روزرسانی ایجنت" job={job} onClose={() => setProgressOpen(false)}>
+        <UpdateProgressDialog kind="agent" title="به‌روزرسانی ایجنت" job={job} onClose={() => setProgressOpen(false)} onCancel={cancel}>
           {job.state === "failed" && (
             <div className={s.note} data-tone="danger">
               <Icon d={I.alert} size={18} />

@@ -50,9 +50,10 @@ VERSION_FILE = "backend/config/version.py"
 AGENT_VERSION_FILE = "agent.py"
 WEB_JOB_NAME = "asandesk-web-update-job"
 WEB_CHANGELOG_FILE = "web/changelog.json"
-# a web client update may bring only these folders; anything else belongs to the panel update
+# a web client update rebuilds only `web` and `webgw`; a panel update rebuilds only panel services
 WEB_PATHS = ("web/", "webgw/")
 WEB_SERVICES = ("web", "webgw")
+PANEL_SERVICES = ("backend", "scheduler", "frontend")
 FIRST_CHECK_AFTER = 90  # seconds after start
 CHECK_EVERY = 6 * 3600
 FETCH_TIMEOUT = 45  # nginx cuts a panel request at 60 s
@@ -318,24 +319,24 @@ def run_web_check() -> None:
 
 
 def web_job_script(branch: str, info: dict) -> str:
+    """Independent web client update: pulls code, builds ONLY web + webgw, and swaps ONLY web + webgw.
+    Never restarts panel services or nginx.
+    """
     g = git_prefix()
     owner = shlex.quote(info["owner"])
     git = f"su-exec {owner} env HOME=/tmp GIT_TERMINAL_PROMPT=0 {g}"
     b = shlex.quote(branch)
-    paths = "|".join(p.rstrip("/") for p in WEB_PATHS)
+    proj = shlex.quote(info["project"])
+    svcs = " ".join(WEB_SERVICES)
     return "\n".join([
         "exec 2>&1",
-        f"echo '[1/3] git fetch origin '{b}",
-        f"{git} fetch origin {b} || {{ echo 'FAILED: git fetch'; exit 11; }}",
-        # checked again here, not only in the panel: the branch may have moved since the last check
-        f"OTHER=$({git} diff --name-only HEAD origin/{b} | grep -v -E '^({paths})/' | head -5)",
-        "if [ -n \"$OTHER\" ]; then echo 'FAILED: the new commits also change the panel:'; echo \"$OTHER\"; "
-        "echo 'Use the panel update (it rebuilds the web client too).'; exit 12; fi",
-        f"echo '[2/3] git pull --ff-only origin '{b}",
-        f"{git} pull --ff-only origin {b} || {{ echo 'FAILED: git pull'; exit 13; }}",
-        f"echo '[3/3] docker compose up -d --build --no-deps {' '.join(WEB_SERVICES)}'",
+        f"echo '[1/3] دریافت کد جدید کلاینت وب از GitHub (git pull origin '{b}')'",
+        f"{git} pull --ff-only origin {b} || {{ echo 'FAILED: git pull'; exit 11; }}",
+        f"echo '[2/3] ساخت ایمیج‌های کلاینت وب (docker compose build {svcs})'",
         "docker buildx version > /dev/null 2>&1 || echo 'WARNING: the buildx plugin is missing in the control image, so the build may fail on RUN --mount.'",
-        f"docker compose -p {shlex.quote(info['project'])} --ansi never up -d --build --no-deps {' '.join(WEB_SERVICES)} || {{ rc=$?; echo \"FAILED: docker compose (exit $rc)\"; exit $rc; }}",
+        f"docker compose -p {proj} --ansi never build --progress=plain {svcs} || {{ rc=$?; echo \"FAILED: docker compose build (exit $rc)\"; exit $rc; }}",
+        f"echo '[3/3] جایگزینی سرویس‌های کلاینت وب بدون توقف پنل (docker compose up -d --no-deps {svcs})'",
+        f"docker compose -p {proj} --ansi never up -d --no-deps {svcs} || {{ rc=$?; echo \"FAILED: docker compose up (exit $rc)\"; exit $rc; }}",
         "echo DONE",
     ])
 
@@ -370,19 +371,192 @@ def start_web_job() -> None:
 
 # ---------------------------------------------------------------- update job
 
+def panel_job_script(branch: str, info: dict) -> str:
+    """Independent panel update: builds and restarts ONLY panel services (never touches web or webgw).
+    Only rebuilds `control` if files under `control/` actually changed, and reloads nginx gracefully
+    so active web client WebSocket sessions are not disconnected.
+    """
+    g = git_prefix()
+    owner = shlex.quote(info["owner"])
+    git = f"su-exec {owner} env HOME=/tmp GIT_TERMINAL_PROMPT=0 {g}"
+    b = shlex.quote(branch)
+    proj = shlex.quote(info["project"])
+    base_svcs = " ".join(PANEL_SERVICES)
+    return "\n".join([
+        "exec 2>&1",
+        f"BEFORE=$({git} rev-parse HEAD 2>/dev/null || true)",
+        f"echo '[1/4] دریافت کد جدید پنل از GitHub (git pull origin '{b}')'",
+        f"{git} pull --ff-only origin {b} || {{ echo 'FAILED: git pull'; exit 11; }}",
+        f"AFTER=$({git} rev-parse HEAD 2>/dev/null || true)",
+        f"TARGETS=\"{base_svcs}\"",
+        f"if [ -n \"$BEFORE\" ] && [ \"$BEFORE\" != \"$AFTER\" ] && {git} diff --name-only \"$BEFORE\" \"$AFTER\" | grep -q '^control/'; then "
+        "TARGETS=\"$TARGETS control\"; echo 'تغییر در پوشهٔ control شناسایی شد؛ سرویس control هم بیلد می‌شود.'; "
+        "else echo 'تغییری در پوشهٔ control نبود؛ بیلد مجدد control رد شد.'; fi",
+        "echo \"[2/4] ساخت ایمیج‌های پنل بدون توقف کلاینت وب (docker compose build $TARGETS)\"",
+        # without the buildx plugin compose falls back to the classic builder, which cannot run the
+        # Dockerfiles' `RUN --mount=type=cache` steps; say so up front instead of failing cryptically
+        "docker buildx version > /dev/null 2>&1 || echo 'WARNING: the buildx plugin is missing in the control image, so the build may fail on RUN --mount. Fix once on the server: docker compose up -d --build'",
+        f"docker compose -p {proj} --ansi never build --progress=plain $TARGETS || {{ rc=$?; echo \"FAILED: docker compose build (exit $rc)\"; exit $rc; }}",
+        "echo \"[3/4] جایگزینی سرویس‌های پنل بدون دست زدن به web و webgw (docker compose up -d --no-deps $TARGETS)\"",
+        f"docker compose -p {proj} --ansi never up -d --no-deps $TARGETS || {{ rc=$?; echo \"FAILED: docker compose up (exit $rc)\"; exit $rc; }}",
+        "echo '[4/4] بارگذاری مجدد Nginx بدون قطع ارتباط کاربران وب'",
+        f"if docker compose -p {proj} exec -T nginx sh -c 'nginx -t && nginx -s reload'; then "
+        "echo 'Nginx با موفقیت و بدون قطعی reload شد.'; "
+        f"else echo 'Reload مستقیم انجام نشد؛ در حال راه‌اندازی سرویس nginx…'; docker compose -p {proj} --ansi never up -d --no-deps nginx || {{ rc=$?; echo \"FAILED: nginx up (exit $rc)\"; exit $rc; }}; fi",
+        "echo DONE",
+    ])
+
+
 def job_script(branch: str, info: dict) -> str:
+    """Agent update script (runs inside the agent's own compose project)."""
     g = git_prefix()
     return "\n".join([
         "exec 2>&1",
         f"echo '[1/2] git pull --ff-only origin '{shlex.quote(branch)}",
         f"su-exec {shlex.quote(info['owner'])} env HOME=/tmp GIT_TERMINAL_PROMPT=0 {g} pull --ff-only origin {shlex.quote(branch)} || {{ echo 'FAILED: git pull'; exit 11; }}",
         "echo '[2/2] docker compose up -d --build'",
-        # without the buildx plugin compose falls back to the classic builder, which cannot run the
-        # Dockerfiles' `RUN --mount=type=cache` steps; say so up front instead of failing cryptically
         "docker buildx version > /dev/null 2>&1 || echo 'WARNING: the buildx plugin is missing in the control image, so the build may fail on RUN --mount. Fix once on the server: docker compose up -d --build'",
         f"docker compose -p {shlex.quote(info['project'])} --ansi never up -d --build || {{ rc=$?; echo \"FAILED: docker compose (exit $rc)\"; exit $rc; }}",
         "echo DONE",
     ])
+
+
+BK_START_RE = re.compile(r"^#(\d+)\s+\[([^\]]+)\]\s+(.+)$")
+BK_DONE_RE = re.compile(r"^#(\d+)\s+(DONE|CACHED|ERROR)\b")
+BK_LINE_RE = re.compile(r"^#(\d+)\s+(?:(\d+(?:\.\d+)?)\s+)?(.*)$")
+
+
+def _step_hint(command: str, last_line: str = "") -> str:
+    """توضیح روشن فارسی دربارهٔ کاری که این مرحله انجام می‌دهد و علت احتمالی کندی آن."""
+    txt = f"{command} {last_line}".lower()
+    if "apk add" in txt or "installing " in txt or "fetch https://dl-cdn.alpinelinux.org" in txt:
+        return "در حال دانلود و نصب بسته‌های سیستم‌عامل (Alpine apk) از اینترنت. در صورت کندی شدید، سرعت اینترنت سرور یا تنظیم BUILD_PROXY در فایل .env را بررسی کنید."
+    if "pip install" in txt or "requirements.txt" in txt:
+        return "در حال دانلود و نصب کتابخانه‌های پایتون (pip). در صورت توقف طولانی، دسترسی سرور به PyPI یا BUILD_PROXY را بررسی کنید."
+    if "npm ci" in txt or "npm install" in txt:
+        return "در حال دانلود بسته‌های Node.js از رجیستری npm. در صورت کندی، اتصال اینترنت سرور یا BUILD_PROXY را بررسی کنید."
+    if "next build" in txt or "vite build" in txt or "tsc" in txt:
+        return "در حال کامپایل و ساخت فایل‌های رابط کاربری (مصرف CPU و RAM بالاست؛ معمولاً ۱ تا ۳ دقیقه طول می‌کشد)."
+    if "load metadata" in txt or "from " in txt or "resolve image" in txt:
+        return "در حال دریافت اطلاعات یا لایه‌های ایمیج پایه از رجیستری Docker. در صورت توقف، اتصال به رجیستری داکر یا BUILD_PROXY را بررسی کنید."
+    if "git pull" in txt or "git fetch" in txt:
+        return "در حال دریافت کد از GitHub. در صورت توقف، دسترسی سرور به GitHub یا تنظیم GIT_PROXY در فایل .env را بررسی کنید."
+    if "waiting" in txt or "healthy" in txt or "migrate" in txt:
+        return "در انتظار اجرای مایگریشن‌های دیتابیس و آماده شدن سرویس (healthcheck)."
+    if "nginx" in txt:
+        return "در حال بررسی تنظیمات و بارگذاری مجدد Nginx بدون قطع ارتباط کاربران."
+    return "در حال اجرای دستور بیلد یا راه‌اندازی سرویس."
+
+
+def _parse_iso(ts: str) -> datetime | None:
+    if not ts:
+        return None
+    try:
+        # Docker logs emit nanoseconds (9 digits); Python fromisoformat accepts up to 6
+        trimmed = re.sub(r"\.(\d{6})\d+Z$", r".\1+00:00", ts)
+        if trimmed.endswith("Z"):
+            trimmed = trimmed[:-1] + "+00:00"
+        return datetime.fromisoformat(trimmed)
+    except ValueError:
+        return None
+
+
+def analyze_job_log(timestamped_log: str, now: datetime | None = None) -> tuple[str, dict]:
+    """Strip Docker timestamps for display AND extract live diagnostic info (what is running right now & why it may be slow)."""
+    now = now or datetime.now(timezone.utc)
+    plain_lines: list[str] = []
+    last_ts_raw = ""
+    last_ts: datetime | None = None
+    steps: dict[str, dict] = {}
+    phase_line = ""
+
+    for raw in clean(timestamped_log).splitlines():
+        m_ts = STAMP_RE.match(raw)
+        ts_str = m_ts.group(1) if m_ts else ""
+        text = m_ts.group(2) if m_ts else raw
+        plain_lines.append(text)
+        if ts_str:
+            last_ts_raw = ts_str
+            parsed = _parse_iso(ts_str)
+            if parsed is not None:
+                last_ts = parsed
+        s = text.strip()
+        if not s:
+            continue
+        if re.match(r"^\[\d+/\d+\]", s):
+            phase_line = s
+        m_start = BK_START_RE.match(s)
+        if m_start:
+            sid, target, cmd = m_start.group(1), m_start.group(2), m_start.group(3)
+            parts = target.split()
+            svc = parts[0] if parts else target
+            step_num = parts[-1] if len(parts) > 1 else ""
+            steps[sid] = {
+                "id": sid,
+                "service": svc,
+                "step": step_num,
+                "command": cmd,
+                "elapsed_sec": 0.0,
+                "last_line": "",
+                "done": False,
+                "hint": _step_hint(cmd),
+            }
+            continue
+        m_done = BK_DONE_RE.match(s)
+        if m_done and m_done.group(1) in steps:
+            steps[m_done.group(1)]["done"] = True
+            continue
+        m_line = BK_LINE_RE.match(s)
+        if m_line and m_line.group(1) in steps and not steps[m_line.group(1)]["done"]:
+            st = steps[m_line.group(1)]
+            if m_line.group(2):
+                try:
+                    st["elapsed_sec"] = float(m_line.group(2))
+                except ValueError:
+                    pass
+            body = m_line.group(3).strip()
+            if body and not body.startswith("sha256:"):
+                st["last_line"] = body[:240]
+                st["hint"] = _step_hint(st["command"], body)
+
+    active = [
+        {k: v for k, v in st.items() if k != "done"}
+        for st in steps.values()
+        if not st["done"]
+    ]
+    # مرتب‌سازی: طولانی‌ترین مرحلهٔ در حال اجرا اول
+    active.sort(key=lambda x: -float(x.get("elapsed_sec") or 0.0))
+
+    idle_seconds = max(0, int((now - last_ts).total_seconds())) if last_ts else None
+    last_non_empty = next((ln.strip() for ln in reversed(plain_lines) if ln.strip()), "")
+
+    if active:
+        top = active[0]
+        step_tag = f" ({top['step']})" if top["step"] else ""
+        summary = f"سرویس {top['service']}{step_tag}: {top['command']}"
+        hint = top["hint"]
+    elif phase_line:
+        summary = phase_line
+        hint = _step_hint(phase_line, last_non_empty)
+    else:
+        summary = last_non_empty[:180] or "در حال آماده‌سازی…"
+        hint = _step_hint(last_non_empty)
+
+    stalled = bool(
+        (idle_seconds is not None and idle_seconds >= 45)
+        or any(float(a.get("elapsed_sec") or 0.0) >= 180 for a in active)
+    )
+
+    activity = {
+        "last_log_at": last_ts_raw or None,
+        "idle_seconds": idle_seconds,
+        "last_line": last_non_empty[:240],
+        "summary": summary[:240],
+        "hint": hint,
+        "stalled": stalled,
+        "active_steps": active[:6],
+    }
+    return "\n".join(plain_lines)[-60_000:], activity
 
 
 def job_state(with_log: bool = True, name: str = JOB_NAME) -> dict:
@@ -398,9 +572,22 @@ def job_state(with_log: bool = True, name: str = JOB_NAME) -> dict:
         "finished_at": None if running else st.get("FinishedAt"),
     }
     if with_log:
-        logs = docker("logs", "--tail", "800", name)
-        out["log"] = clean(logs.stdout + logs.stderr)[-60_000:]
+        logs = docker("logs", "--timestamps", "--tail", "800", name)
+        plain, activity = analyze_job_log(logs.stdout + logs.stderr)
+        out["log"] = plain
+        out["activity"] = activity
     return out
+
+
+def cancel_job(name: str) -> None:
+    """توقف اجباری کار به‌روزرسانی که گیر کرده است (سرویس‌های در حال اجرای قبلی دست‌نخورده می‌مانند)."""
+    with JOB_LOCK:
+        st = job_state(with_log=False, name=name)
+        if st["state"] != "running":
+            raise ApiError("در حال حاضر به‌روزرسانی فعالی برای توقف وجود ندارد.", 409)
+        r = docker("rm", "-f", name)
+        if r.returncode != 0:
+            raise ApiError("توقف کار ممکن نشد: " + clean(r.stderr)[:200])
 
 
 def start_job() -> None:
@@ -418,7 +605,7 @@ def start_job() -> None:
             "run", "-d", "--name", JOB_NAME, "--network", "host", "--label", "asandesk.control=update-job",
             "-v", "/var/run/docker.sock:/var/run/docker.sock", "-v", f"{host}:{host}", "-w", host,
             "-e", "BUILDKIT_PROGRESS=plain", "-e", "COMPOSE_ANSI=never",
-            info["image"], "sh", "-c", job_script(branch, info),
+            info["image"], "sh", "-c", panel_job_script(branch, info),
         )
         if r.returncode != 0:
             raise ApiError("شروع کار به‌روزرسانی ممکن نشد: " + clean(r.stderr)[:300])
@@ -611,6 +798,9 @@ class Handler(BaseHTTPRequestHandler):
             if (method, url.path) == ("POST", "/update/start"):
                 start_job()
                 return self.send_json(202, status_body())
+            if (method, url.path) == ("POST", "/update/cancel"):
+                cancel_job(JOB_NAME)
+                return self.send_json(200, status_body())
             if (method, url.path) == ("GET", "/web/status"):
                 return self.send_json(200, web_status_body())
             if (method, url.path) == ("POST", "/web/check"):
@@ -619,6 +809,9 @@ class Handler(BaseHTTPRequestHandler):
             if (method, url.path) == ("POST", "/web/update"):
                 start_web_job()
                 return self.send_json(202, web_status_body())
+            if (method, url.path) == ("POST", "/web/cancel"):
+                cancel_job(WEB_JOB_NAME)
+                return self.send_json(200, web_status_body())
             if (method, url.path) == ("GET", "/agents"):
                 return self.send_json(200, agents_body())
             if (method, url.path) == ("POST", "/agents/check"):
@@ -627,6 +820,9 @@ class Handler(BaseHTTPRequestHandler):
             if (method, url.path) == ("POST", "/agents/update"):
                 start_agent_job(query.get("project", ""))
                 return self.send_json(202, agents_body())
+            if (method, url.path) == ("POST", "/agents/cancel"):
+                cancel_job(AGENT_JOB_NAME)
+                return self.send_json(200, agents_body())
             if (method, url.path) == ("GET", "/services"):
                 return self.send_json(200, {"services": services()})
             if (method, url.path) == ("GET", "/logs"):

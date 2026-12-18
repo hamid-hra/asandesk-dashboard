@@ -59,6 +59,14 @@ export function WebClientUpdates() {
       setConfirm(false);
     }
   };
+  const cancel = async () => {
+    try {
+      await mutate(await api<WebClientInfo>("/api/settings/system/update/web/cancel", { method: "POST" }), { revalidate: false });
+      flash("به‌روزرسانی کلاینت وب متوقف شد");
+    } catch (e) {
+      flash(errText(e));
+    }
+  };
 
   return (
     <div className={`card ${s.cardPad}`}>
@@ -102,16 +110,16 @@ export function WebClientUpdates() {
 
       {check?.available && (
         <>
-          <div className={s.note} data-tone={check.needs_panel ? "warn" : "info"}>
-            <Icon d={check.needs_panel ? I.alert : I.cloud} size={18} />
+          <div className={s.note} data-tone="info">
+            <Icon d={I.cloud} size={18} />
             <span>
               <b>
-                {check.needs_panel ? "این نسخه به تغییر پنل هم نیاز دارد" : check.pending_build && !check.commits.length ? "کد نسخهٔ جدید روی سرور هست ولی هنوز ساخته نشده" : "نسخهٔ جدید کلاینت وب آماده است"}
+                {check.pending_build && !check.commits.length ? "کد نسخهٔ جدید روی سرور هست ولی هنوز ساخته نشده" : "نسخهٔ جدید کلاینت وب آماده است"}
                 {check.remote_version && check.remote_version !== data.running?.version && <> — <Ver v={check.remote_version} /></>}
               </b>
-              {check.needs_panel
-                ? "از بخش «به‌روزرسانی پنل» بالا به‌روز کنید؛ آن به‌روزرسانی کلاینت وب را هم می‌سازد."
-                : `${check.commits.length ? `${toFa(check.commits.length)} تغییر جدید برای کلاینت وب. ` : ""}فقط سرویس‌های web و webgw دوباره ساخته می‌شوند و پنل بی‌وقفه کار می‌کند؛ کاربرانی که صفحه را باز دارند چند ثانیه قطع و دوباره وصل می‌شوند.`}
+              {check.commits.length ? `${toFa(check.commits.length)} تغییر جدید برای کلاینت وب. ` : ""}
+              فقط سرویس‌های web و webgw دوباره ساخته می‌شوند و پنل بی‌وقفه کار می‌کند.
+              {check.needs_panel ? " (تغییرات جدیدی هم در پنل هست که می‌توانید جداگانه از بخش بالا به‌روز کنید.)" : ""}
             </span>
           </div>
 
@@ -148,35 +156,33 @@ export function WebClientUpdates() {
             </details>
           )}
 
-          {!check.needs_panel && (
-            <div className={s.row2}>
-              {confirm ? (
-                <>
-                  <span className={s.sub}>کلاینت وب از GitHub گرفته و دوباره ساخته شود؟ (حدود یک تا سه دقیقه)</span>
-                  <span style={{ display: "flex", gap: 8 }}>
-                    <button className={s.btnGhost} onClick={() => setConfirm(false)} disabled={starting}>انصراف</button>
-                    <button className={s.btnPrimary} onClick={start} disabled={starting || running}>
-                      <Icon d={I.cloud} size={16} /> {starting ? "در حال شروع…" : "شروع به‌روزرسانی"}
-                    </button>
-                  </span>
-                </>
-              ) : (
-                <>
-                  <span className={s.sub}>{check.dirty && "روی سرور فایل‌های تغییرکرده هست؛ اگر تداخل داشته باشند git pull خطا می‌دهد."}</span>
-                  <button className={s.btnPrimary} onClick={() => setConfirm(true)} disabled={running}>
-                    <Icon d={I.cloud} size={16} /> به‌روزرسانی کلاینت وب
+          <div className={s.row2}>
+            {confirm ? (
+              <>
+                <span className={s.sub}>فقط سرویس‌های web و webgw ساخته و جایگزین شوند؟ (پنل دست نمی‌خورد)</span>
+                <span style={{ display: "flex", gap: 8 }}>
+                  <button className={s.btnGhost} onClick={() => setConfirm(false)} disabled={starting}>انصراف</button>
+                  <button className={s.btnPrimary} onClick={start} disabled={starting || running}>
+                    <Icon d={I.cloud} size={16} /> {starting ? "در حال شروع…" : "شروع به‌روزرسانی"}
                   </button>
-                </>
-              )}
-            </div>
-          )}
+                </span>
+              </>
+            ) : (
+              <>
+                <span className={s.sub}>{check.dirty && "روی سرور فایل‌های تغییرکرده هست؛ اگر تداخل داشته باشند git pull خطا می‌دهد."}</span>
+                <button className={s.btnPrimary} onClick={() => setConfirm(true)} disabled={running}>
+                  <Icon d={I.cloud} size={16} /> به‌روزرسانی کلاینت وب
+                </button>
+              </>
+            )}
+          </div>
         </>
       )}
 
       {job && <JobStatusRow kind="web" job={job} onOpen={() => setProgressOpen(true)} />}
 
       {job && progressOpen && (
-        <UpdateProgressDialog kind="web" title="به‌روزرسانی کلاینت وب آسان دسک" job={job} onClose={() => setProgressOpen(false)}>
+        <UpdateProgressDialog kind="web" title="به‌روزرسانی کلاینت وب آسان دسک" job={job} onClose={() => setProgressOpen(false)} onCancel={cancel}>
           {job.state === "ok" && (
             <div className={s.note} data-tone="ok">
               <Icon d={I.check} size={18} />

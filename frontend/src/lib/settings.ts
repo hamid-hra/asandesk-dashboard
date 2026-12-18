@@ -304,12 +304,31 @@ export interface UpdateCheck {
   available: boolean;
   new_entries: ChangelogEntry[];
 }
+export interface ActiveBuildStep {
+  id: string;
+  service: string;
+  step: string;
+  command: string;
+  elapsed_sec: number;
+  last_line: string;
+  hint: string;
+}
+export interface JobActivity {
+  last_log_at: string | null;
+  idle_seconds: number | null;
+  last_line: string;
+  summary: string;
+  hint: string;
+  stalled: boolean;
+  active_steps: ActiveBuildStep[];
+}
 export interface UpdateJob {
   state: "none" | "running" | "ok" | "failed";
   exit_code?: number | null;
   started_at?: string;
   finished_at?: string | null;
   log?: string;
+  activity?: JobActivity;
 }
 export interface UpdateInfo {
   version: string;

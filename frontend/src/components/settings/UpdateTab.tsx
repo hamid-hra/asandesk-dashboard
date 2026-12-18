@@ -90,6 +90,17 @@ export function UpdateTab() {
     }
   };
 
+  const cancel = async () => {
+    try {
+      const r = await api<UpdateInfo>("/api/settings/system/update/cancel", { method: "POST" });
+      setStartedFrom(null);
+      await mutate(r, { revalidate: false });
+      flash("به‌روزرسانی متوقف شد");
+    } catch (e) {
+      flash(errText(e));
+    }
+  };
+
   if (!data.control.online) {
     return (
       <div className={`card ${s.cardPad}`}>
@@ -216,6 +227,7 @@ export function UpdateTab() {
           job={job}
           restarting={restarting}
           onClose={() => setProgressOpen(false)}
+          onCancel={cancel}
           actions={finishedHere && <button className={s.btnPrimary} onClick={() => window.location.reload()}>بارگذاری نسخهٔ تازه</button>}
         >
           {restarting && (
@@ -258,8 +270,8 @@ export function UpdateTab() {
           <div className={s.note} data-tone="warn">
             <Icon d={I.alert} size={18} />
             <span>
-              <b>این کار پنل را چند دقیقه مشغول می‌کند</b>
-              ابتدا کد جدید از GitHub گرفته می‌شود، بعد سرویس‌ها دوباره بیلد و راه‌اندازی می‌شوند. موقع جابه‌جایی سرویس‌ها پنل حدود ۱۰ تا ۳۰ ثانیه قطع است و بعد خودش برمی‌گردد. اگر بیلد خطا بدهد، سرویس‌های فعلی معمولاً دست‌نخورده می‌مانند.
+              <b>فقط سرویس‌های پنل به‌روز می‌شوند</b>
+              ابتدا کد جدید گرفته و سرویس‌های پنل (backend، scheduler و frontend) بیلد می‌شوند و سپس با reload بدون قطعی Nginx جایگزین می‌گردند. کلاینت وب (web.asandesk.ir) و کاربران متصل به آن قطع نمی‌شوند و از بخش جداگانهٔ «به‌روزرسانی کلاینت وب» قابل به‌روزرسانی هستند.
             </span>
           </div>
           <div className={s.kv}>
