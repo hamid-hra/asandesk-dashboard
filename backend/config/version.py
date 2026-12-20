@@ -11,7 +11,7 @@ Texts are shown to the owner in the panel, so keep them in Persian.
 
 CHANGELOG = [
     {
-        "version": "1.18.4",
+        "version": "1.19.1",
         "date": "2026-12-20",
         "title": "بخش تبلیغات: پیش‌نمایش زنده جایگاه‌ها، ویرایش/حذف بنر و صفحه آمار و آنالیز (/ads)",
         "items": [
