@@ -28,13 +28,7 @@ export const TABS: Tab[] = [
   { href: "/webusers", label: "کاربران وب", icon: ICONS.web, sections: ["clients"] },
   { href: "/tickets", label: "بازخوردها", icon: ICONS.ticket, sections: ["tickets"] },
   { href: "/ha", label: "سرورهای HA", icon: ICONS.ha, sections: ["ha"] },
-  {
-    href: "/ads",
-    label: "تبلیغات",
-    icon: ICONS.ads,
-    sections: ["ads"],
-    soon: "تعریف کمپین و بنر برای نمایش در صفحه اصلی اپلیکیشن، زمان‌بندی و گزارش کلیک.",
-  },
+  { href: "/ads", label: "تبلیغات", icon: ICONS.ads, sections: ["ads"] },
   { href: "/settings", label: "تنظیمات", icon: ICONS.settings, sections: [] },
 ];
 

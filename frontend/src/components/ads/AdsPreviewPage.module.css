@@ -1,0 +1,1505 @@
+/*
+ * صفحهٔ مدیریت تبلیغات (/ads):
+ * تمام استایل‌های کلاینت وب (web.asandesk.ir) با پیشوند --w-* زیر .webScope ایزوله شده‌اند
+ * تا هیچ تداخلی با تم روشن/تاریک پنل مدیریت نداشته باشند.
+ */
+
+.page {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.frame {
+  width: 100%;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: var(--chrome);
+  box-shadow: var(--shell-shadow);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---------- نوار باریک بالای پیش‌نمایش ---------- */
+.previewBar {
+  height: 44px;
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: var(--chrome);
+  border-bottom: 1px solid var(--border);
+  flex: none;
+}
+
+.liveTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-2);
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.liveDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #26a379;
+  box-shadow: 0 0 0 3px rgba(38, 163, 121, 0.22);
+  flex: none;
+}
+
+.liveUrl {
+  direction: ltr;
+  unicode-bidi: isolate;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.barActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.popupBtn {
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-2);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s, border-color 0.14s, color 0.14s;
+}
+
+.popupBtn:hover {
+  background: var(--subtle);
+  color: var(--text);
+  border-color: var(--input-border);
+}
+
+.popupBtnActive {
+  background: var(--accent-soft);
+  border-color: #26a379;
+  color: var(--accent-strong);
+}
+
+.themeBtn {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-2);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  cursor: pointer;
+  transition: background 0.14s, border-color 0.14s, color 0.14s;
+}
+
+.themeBtn:hover {
+  background: var(--subtle);
+  color: var(--text);
+  border-color: var(--input-border);
+}
+
+/* ---------- ایزوله‌سازی کامل توکن‌های web.asandesk.ir (1.5.5.2) ---------- */
+.webScope {
+  position: relative;
+  width: 100%;
+  font-family: "Vazirmatn", Tahoma, system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--w-ink);
+  background: var(--w-page);
+  -webkit-font-smoothing: antialiased;
+}
+
+.webScope[data-web-theme="light"] {
+  --w-page: #f1f4f4;
+  --w-surface: #ffffff;
+  --w-field: #f8fafa;
+  --w-line: #e2e8e8;
+  --w-line-strong: #ccdbd8;
+  --w-device-line: #a8c0ba;
+  --w-ink: #0f1f1e;
+  --w-ink-soft: #334140;
+  --w-muted: #5c6b6b;
+  --w-muted2: #6c7d7c;
+  --w-hover: #eef2f2;
+  --w-slot: #e9eeee;
+  --w-os-bg: #f4f7f7;
+  --w-star: #c2cccb;
+  --w-accent: #1d7f5e;
+  --w-accent-hover: #146045;
+  --w-accent-bright: #26a379;
+  --w-accent-soft: #e7f4ee;
+  --w-on-accent: #ffffff;
+  --w-ok: #26a379;
+  --w-shadow: 0 2px 5px rgba(16, 32, 31, 0.06);
+  --w-code-ink: #132524;
+  --w-hero-bg: #d3ebdf;
+  --w-hero-border: #7cbda4;
+  --w-hero-div: #b9d5cb;
+  --w-hero-icon-bg: #c9e6da;
+  --w-hero-fg: #26a379;
+  --w-hero-badge: #146045;
+  --w-hero-btn-bg: #ffffff;
+  --w-hero-btn-border: rgba(19, 37, 36, 0.12);
+  --w-hero-btn-fg: #334140;
+  --w-hero-title: #0f1f1e;
+  --w-hero-body: #5d6c6b;
+  --w-slot-bg: rgba(255, 255, 255, 0.88);
+  --w-slot-bg-hero: rgba(255, 255, 255, 0.72);
+  --w-slot-bg-side: #e9f6ef;
+  --w-slot-border: rgba(38, 163, 121, 0.55);
+  --w-slot-border-hover: #26a379;
+  color-scheme: light;
+}
+
+.webScope[data-web-theme="dark"] {
+  --w-page: #0a100f;
+  --w-surface: #151d1c;
+  --w-field: #101817;
+  --w-line: #26312f;
+  --w-line-strong: #374744;
+  --w-device-line: #3c4f4a;
+  --w-ink: #e8f0ef;
+  --w-ink-soft: #d2dcdb;
+  --w-muted: #9db0ae;
+  --w-muted2: #8b9c9b;
+  --w-hover: #1b2524;
+  --w-slot: #121a19;
+  --w-os-bg: #1a2322;
+  --w-star: #4c5a59;
+  --w-accent: #26a379;
+  --w-accent-hover: #1d7f5e;
+  --w-accent-bright: #3ec08d;
+  --w-accent-soft: #10322a;
+  --w-on-accent: #06201e;
+  --w-ok: #3ecb96;
+  --w-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  --w-code-ink: #eef6f3;
+  --w-hero-bg: #113027;
+  --w-hero-border: #2f7d5f;
+  --w-hero-div: #2a6650;
+  --w-hero-icon-bg: #17402f;
+  --w-hero-fg: #3ec08d;
+  --w-hero-badge: #8fe6bd;
+  --w-hero-btn-bg: #18211f;
+  --w-hero-btn-border: #2a5a49;
+  --w-hero-btn-fg: #dde7e4;
+  --w-hero-title: #eef6f3;
+  --w-hero-body: #a3b6b2;
+  --w-slot-bg: rgba(21, 29, 28, 0.94);
+  --w-slot-bg-hero: rgba(16, 40, 33, 0.85);
+  --w-slot-bg-side: rgba(16, 50, 42, 0.78);
+  --w-slot-border: rgba(62, 192, 141, 0.5);
+  --w-slot-border-hover: #3ec08d;
+  color-scheme: dark;
+}
+
+.webScope button,
+.webScope input {
+  font-family: inherit;
+  color: inherit;
+}
+
+.webScope input:focus {
+  border-color: var(--w-accent-bright) !important;
+  box-shadow: 0 0 0 3px var(--w-accent-soft) !important;
+}
+
+.wLtr {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.wNum {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- قاب کلاینت وب ---------- */
+.wShell {
+  display: flex;
+  flex-direction: column;
+  min-height: 760px;
+  position: relative;
+}
+
+.wTitlebar {
+  height: 40px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--w-line);
+  background: var(--w-surface);
+}
+
+.wBrand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--w-ink);
+}
+
+.wWebTag {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 99px;
+  background: var(--w-accent-soft);
+  color: var(--w-accent-bright);
+}
+
+.wSpacer {
+  flex: 1;
+}
+
+.wSeg {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: transparent;
+  border: 1px solid var(--w-line);
+}
+
+.wSeg button {
+  border: 0;
+  background: transparent;
+  height: 21px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--w-muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+}
+
+.wSeg button:hover:not(.wSegOn) {
+  background: var(--w-hover);
+}
+
+.wSegLang .wSegOn {
+  background: var(--w-accent);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.wSegTheme button {
+  width: 24px;
+  height: 20px;
+  padding: 0;
+}
+
+.wSegTheme .wSegOn {
+  background: var(--w-accent-soft);
+  color: var(--w-accent);
+}
+
+.wTitleSep {
+  width: 1px;
+  height: 20px;
+  background: var(--w-line);
+  margin: 0 4px;
+}
+
+.wIconBtn {
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--w-muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.wIconBtn:hover {
+  background: var(--w-hover);
+  color: var(--w-ink);
+}
+
+.wMain {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 18px;
+  min-height: 0;
+}
+
+/* ---------- کارت سبز شناسه (Hero — مطابق نسخه 1.5.5.2 + جایگاه ۲) ---------- */
+.wHero {
+  display: flex;
+  align-items: stretch;
+  gap: 16px;
+  padding: 14px 18px;
+  min-height: 196px;
+  background: var(--w-hero-bg);
+  border: 2px solid var(--w-hero-border);
+  border-radius: 12px;
+}
+
+.wHeroStatus {
+  width: 240px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 9px;
+}
+
+.wHeroIcon {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: var(--w-hero-icon-bg);
+  color: var(--w-hero-fg);
+  display: grid;
+  place-items: center;
+}
+
+.wHeroStatus h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--w-hero-title);
+}
+
+.wHeroStatus p {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--w-hero-body);
+  line-height: 1.6;
+  max-width: 230px;
+}
+
+.wHeroDivider {
+  width: 1px;
+  background: var(--w-hero-div);
+  flex: none;
+}
+
+.wHeroCode {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.wHeroLabel {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--w-hero-body);
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.wBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 99px;
+  background: var(--w-hero-icon-bg);
+  color: var(--w-hero-badge);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.wBadgeDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--w-hero-fg);
+}
+
+.wHeroIdRow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  max-width: 100%;
+}
+
+.wHeroIdSpacer {
+  width: 34px;
+  flex: none;
+}
+
+.wBigCodeBtn {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  font-size: 46px;
+  font-weight: 700;
+  letter-spacing: 0.012em;
+  color: var(--w-code-ink);
+  line-height: 1;
+  direction: ltr;
+  unicode-bidi: isolate;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: opacity 0.12s;
+}
+
+.wBigCodeBtn:hover {
+  opacity: 0.85;
+}
+
+.wHeroCopyBtn {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 6px;
+  border: 1.2px solid var(--w-hero-btn-border);
+  background: var(--w-hero-btn-bg);
+  color: var(--w-hero-fg);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  cursor: pointer;
+}
+
+.wHeroCopyBtn:hover {
+  filter: brightness(0.96);
+}
+
+.wHeroOtpBox {
+  min-width: 168px;
+  max-width: 240px;
+  height: 38px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1.5px solid var(--w-hero-btn-border);
+  background: var(--w-hero-btn-bg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.wHeroOtpIcon {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--w-hero-fg);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  cursor: pointer;
+}
+
+.wHeroOtpIcon:hover {
+  background: var(--w-hover);
+}
+
+.wHeroOtpVal {
+  border: 0;
+  background: transparent;
+  padding: 2px 4px;
+  direction: ltr;
+  unicode-bidi: isolate;
+  font-size: 15.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--w-code-ink);
+  line-height: 1.1;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.wHeroOtpMasked {
+  font-size: 17px;
+  letter-spacing: 0.14em;
+}
+
+.wHeroNote {
+  font-size: 11.5px;
+  color: var(--w-hero-body);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  text-align: center;
+}
+
+/* جایگاه ۲ داخل کادر سبز */
+.wHeroAdWrap {
+  width: 300px;
+  flex: none;
+  display: flex;
+  align-items: center;
+}
+
+/* ---------- ردیف پایین: کارت اتصال و دستگاه‌ها ---------- */
+.wLower {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 380px minmax(0, 1fr);
+  gap: 14px;
+  min-height: 360px;
+}
+
+.wCard {
+  background: var(--w-surface);
+  border: 1.5px solid var(--w-line);
+  border-radius: 12px;
+  box-shadow: var(--w-shadow);
+}
+
+.wPanel {
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.wPanelHead {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.wPanelHead h3 {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--w-ink);
+}
+
+.wPanelHead h3 svg {
+  color: var(--w-accent-bright);
+}
+
+.wPanelSub {
+  font-size: 12.5px;
+  color: var(--w-muted);
+}
+
+.wConnectSub {
+  font-size: 12.5px;
+  color: var(--w-muted);
+  margin: 6px 0 14px;
+}
+
+.wField {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wField label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--w-ink-soft);
+}
+
+.wConnectRow {
+  display: flex;
+  gap: 10px;
+  align-items: stretch;
+}
+
+.wCodeInput {
+  flex: 1;
+  height: 50px;
+  border-radius: 8px;
+  border: 1.5px solid var(--w-line-strong);
+  background: var(--w-field);
+  outline: none;
+  font-size: 21px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  padding: 0 12px;
+  direction: ltr;
+  text-align: center;
+  min-width: 0;
+  color: var(--w-ink);
+}
+
+.wCodeInput::placeholder {
+  color: var(--w-muted);
+  opacity: 0.65;
+  font-weight: 500;
+}
+
+.wCodeInput:focus::placeholder {
+  color: transparent;
+}
+
+.wRecentBtn {
+  width: 50px;
+  height: 50px;
+  flex: none;
+  border-radius: 8px;
+  border: 1.5px solid var(--w-line-strong);
+  background: var(--w-surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  color: var(--w-ink-soft);
+  cursor: pointer;
+}
+
+.wRecentBtn:hover {
+  background: var(--w-hover);
+}
+
+.wActionsRow {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.wBtn {
+  height: 42px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1.5px solid var(--w-line-strong);
+  background: var(--w-surface);
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-weight: 600;
+  font-size: 13.5px;
+  color: var(--w-ink-soft);
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s, color 0.12s;
+}
+
+.wBtn:hover {
+  background: var(--w-hover);
+}
+
+.wBtnPrimary {
+  flex: 1.15;
+  background: var(--w-accent);
+  border-color: var(--w-accent);
+  color: var(--w-on-accent);
+}
+
+.wBtnPrimary:hover {
+  background: var(--w-accent-hover);
+  border-color: var(--w-accent-hover);
+}
+
+.wBtnOutline {
+  flex: 1;
+  color: var(--w-muted);
+}
+
+.wBtnSquare {
+  width: 42px;
+  padding: 0;
+  flex: none;
+}
+
+.wSideSlotWrap {
+  margin-top: auto;
+  padding-top: 14px;
+}
+
+/* ---------- پنل دستگاه‌ها ---------- */
+.wTabsRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+  border-bottom: 1.5px solid var(--w-line);
+  flex-wrap: wrap;
+}
+
+.wTabs {
+  display: flex;
+  gap: 2px;
+}
+
+.wTab {
+  border: 0;
+  background: transparent;
+  height: 38px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--w-muted);
+  font-weight: 600;
+  font-size: 13px;
+  border-bottom: 2.5px solid transparent;
+  margin-bottom: -1.5px;
+  cursor: pointer;
+}
+
+.wTabOn {
+  color: var(--w-accent-bright);
+  border-bottom-color: var(--w-accent-bright);
+}
+
+.wSearch {
+  position: relative;
+  width: 260px;
+  max-width: 100%;
+  margin-bottom: 8px;
+}
+
+.wSearch input {
+  width: 100%;
+  height: 36px;
+  padding: 0 12px;
+  padding-inline-start: 34px;
+  border-radius: 8px;
+  border: 1.5px solid var(--w-line-strong);
+  background: var(--w-field);
+  font-size: 12.5px;
+  color: var(--w-ink);
+  outline: none;
+}
+
+.wSearch svg {
+  position: absolute;
+  inset-inline-start: 10px;
+  top: 10px;
+  color: var(--w-muted);
+  pointer-events: none;
+}
+
+.wDevices {
+  flex: 1;
+  padding: 14px 2px 2px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 12px;
+  align-content: start;
+}
+
+.wDevice {
+  border: 2px solid var(--w-device-line);
+  border-radius: 9px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  background: var(--w-surface);
+  box-shadow: var(--w-shadow);
+  transition: background 0.12s;
+}
+
+.wDevice:hover {
+  background: var(--w-hover);
+}
+
+.wDevice:hover .wDeviceConnect {
+  background: var(--w-accent);
+  border-color: var(--w-accent);
+  color: var(--w-on-accent);
+}
+
+.wDeviceTop {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.wOsBox {
+  width: 56px;
+  height: 56px;
+  flex: none;
+  border-radius: 9px;
+  background: var(--w-os-bg);
+  display: grid;
+  place-items: center;
+  color: var(--w-muted2);
+}
+
+.wDeviceText {
+  flex: 1;
+  min-width: 0;
+  padding-top: 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.wDeviceName {
+  font-weight: 600;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--w-ink);
+}
+
+.wDeviceDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--w-ok);
+  flex: none;
+}
+
+.wDeviceId {
+  font-size: 12.5px;
+  color: var(--w-accent);
+  font-weight: 500;
+  direction: ltr;
+  text-align: start;
+  line-height: 1.1;
+}
+
+.webScope[dir="rtl"] .wDeviceId {
+  text-align: right;
+}
+
+.webScope[data-web-theme="dark"] .wDeviceId {
+  color: var(--w-accent-bright);
+}
+
+.wDeviceWhen {
+  font-size: 11px;
+  color: var(--w-muted2);
+  line-height: 1.1;
+}
+
+.wStar {
+  border: 0;
+  background: transparent;
+  color: var(--w-star);
+  padding: 3px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.wStar:hover {
+  background: var(--w-hover);
+}
+
+.wStarOn {
+  color: var(--w-accent-bright);
+}
+
+.wStarOn svg {
+  fill: var(--w-accent-bright);
+}
+
+.wDeviceActions {
+  display: flex;
+  gap: 6px;
+  margin-top: auto;
+}
+
+.wDeviceConnect {
+  flex: 1;
+  height: 33px;
+  font-size: 12.5px;
+  border-radius: 6px;
+  border-width: 1px;
+  border-color: var(--w-line);
+}
+
+.wDeviceSqBtn {
+  width: 33px;
+  height: 33px;
+  padding: 0;
+  flex: none;
+  border-radius: 6px;
+  border: 1px solid var(--w-line);
+  background: transparent;
+  color: var(--w-muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.wDeviceSqBtn:hover {
+  background: var(--w-surface);
+  color: var(--w-ink);
+}
+
+.wDeviceNoteOn {
+  background: var(--w-accent-soft);
+  border-color: rgba(38, 163, 121, 0.45);
+  color: var(--w-accent);
+}
+
+.wEmpty {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 32px 12px;
+  font-size: 13px;
+  color: var(--w-muted);
+}
+
+/* ---------- نوار وضعیت پایین کلاینت وب ---------- */
+.wStatusbar {
+  height: 36px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 20px;
+  border-top: 1px solid var(--w-line);
+  background: var(--w-surface);
+  font-size: 12px;
+  color: var(--w-muted);
+}
+
+.wStatusDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--w-ok);
+  flex: none;
+}
+
+.wStatusGrow {
+  flex: 1;
+}
+
+.wStatusDelay {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.wStatusDelay svg {
+  color: var(--w-ok);
+}
+
+.wStatusBtn {
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--w-muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.wStatusBtn:hover {
+  background: var(--w-hover);
+  color: var(--w-ink);
+}
+
+.wStatusSep {
+  width: 1px;
+  height: 14px;
+  background: var(--w-line);
+}
+
+/* ---------- جایگاه‌های تبلیغاتی تعاملی (Ad Slots 1..5) ---------- */
+.adSlot {
+  position: relative;
+  width: 100%;
+  border-radius: 12px;
+  border: 1.5px dashed var(--w-slot-border);
+  background: var(--w-slot-bg);
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+  outline: none;
+  text-align: start;
+}
+
+.adSlot:hover {
+  border-color: var(--w-slot-border-hover);
+}
+
+.adSlotSelected {
+  border-style: solid;
+  border-width: 2px;
+  border-color: #26a379;
+  box-shadow: 0 0 0 3px rgba(38, 163, 121, 0.18);
+  z-index: 4;
+}
+
+.adBadge {
+  position: absolute;
+  top: 10px;
+  inset-inline-end: 10px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #121c1b;
+  color: #eef6f3;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  z-index: 2;
+}
+
+/* نوار ابزار شناور ۳ دکمه‌ای بالای لبهٔ جایگاه انتخاب‌شده */
+.adToolbar {
+  position: absolute;
+  top: -19px;
+  inset-inline-start: 14px;
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 10px;
+  background: #141c1b;
+  border: 1px solid #2b3b37;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
+}
+
+.adToolBtn {
+  width: 30px;
+  height: 28px;
+  border-radius: 7px;
+  border: 0;
+  background: transparent;
+  color: #e8f0ef;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+}
+
+.adToolBtn:hover {
+  background: #23332f;
+  color: #3ec08d;
+}
+
+.adToolBtnDanger:hover {
+  background: rgba(208, 57, 79, 0.2);
+  color: #ff6b7f;
+}
+
+/* --- جایگاه ۱: بنر اصلی 1200×120 --- */
+.slotBanner {
+  min-height: 120px;
+  padding: 20px 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.slotBannerBody {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+.slotBannerIcon {
+  width: 54px;
+  height: 54px;
+  border-radius: 12px;
+  background: var(--w-accent-soft);
+  color: var(--w-accent-bright);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.slotBannerText {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.slotBannerText b {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--w-ink);
+}
+
+.slotBannerText span {
+  font-size: 13px;
+  color: var(--w-muted);
+}
+
+.slotBannerCta {
+  height: 36px;
+  padding: 0 18px;
+  border-radius: 8px;
+  background: var(--w-accent);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  margin-top: 22px;
+  flex: none;
+}
+
+/* --- جایگاه ۲: کارت کنار کد 300×140 --- */
+.slotHeroCard {
+  min-height: 140px;
+  padding: 38px 14px 14px;
+  background: var(--w-slot-bg-hero);
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.slotHeroCardIcon {
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  background: var(--w-accent-soft);
+  color: var(--w-accent-bright);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.slotHeroCardText {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.slotHeroCardText b {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--w-ink);
+}
+
+.slotHeroCardText span {
+  font-size: 11.5px;
+  color: var(--w-muted);
+}
+
+/* --- جایگاه ۳: پنل کناری 300×160 --- */
+.slotSideCard {
+  min-height: 160px;
+  padding: 40px 14px 16px;
+  background: var(--w-slot-bg-side);
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.slotSideIcon {
+  width: 40px;
+  height: 40px;
+  border-radius: 9px;
+  background: rgba(38, 163, 121, 0.18);
+  color: var(--w-accent-bright);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.slotSideText {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.slotSideText b {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--w-accent);
+}
+
+.webScope[data-web-theme="dark"] .slotSideText b {
+  color: var(--w-accent-bright);
+}
+
+.slotSideText span {
+  font-size: 12px;
+  color: var(--w-muted);
+}
+
+/* --- جایگاه ۴: نوار پایین Sticky 1200×56 --- */
+.slotStickyWrap {
+  padding: 0 18px 14px;
+}
+
+.slotStickyBar {
+  min-height: 56px;
+  padding: 10px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.slotStickyBody {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  color: var(--w-ink-soft);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.slotStickyBody svg {
+  color: var(--w-accent-bright);
+  flex: none;
+}
+
+.slotStickyBadge {
+  position: static;
+  flex: none;
+}
+
+/* --- حالت خالی (پس از کلیک حذف در پیش‌نمایش) --- */
+.slotEmptyState {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--w-muted);
+  font-size: 12.5px;
+  padding: 6px 0;
+}
+
+.slotRestoreBtn {
+  border: 1px solid var(--w-line-strong);
+  background: var(--w-surface);
+  color: var(--w-accent);
+  border-radius: 6px;
+  padding: 2px 9px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.slotImgWide {
+  width: 100%;
+  max-height: 92px;
+  object-fit: cover;
+  border-radius: 8px;
+  display: block;
+}
+
+.slotImgFill {
+  width: 100%;
+  height: 94px;
+  object-fit: cover;
+  border-radius: 8px;
+  display: block;
+}
+
+.slotImgSticky {
+  height: 36px;
+  max-width: 72%;
+  object-fit: cover;
+  border-radius: 6px;
+  display: block;
+}
+
+.slotImgModal {
+  width: 100%;
+  max-height: 185px;
+  object-fit: cover;
+  border-radius: 10px;
+  display: block;
+}
+
+/* --- جایگاه ۵: پاپ‌آپ مودال 520×320 روی پیش‌نمایش --- */
+.modalBackdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background: rgba(5, 12, 11, 0.56);
+  backdrop-filter: blur(2px);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+
+.slotModal {
+  width: 520px;
+  max-width: 100%;
+  min-height: 320px;
+  padding: 26px 24px 22px;
+  background: var(--w-surface);
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.42);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 14px;
+}
+
+.modalClose {
+  position: absolute;
+  top: 10px;
+  inset-inline-start: 10px;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid var(--w-line);
+  background: var(--w-field);
+  color: var(--w-muted);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  cursor: pointer;
+}
+
+.modalClose:hover {
+  background: var(--w-hover);
+  color: var(--w-ink);
+}
+
+.slotModalIcon {
+  width: 60px;
+  height: 60px;
+  border-radius: 16px;
+  background: var(--w-accent-soft);
+  color: var(--w-accent-bright);
+  display: grid;
+  place-items: center;
+  margin-top: 8px;
+}
+
+.slotModal h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--w-ink);
+}
+
+.slotModal p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--w-muted);
+  line-height: 1.75;
+  max-width: 390px;
+}
+
+.slotModalActions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+/* ---------- واکنش‌گرا برای عرض‌های کمتر ---------- */
+@media (max-width: 1280px) {
+  .wHero {
+    flex-wrap: wrap;
+  }
+  .wHeroStatus {
+    width: 210px;
+  }
+  .wHeroAdWrap {
+    width: 100%;
+  }
+  .slotHeroCard {
+    min-height: 112px;
+  }
+  .wBigCodeBtn {
+    font-size: 38px;
+  }
+}
+
+@media (max-width: 1040px) {
+  .wLower {
+    grid-template-columns: 1fr;
+  }
+  .wHeroStatus {
+    width: 100%;
+  }
+  .wHeroDivider {
+    width: 100%;
+    height: 1px;
+  }
+  .slotBanner {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .slotBannerCta {
+    margin-top: 0;
+    align-self: flex-start;
+  }
+  .slotStickyBar {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 680px) {
+  .previewBar {
+    height: auto;
+    padding: 8px 12px;
+    flex-wrap: wrap;
+  }
+  .wMain {
+    padding: 12px;
+  }
+  .slotStickyWrap {
+    padding: 0 12px 12px;
+  }
+  .wHeroIdSpacer {
+    display: none;
+  }
+  .wBigCodeBtn {
+    font-size: 32px;
+  }
+  .wSearch {
+    width: 100%;
+  }
+}
