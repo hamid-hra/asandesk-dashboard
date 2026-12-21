@@ -24,12 +24,12 @@
 
 /* ---------- نوار باریک بالای پیش‌نمایش ---------- */
 .previewBar {
-  height: 44px;
-  padding: 0 14px;
+  height: 36px;
+  padding: 0 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   background: var(--chrome);
   border-bottom: 1px solid var(--border);
   flex: none;
@@ -236,21 +236,21 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* ---------- قاب کلاینت وب ---------- */
+/* ---------- قاب کلاینت وب (فشرده و بدون نیاز به اسکرول) ---------- */
 .wShell {
   display: flex;
   flex-direction: column;
-  min-height: 760px;
+  min-height: 0;
   position: relative;
 }
 
 .wTitlebar {
-  height: 40px;
+  height: 34px;
   flex: none;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 0 14px;
+  gap: 8px;
+  padding: 0 12px;
   border-bottom: 1px solid var(--w-line);
   background: var(--w-surface);
 }
@@ -350,8 +350,8 @@
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 16px 18px;
+  gap: 9px;
+  padding: 10px 14px;
   min-height: 0;
 }
 
@@ -359,28 +359,28 @@
 .wHero {
   display: flex;
   align-items: stretch;
-  gap: 16px;
-  padding: 14px 18px;
-  min-height: 196px;
+  gap: 12px;
+  padding: 10px 14px;
+  min-height: 126px;
   background: var(--w-hero-bg);
   border: 2px solid var(--w-hero-border);
-  border-radius: 12px;
+  border-radius: 11px;
 }
 
 .wHeroStatus {
-  width: 240px;
+  width: 196px;
   flex: none;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   text-align: center;
-  gap: 9px;
+  gap: 5px;
 }
 
 .wHeroIcon {
-  width: 54px;
-  height: 54px;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
   background: var(--w-hero-icon-bg);
   color: var(--w-hero-fg);
@@ -390,17 +390,17 @@
 
 .wHeroStatus h2 {
   margin: 0;
-  font-size: 18px;
+  font-size: 14.5px;
   font-weight: 600;
   color: var(--w-hero-title);
 }
 
 .wHeroStatus p {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 11px;
   color: var(--w-hero-body);
-  line-height: 1.6;
-  max-width: 230px;
+  line-height: 1.45;
+  max-width: 195px;
 }
 
 .wHeroDivider {
@@ -415,15 +415,15 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: 6px;
   min-width: 0;
 }
 
 .wHeroLabel {
   display: flex;
   align-items: center;
-  gap: 10px;
-  font-size: 13px;
+  gap: 8px;
+  font-size: 11.5px;
   font-weight: 500;
   color: var(--w-hero-body);
   flex-wrap: wrap;
@@ -433,19 +433,19 @@
 .wBadge {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 11px;
+  gap: 5px;
+  padding: 3px 9px;
   border-radius: 99px;
   background: var(--w-hero-icon-bg);
   color: var(--w-hero-badge);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
   line-height: 1;
 }
 
 .wBadgeDot {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: var(--w-hero-fg);
 }
@@ -454,12 +454,12 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: 8px;
   max-width: 100%;
 }
 
 .wHeroIdSpacer {
-  width: 34px;
+  width: 28px;
   flex: none;
 }
 
@@ -468,7 +468,7 @@
   background: transparent;
   padding: 0;
   margin: 0;
-  font-size: 46px;
+  font-size: 32px;
   font-weight: 700;
   letter-spacing: 0.012em;
   color: var(--w-code-ink);
@@ -485,8 +485,8 @@
 }
 
 .wHeroCopyBtn {
-  width: 34px;
-  height: 34px;
+  width: 28px;
+  height: 28px;
   flex: none;
   border-radius: 6px;
   border: 1.2px solid var(--w-hero-btn-border);
@@ -503,22 +503,22 @@
 }
 
 .wHeroOtpBox {
-  min-width: 168px;
-  max-width: 240px;
-  height: 38px;
-  padding: 0 10px;
-  border-radius: 8px;
+  min-width: 146px;
+  max-width: 210px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 7px;
   border: 1.5px solid var(--w-hero-btn-border);
   background: var(--w-hero-btn-bg);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 4px;
 }
 
 .wHeroOtpIcon {
-  width: 26px;
-  height: 26px;
+  width: 22px;
+  height: 22px;
   flex: none;
   border: 0;
   border-radius: 5px;
@@ -537,10 +537,10 @@
 .wHeroOtpVal {
   border: 0;
   background: transparent;
-  padding: 2px 4px;
+  padding: 1px 4px;
   direction: ltr;
   unicode-bidi: isolate;
-  font-size: 15.5px;
+  font-size: 13.5px;
   font-weight: 700;
   letter-spacing: 0.08em;
   color: var(--w-code-ink);
@@ -550,12 +550,12 @@
 }
 
 .wHeroOtpMasked {
-  font-size: 17px;
+  font-size: 14.5px;
   letter-spacing: 0.14em;
 }
 
 .wHeroNote {
-  font-size: 11.5px;
+  font-size: 10.5px;
   color: var(--w-hero-body);
   display: flex;
   align-items: center;
@@ -565,7 +565,7 @@
 
 /* جایگاه ۲ داخل کادر سبز */
 .wHeroAdWrap {
-  width: 300px;
+  width: 245px;
   flex: none;
   display: flex;
   align-items: center;
@@ -575,20 +575,20 @@
 .wLower {
   flex: 1;
   display: grid;
-  grid-template-columns: 380px minmax(0, 1fr);
-  gap: 14px;
-  min-height: 360px;
+  grid-template-columns: 326px minmax(0, 1fr);
+  gap: 10px;
+  min-height: 220px;
 }
 
 .wCard {
   background: var(--w-surface);
   border: 1.5px solid var(--w-line);
-  border-radius: 12px;
+  border-radius: 11px;
   box-shadow: var(--w-shadow);
 }
 
 .wPanel {
-  padding: 18px;
+  padding: 12px 14px;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -597,17 +597,17 @@
 .wPanelHead {
   display: flex;
   align-items: baseline;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
 .wPanelHead h3 {
   margin: 0;
-  font-size: 15.5px;
+  font-size: 13.5px;
   font-weight: 700;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   color: var(--w-ink);
 }
 
@@ -616,45 +616,45 @@
 }
 
 .wPanelSub {
-  font-size: 12.5px;
+  font-size: 11px;
   color: var(--w-muted);
 }
 
 .wConnectSub {
-  font-size: 12.5px;
+  font-size: 11px;
   color: var(--w-muted);
-  margin: 6px 0 14px;
+  margin: 3px 0 8px;
 }
 
 .wField {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 
 .wField label {
-  font-size: 12.5px;
+  font-size: 11.5px;
   font-weight: 600;
   color: var(--w-ink-soft);
 }
 
 .wConnectRow {
   display: flex;
-  gap: 10px;
+  gap: 8px;
   align-items: stretch;
 }
 
 .wCodeInput {
   flex: 1;
-  height: 50px;
-  border-radius: 8px;
+  height: 38px;
+  border-radius: 7px;
   border: 1.5px solid var(--w-line-strong);
   background: var(--w-field);
   outline: none;
-  font-size: 21px;
+  font-size: 17px;
   font-weight: 500;
   letter-spacing: 0.08em;
-  padding: 0 12px;
+  padding: 0 10px;
   direction: ltr;
   text-align: center;
   min-width: 0;
@@ -672,10 +672,10 @@
 }
 
 .wRecentBtn {
-  width: 50px;
-  height: 50px;
+  width: 38px;
+  height: 38px;
   flex: none;
-  border-radius: 8px;
+  border-radius: 7px;
   border: 1.5px solid var(--w-line-strong);
   background: var(--w-surface);
   display: flex;
@@ -692,23 +692,23 @@
 
 .wActionsRow {
   display: flex;
-  gap: 8px;
-  margin-top: 12px;
+  gap: 6px;
+  margin-top: 8px;
 }
 
 .wBtn {
-  height: 42px;
-  padding: 0 14px;
-  border-radius: 8px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 7px;
   border: 1.5px solid var(--w-line-strong);
   background: var(--w-surface);
   white-space: nowrap;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: 5px;
   font-weight: 600;
-  font-size: 13.5px;
+  font-size: 12px;
   color: var(--w-ink-soft);
   cursor: pointer;
   transition: background 0.12s, border-color 0.12s, color 0.12s;
@@ -736,14 +736,14 @@
 }
 
 .wBtnSquare {
-  width: 42px;
+  width: 34px;
   padding: 0;
   flex: none;
 }
 
 .wSideSlotWrap {
   margin-top: auto;
-  padding-top: 14px;
+  padding-top: 8px;
 }
 
 /* ---------- پنل دستگاه‌ها ---------- */
@@ -751,8 +751,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin-top: 14px;
+  gap: 8px;
+  margin-top: 8px;
   border-bottom: 1.5px solid var(--w-line);
   flex-wrap: wrap;
 }
@@ -765,15 +765,15 @@
 .wTab {
   border: 0;
   background: transparent;
-  height: 38px;
-  padding: 0 12px;
+  height: 30px;
+  padding: 0 9px;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   color: var(--w-muted);
   font-weight: 600;
-  font-size: 13px;
-  border-bottom: 2.5px solid transparent;
+  font-size: 11.5px;
+  border-bottom: 2px solid transparent;
   margin-bottom: -1.5px;
   cursor: pointer;
 }
@@ -785,48 +785,48 @@
 
 .wSearch {
   position: relative;
-  width: 260px;
+  width: 210px;
   max-width: 100%;
-  margin-bottom: 8px;
+  margin-bottom: 5px;
 }
 
 .wSearch input {
   width: 100%;
-  height: 36px;
-  padding: 0 12px;
-  padding-inline-start: 34px;
-  border-radius: 8px;
+  height: 29px;
+  padding: 0 10px;
+  padding-inline-start: 28px;
+  border-radius: 7px;
   border: 1.5px solid var(--w-line-strong);
   background: var(--w-field);
-  font-size: 12.5px;
+  font-size: 11.5px;
   color: var(--w-ink);
   outline: none;
 }
 
 .wSearch svg {
   position: absolute;
-  inset-inline-start: 10px;
-  top: 10px;
+  inset-inline-start: 8px;
+  top: 7px;
   color: var(--w-muted);
   pointer-events: none;
 }
 
 .wDevices {
   flex: 1;
-  padding: 14px 2px 2px;
+  padding: 8px 2px 2px;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(186px, 1fr));
+  gap: 8px;
   align-content: start;
 }
 
 .wDevice {
-  border: 2px solid var(--w-device-line);
-  border-radius: 9px;
-  padding: 12px;
+  border: 1.5px solid var(--w-device-line);
+  border-radius: 8px;
+  padding: 8px;
   display: flex;
   flex-direction: column;
-  gap: 11px;
+  gap: 7px;
   background: var(--w-surface);
   box-shadow: var(--w-shadow);
   transition: background 0.12s;
@@ -845,14 +845,14 @@
 .wDeviceTop {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: 7px;
 }
 
 .wOsBox {
-  width: 56px;
-  height: 56px;
+  width: 38px;
+  height: 38px;
   flex: none;
-  border-radius: 9px;
+  border-radius: 7px;
   background: var(--w-os-bg);
   display: grid;
   place-items: center;
@@ -862,34 +862,34 @@
 .wDeviceText {
   flex: 1;
   min-width: 0;
-  padding-top: 2px;
+  padding-top: 1px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 }
 
 .wDeviceName {
   font-weight: 600;
-  font-size: 13px;
+  font-size: 11.5px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   color: var(--w-ink);
 }
 
 .wDeviceDot {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: var(--w-ok);
   flex: none;
 }
 
 .wDeviceId {
-  font-size: 12.5px;
+  font-size: 11px;
   color: var(--w-accent);
   font-weight: 500;
   direction: ltr;
@@ -906,7 +906,7 @@
 }
 
 .wDeviceWhen {
-  font-size: 11px;
+  font-size: 10px;
   color: var(--w-muted2);
   line-height: 1.1;
 }
@@ -915,7 +915,7 @@
   border: 0;
   background: transparent;
   color: var(--w-star);
-  padding: 3px;
+  padding: 2px;
   border-radius: 50%;
   display: grid;
   place-items: center;
@@ -936,22 +936,22 @@
 
 .wDeviceActions {
   display: flex;
-  gap: 6px;
+  gap: 5px;
   margin-top: auto;
 }
 
 .wDeviceConnect {
   flex: 1;
-  height: 33px;
-  font-size: 12.5px;
+  height: 27px;
+  font-size: 11px;
   border-radius: 6px;
   border-width: 1px;
   border-color: var(--w-line);
 }
 
 .wDeviceSqBtn {
-  width: 33px;
-  height: 33px;
+  width: 27px;
+  height: 27px;
   padding: 0;
   flex: none;
   border-radius: 6px;
@@ -984,15 +984,15 @@
 
 /* ---------- نوار وضعیت پایین کلاینت وب ---------- */
 .wStatusbar {
-  height: 36px;
+  height: 30px;
   flex: none;
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 0 20px;
+  gap: 10px;
+  padding: 0 14px;
   border-top: 1px solid var(--w-line);
   background: var(--w-surface);
-  font-size: 12px;
+  font-size: 11px;
   color: var(--w-muted);
 }
 
@@ -1068,15 +1068,15 @@
 
 .adBadge {
   position: absolute;
-  top: 10px;
-  inset-inline-end: 10px;
-  padding: 3px 10px;
+  top: 6px;
+  inset-inline-end: 8px;
+  padding: 2px 8px;
   border-radius: 999px;
   background: #121c1b;
   color: #eef6f3;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 600;
-  line-height: 1.4;
+  line-height: 1.35;
   white-space: nowrap;
   pointer-events: none;
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -1086,23 +1086,24 @@
 /* نوار ابزار شناور ۳ دکمه‌ای بالای لبهٔ جایگاه انتخاب‌شده */
 .adToolbar {
   position: absolute;
-  top: -19px;
-  inset-inline-start: 14px;
+  top: -18px;
+  inset-inline-start: 12px;
   z-index: 12;
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 4px;
-  border-radius: 10px;
+  padding: 3px;
+  border-radius: 9px;
   background: #141c1b;
   border: 1px solid #2b3b37;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
 }
 
-.adToolBtn {
-  width: 30px;
-  height: 28px;
-  border-radius: 7px;
+.adToolBtn,
+.webScope .adToolBtn {
+  width: 28px;
+  height: 26px;
+  border-radius: 6px;
   border: 0;
   background: transparent;
   color: #e8f0ef;
@@ -1114,89 +1115,36 @@
   transition: background 0.12s, color 0.12s;
 }
 
-.adToolBtn:hover {
+.adToolBtn:hover,
+.webScope .adToolBtn:hover {
   background: #23332f;
   color: #3ec08d;
 }
 
-.adToolBtnDanger:hover {
-  background: rgba(208, 57, 79, 0.2);
+.adToolBtnDanger:hover,
+.webScope .adToolBtnDanger:hover {
+  background: rgba(208, 57, 79, 0.24);
   color: #ff6b7f;
 }
 
 /* --- جایگاه ۱: بنر اصلی 1200×120 --- */
 .slotBanner {
-  min-height: 120px;
-  padding: 20px 22px;
+  min-height: 68px;
+  padding: 10px 14px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 18px;
+  gap: 12px;
 }
 
 .slotBannerBody {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
   min-width: 0;
 }
 
 .slotBannerIcon {
-  width: 54px;
-  height: 54px;
-  border-radius: 12px;
-  background: var(--w-accent-soft);
-  color: var(--w-accent-bright);
-  display: grid;
-  place-items: center;
-  flex: none;
-}
-
-.slotBannerText {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.slotBannerText b {
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--w-ink);
-}
-
-.slotBannerText span {
-  font-size: 13px;
-  color: var(--w-muted);
-}
-
-.slotBannerCta {
-  height: 36px;
-  padding: 0 18px;
-  border-radius: 8px;
-  background: var(--w-accent);
-  color: #ffffff;
-  font-size: 13px;
-  font-weight: 600;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  white-space: nowrap;
-  margin-top: 22px;
-  flex: none;
-}
-
-/* --- جایگاه ۲: کارت کنار کد 300×140 --- */
-.slotHeroCard {
-  min-height: 140px;
-  padding: 38px 14px 14px;
-  background: var(--w-slot-bg-hero);
-  display: flex;
-  align-items: flex-end;
-  gap: 12px;
-}
-
-.slotHeroCardIcon {
   width: 38px;
   height: 38px;
   border-radius: 9px;
@@ -1207,38 +1155,93 @@
   flex: none;
 }
 
+.slotBannerText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.slotBannerText b {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--w-ink);
+}
+
+.slotBannerText span {
+  font-size: 11.5px;
+  color: var(--w-muted);
+}
+
+.slotBannerCta {
+  height: 30px;
+  padding: 0 14px;
+  border-radius: 7px;
+  background: var(--w-accent);
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  margin-top: 16px;
+  flex: none;
+}
+
+/* --- جایگاه ۲: کارت کنار کد 300×140 --- */
+.slotHeroCard {
+  min-height: 92px;
+  padding: 26px 10px 10px;
+  background: var(--w-slot-bg-hero);
+  display: flex;
+  align-items: flex-end;
+  gap: 9px;
+}
+
+.slotHeroCardIcon {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--w-accent-soft);
+  color: var(--w-accent-bright);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
 .slotHeroCardText {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   min-width: 0;
 }
 
 .slotHeroCardText b {
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--w-ink);
 }
 
 .slotHeroCardText span {
-  font-size: 11.5px;
+  font-size: 10.5px;
   color: var(--w-muted);
 }
 
 /* --- جایگاه ۳: پنل کناری 300×160 --- */
 .slotSideCard {
-  min-height: 160px;
-  padding: 40px 14px 16px;
+  min-height: 86px;
+  padding: 26px 10px 10px;
   background: var(--w-slot-bg-side);
   display: flex;
   align-items: flex-end;
-  gap: 12px;
+  gap: 9px;
 }
 
 .slotSideIcon {
-  width: 40px;
-  height: 40px;
-  border-radius: 9px;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
   background: rgba(38, 163, 121, 0.18);
   color: var(--w-accent-bright);
   display: grid;
@@ -1249,12 +1252,12 @@
 .slotSideText {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   min-width: 0;
 }
 
 .slotSideText b {
-  font-size: 13.5px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--w-accent);
 }
@@ -1264,31 +1267,31 @@
 }
 
 .slotSideText span {
-  font-size: 12px;
+  font-size: 11px;
   color: var(--w-muted);
 }
 
 /* --- جایگاه ۴: نوار پایین Sticky 1200×56 --- */
 .slotStickyWrap {
-  padding: 0 18px 14px;
+  padding: 0 14px 8px;
 }
 
 .slotStickyBar {
-  min-height: 56px;
-  padding: 10px 16px;
+  min-height: 40px;
+  padding: 6px 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
+  gap: 10px;
 }
 
 .slotStickyBody {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
   color: var(--w-ink-soft);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 500;
 }
 
@@ -1302,7 +1305,7 @@
   flex: none;
 }
 
-/* --- حالت خالی (پس از کلیک حذف در پیش‌نمایش) --- */
+/* --- حالت خالی --- */
 .slotEmptyState {
   width: 100%;
   display: flex;
@@ -1310,8 +1313,9 @@
   justify-content: center;
   gap: 8px;
   color: var(--w-muted);
-  font-size: 12.5px;
-  padding: 6px 0;
+  font-size: 11.5px;
+  padding: 2px 0;
+  flex-wrap: wrap;
 }
 
 .slotRestoreBtn {
@@ -1320,32 +1324,32 @@
   color: var(--w-accent);
   border-radius: 6px;
   padding: 2px 9px;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
   cursor: pointer;
 }
 
 .slotImgWide {
   width: 100%;
-  max-height: 92px;
+  max-height: 54px;
   object-fit: cover;
-  border-radius: 8px;
+  border-radius: 7px;
   display: block;
 }
 
 .slotImgFill {
   width: 100%;
-  height: 94px;
+  height: 56px;
   object-fit: cover;
-  border-radius: 8px;
+  border-radius: 7px;
   display: block;
 }
 
 .slotImgSticky {
-  height: 36px;
+  height: 28px;
   max-width: 72%;
   object-fit: cover;
-  border-radius: 6px;
+  border-radius: 5px;
   display: block;
 }
 

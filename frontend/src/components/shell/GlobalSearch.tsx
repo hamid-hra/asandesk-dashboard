@@ -25,7 +25,10 @@ const GROUP_ICON: Record<string, string> = {
 };
 
 /** زیربخش‌های تنظیمات که در جستجو پیدا می‌شوند (section = بخش دسترسی لازم؛ null = همه) */
-const SETTINGS: { id: string; label: string; section: string | null; words: string }[] = [
+const SETTINGS: { id: string; label: string; section: string | null; words: string; href?: string }[] = [
+  { id: "srv-ha", label: "سرورها ← سرورهای HA", section: "ha", words: "ha failover سرور پشتیبان اصلی", href: "/server?tab=ha" },
+  { id: "srv-events", label: "سرورها ← رویدادها و لاگ‌ها", section: "server", words: "رویداد هشدار لاگ سرور", href: "/server?tab=events" },
+  { id: "srv-settings", label: "سرورها ← تنظیمات HA", section: "ha", words: "تنظیمات failover dns vip", href: "/server?tab=settings" },
   { id: "users", label: "تنظیمات ← کاربران و دسترسی‌ها", section: "users", words: "کاربر نقش دسترسی رمز" },
   { id: "notices", label: "تنظیمات ← اعلان‌ها", section: "users", words: "اعلان پیام نوتیف اطلاعیه" },
   { id: "backup", label: "تنظیمات ← پشتیبان‌گیری", section: "backup", words: "بکاپ backup بازگردانی" },
@@ -119,7 +122,11 @@ function Palette({ onClose }: { onClose: () => void }) {
 
   const pages = useMemo<Row[]>(() => {
     const tabs = TABS.filter((t) => !t.soon && canSee(t, user.perms)).map((t) => ({ title: t.label, href: t.href, words: "" }));
-    const subs = SETTINGS.filter((x) => x.section === null || levelOf(user.perms, x.section) !== "none").map((x) => ({ title: x.label, href: `/settings?tab=${x.id}`, words: x.words }));
+    const subs = SETTINGS.filter((x) => x.section === null || levelOf(user.perms, x.section) !== "none").map((x) => ({
+      title: x.label,
+      href: x.href ?? `/settings?tab=${x.id}`,
+      words: x.words,
+    }));
     const t = norm(q);
     return [...tabs, ...subs]
       .filter((p) => !t || norm(`${p.title} ${p.words}`).includes(t))

@@ -72,7 +72,7 @@ function StatusBox({ data, collapsed }: { data: Status | undefined; collapsed: b
         <div><dt>آپتایم ۳۰ روز</dt><dd>{uptime == null ? "—" : pctText(uptime, 2)}</dd></div>
         <div><dt>هشدارهای تأییدنشده</dt><dd>{data ? toFa(data.unacked) : "—"}</dd></div>
       </dl>
-      <Link href="/server" className={s.statusPopLink}>مشاهدهٔ سرور و منابع ←</Link>
+      <Link href="/server" className={s.statusPopLink}>مشاهدهٔ سرورها ←</Link>
     </div>
   );
   return (

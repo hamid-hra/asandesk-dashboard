@@ -2,7 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import useSWR from "swr";
 
+import { fetcher } from "@/lib/api";
 import { useToast } from "@/lib/toast";
 
 import type { AdSlotActions } from "./AdSlotBox";
@@ -11,11 +13,10 @@ import { DeleteBannerDialog } from "./DeleteBannerDialog";
 import { WebClientPreview } from "./WebClientPreview";
 import { WebIcon } from "./WebPreviewIcons";
 import {
-  DEFAULT_BANNERS,
-  deleteAdBanner,
-  loadAdBanners,
-  restoreDefaultBanner,
-  type AdBannerConfig,
+  AD_SLOTS_KEY,
+  EMPTY_BANNERS,
+  deleteAdBannerApi,
+  type AdSlotsResponse,
 } from "./adSlotsStore";
 import type { AdSlotId, AdSlotMeta, PreviewTheme } from "./webPreviewData";
 
@@ -25,23 +26,24 @@ export function AdsPreviewPage() {
   const [previewTheme, setPreviewTheme] = useState<PreviewTheme>("light");
   const [selectedSlot, setSelectedSlot] = useState<AdSlotId | null>("slot-1");
   const [popupOpen, setPopupOpen] = useState(false);
-  const [banners, setBanners] = useState<Record<AdSlotId, AdBannerConfig>>(() => DEFAULT_BANNERS);
   const [deletingSlot, setDeletingSlot] = useState<AdSlotMeta | null>(null);
+  const [busyDelete, setBusyDelete] = useState(false);
 
-  useEffect(() => {
-    setBanners(loadAdBanners());
-  }, []);
+  const { data, mutate } = useSWR<AdSlotsResponse>(AD_SLOTS_KEY, fetcher, {
+    refreshInterval: 30000,
+  });
+  const banners = data?.slots ?? EMPTY_BANNERS;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      if (deletingSlot) setDeletingSlot(null);
+      if (deletingSlot && !busyDelete) setDeletingSlot(null);
       else if (popupOpen) setPopupOpen(false);
       else setSelectedSlot(null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [popupOpen, deletingSlot]);
+  }, [popupOpen, deletingSlot, busyDelete]);
 
   const togglePopup = () => {
     setPopupOpen((open) => {
@@ -61,12 +63,36 @@ export function AdsPreviewPage() {
       router.push(slot.analyticsHref);
     },
     onDelete: (slot: AdSlotMeta) => {
-      if (!banners[slot.id].hasBanner) {
+      if (!banners[slot.id]?.hasBanner) {
         flash(`${slot.orderFa} در حال حاضر خالی است.`);
         return;
       }
       setDeletingSlot(slot);
     },
+  };
+
+  const confirmDelete = async () => {
+    if (!deletingSlot || busyDelete) return;
+    const target = deletingSlot;
+    setBusyDelete(true);
+    try {
+      const cleared = await deleteAdBannerApi(target.id);
+      await mutate(
+        (prev) => ({
+          slots: {
+            ...(prev?.slots ?? EMPTY_BANNERS),
+            [target.id]: cleared,
+          },
+        }),
+        { revalidate: false },
+      );
+      setDeletingSlot(null);
+      flash(`بنر ${target.orderFa} (${target.name}) حذف شد و دیگر روی وب نمایش داده نمی‌شود.`);
+    } catch {
+      flash("خطا در حذف بنر. دوباره تلاش کنید.");
+    } finally {
+      setBusyDelete(false);
+    }
   };
 
   return (
@@ -107,10 +133,6 @@ export function AdsPreviewPage() {
           onThemeChange={setPreviewTheme}
           selectedSlot={selectedSlot}
           banners={banners}
-          onRestoreSlot={(id) => {
-            setBanners(restoreDefaultBanner(id));
-            flash("بنر نمونه در این جایگاه بازگردانی شد.");
-          }}
           popupOpen={popupOpen}
           onClosePopup={() => {
             setPopupOpen(false);
@@ -124,14 +146,9 @@ export function AdsPreviewPage() {
       {deletingSlot && (
         <DeleteBannerDialog
           slot={deletingSlot}
-          bannerTitle={banners[deletingSlot.id].title}
-          onCancel={() => setDeletingSlot(null)}
-          onConfirm={() => {
-            const target = deletingSlot;
-            setBanners(deleteAdBanner(target.id));
-            setDeletingSlot(null);
-            flash(`بنر ${target.orderFa} (${target.name}) حذف شد.`);
-          }}
+          bannerTitle={banners[deletingSlot.id]?.title ?? ""}
+          onCancel={() => !busyDelete && setDeletingSlot(null)}
+          onConfirm={() => void confirmDelete()}
         />
       )}
     </div>

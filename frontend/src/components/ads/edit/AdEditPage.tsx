@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from "react";
+import useSWR from "swr";
 
+import { ApiError, fetcher } from "@/lib/api";
 import { faDate } from "@/lib/fa";
 import { jalaliToIso } from "@/lib/jalali";
 import { useToast } from "@/lib/toast";
@@ -11,14 +13,13 @@ import { useToast } from "@/lib/toast";
 import { DeleteBannerDialog } from "../DeleteBannerDialog";
 import { WebIcon } from "../WebPreviewIcons";
 import {
-  DEFAULT_BANNERS,
   TONE_PALETTE,
-  deleteAdBanner,
+  deleteAdBannerApi,
   effectiveBannerImage,
-  loadAdBanners,
-  restoreDefaultBanner,
-  saveAdBanner,
+  makeEmptyBanner,
+  saveAdBannerApi,
   type AdBannerConfig,
+  type AdSlotSingleResponse,
   type BannerTone,
   type TargetLang,
   type TargetPlatform,
@@ -57,19 +58,25 @@ export function AdEditPage({ slotId }: { slotId: AdSlotId }) {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const slot = AD_SLOTS[slotId];
-  const [form, setForm] = useState<AdBannerConfig>(() => DEFAULT_BANNERS[slotId]);
+  const { data, mutate } = useSWR<AdSlotSingleResponse>(`/api/ads/slots/${slotId}`, fetcher);
+  const [form, setForm] = useState<AdBannerConfig>(() => makeEmptyBanner(slotId));
   const [previewTheme, setPreviewTheme] = useState<PreviewTheme>("light");
   const [dragging, setDragging] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [imgErr, setImgErr] = useState("");
 
   useEffect(() => {
-    const loaded = loadAdBanners()[slotId];
-    setForm(loaded);
+    if (data?.slot) {
+      // هنگام ساخت تبلیغ تازه روی جایگاه خالی، پیش‌فرض نمایش را فعال قرار می‌دهیم
+      setForm(data.slot.hasBanner ? data.slot : { ...data.slot, enabled: true });
+    } else {
+      setForm({ ...makeEmptyBanner(slotId), enabled: true });
+    }
     setError("");
     setImgErr("");
-  }, [slotId]);
+  }, [slotId, data?.slot]);
 
   const setField = <K extends keyof AdBannerConfig>(key: K, val: AdBannerConfig[K]) => {
     setForm((prev) => ({ ...prev, [key]: val }));
@@ -130,8 +137,9 @@ export function AdEditPage({ slotId }: { slotId: AdSlotId }) {
     if (f) readImageFile(f);
   };
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     const img = effectiveBannerImage(form);
     if (!form.title.trim() && !img) {
       setError("حداقل «عنوان بنر» یا «تصویر بنر» را وارد کنید.");
@@ -153,31 +161,45 @@ export function AdEditPage({ slotId }: { slotId: AdSlotId }) {
       setError("تاریخ پایان شمسی معتبر نیست (مثلاً 1405/10/15).");
       return;
     }
-    const updated = saveAdBanner(slotId, {
-      ...form,
-      title: form.title.trim(),
-      subtitle: form.subtitle.trim(),
-      ctaText: form.ctaText.trim(),
-      targetUrl: form.targetUrl.trim(),
-      imageUrl: form.imageUrl.trim(),
-      startJalali: form.startJalali.trim(),
-      endJalali: form.endJalali.trim(),
-    });
-    setForm(updated[slotId]);
-    flash(`تغییرات ${slot.orderFa} (${slot.name}) ذخیره شد.`);
+    setSaving(true);
+    setError("");
+    try {
+      const saved = await saveAdBannerApi(slotId, {
+        ...form,
+        title: form.title.trim(),
+        subtitle: form.subtitle.trim(),
+        ctaText: form.ctaText.trim(),
+        targetUrl: form.targetUrl.trim(),
+        imageUrl: form.imageUrl.trim(),
+        startJalali: form.startJalali.trim(),
+        endJalali: form.endJalali.trim(),
+      });
+      setForm(saved);
+      await mutate({ slot: saved }, { revalidate: false });
+      flash(`تغییرات ${slot.orderFa} (${slot.name}) ذخیره و روی وب منتشر شد.`);
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.message : "خطا در ذخیرهٔ بنر.";
+      setError(msg);
+      flash(msg);
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const handleDeleteConfirm = () => {
-    const updated = deleteAdBanner(slotId);
-    setForm(updated[slotId]);
-    setConfirmDelete(false);
-    flash(`بنر ${slot.orderFa} (${slot.name}) با موفقیت حذف شد.`);
-  };
-
-  const handleRestoreSample = () => {
-    const updated = restoreDefaultBanner(slotId);
-    setForm(updated[slotId]);
-    flash(`بنر نمونهٔ ${slot.orderFa} بازگردانی شد.`);
+  const handleDeleteConfirm = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      const cleared = await deleteAdBannerApi(slotId);
+      setForm({ ...cleared, enabled: true });
+      await mutate({ slot: cleared }, { revalidate: false });
+      setConfirmDelete(false);
+      flash(`بنر ${slot.orderFa} (${slot.name}) حذف شد و دیگر روی وب نمایش داده نمی‌شود.`);
+    } catch (err) {
+      flash(err instanceof ApiError ? err.message : "خطا در حذف بنر.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   const imgSrc = effectiveBannerImage(form);
@@ -219,14 +241,14 @@ export function AdEditPage({ slotId }: { slotId: AdSlotId }) {
           <button
             type="button"
             className={s.btnDanger}
-            disabled={!form.hasBanner}
+            disabled={!form.hasBanner || saving}
             onClick={() => setConfirmDelete(true)}
           >
             <WebIcon name="trash" size={15} />
             <span>حذف بنر</span>
           </button>
-          <button type="submit" form="ad-edit-form" className={s.btnPrimary}>
-            <span>ذخیره تغییرات</span>
+          <button type="submit" form="ad-edit-form" className={s.btnPrimary} disabled={saving}>
+            <span>{saving ? "در حال ذخیره…" : "ذخیره و انتشار"}</span>
           </button>
         </div>
       </section>
@@ -260,11 +282,8 @@ export function AdEditPage({ slotId }: { slotId: AdSlotId }) {
               <div className={s.toggleRow}>
                 <div className={s.toggleInfo}>
                   <b>این جایگاه در حال حاضر خالی است</b>
-                  <span>می‌توانید بنر جدیدی بسازید یا نمونهٔ پیش‌فرض را برگردانید</span>
+                  <span>تا زمانی که بنری ذخیره نکنید، کلاینت وب در حالت عادی نمایش داده می‌شود</span>
                 </div>
-                <button type="button" className={s.btnGhost} onClick={handleRestoreSample}>
-                  بازگردانی نمونه
-                </button>
               </div>
             )}
 

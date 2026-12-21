@@ -1,4 +1,5 @@
 export const ICONS = {
+  dashboard: "M3 3h8v8H3zM13 3h8v5h-8zM13 10h8v11h-8zM3 13h8v8H3z",
   server: "M4 4h16v7H4zM4 13h16v7H4zM8 7.5h.01M8 16.5h.01M12 7.5h4M12 16.5h4",
   release: "M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5",
   clients:
@@ -22,12 +23,12 @@ export interface Tab {
 }
 
 export const TABS: Tab[] = [
-  { href: "/server", label: "سرور و منابع", icon: ICONS.server, sections: ["server"] },
+  { href: "/dashboard", label: "داشبورد", icon: ICONS.dashboard, sections: [] },
+  { href: "/server", label: "سرورها", icon: ICONS.server, sections: ["server", "ha"] },
   { href: "/releases", label: "نسخه‌ها", icon: ICONS.release, sections: ["release"] },
   { href: "/clients", label: "کلاینت‌ها", icon: ICONS.clients, sections: ["clients"] },
   { href: "/webusers", label: "کاربران وب", icon: ICONS.web, sections: ["clients"] },
   { href: "/tickets", label: "بازخوردها", icon: ICONS.ticket, sections: ["tickets"] },
-  { href: "/ha", label: "سرورهای HA", icon: ICONS.ha, sections: ["ha"] },
   { href: "/ads", label: "تبلیغات", icon: ICONS.ads, sections: ["ads"] },
   { href: "/settings", label: "تنظیمات", icon: ICONS.settings, sections: [] },
 ];

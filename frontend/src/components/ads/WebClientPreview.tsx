@@ -41,7 +41,6 @@ export function WebClientPreview({
   onThemeChange,
   selectedSlot,
   banners,
-  onRestoreSlot,
   popupOpen,
   onClosePopup,
   slotActions,
@@ -51,7 +50,6 @@ export function WebClientPreview({
   onThemeChange: (next: PreviewTheme) => void;
   selectedSlot: AdSlotId | null;
   banners: Record<AdSlotId, AdBannerConfig>;
-  onRestoreSlot: (id: AdSlotId) => void;
   popupOpen: boolean;
   onClosePopup: () => void;
   slotActions: AdSlotActions;
@@ -80,7 +78,7 @@ export function WebClientPreview({
 
   const renderEmptySlot = (id: AdSlotId) => (
     <div className={s.slotEmptyState}>
-      <span>این جایگاه خالی است</span>
+      <span>بدون تبلیغ فعال (در وب نمایش داده نمی‌شود)</span>
       <button
         type="button"
         className={s.slotRestoreBtn}
@@ -89,17 +87,7 @@ export function WebClientPreview({
           slotActions.onEdit(AD_SLOTS[id]);
         }}
       >
-        افزودن بنر
-      </button>
-      <button
-        type="button"
-        className={s.slotRestoreBtn}
-        onClick={(e) => {
-          e.stopPropagation();
-          onRestoreSlot(id);
-        }}
-      >
-        بازگردانی نمونه
+        + افزودن تبلیغ
       </button>
     </div>
   );

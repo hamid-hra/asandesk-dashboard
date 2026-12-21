@@ -38,7 +38,9 @@ function PlatformDonut({ slices }: { slices: BreakdownSlice[] }) {
         <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label="تفکیک پلتفرم‌ها">
           <circle cx={cx} cy={cy} r={r} fill="none" stroke="var(--track)" strokeWidth="16" />
           <g transform={`rotate(-90 ${cx} ${cy})`}>
-            {segments.map(({ slice, dash, offset }) => (
+            {segments
+              .filter((seg) => seg.slice.pct > 0)
+              .map(({ slice, dash, offset }) => (
               <circle
                 key={slice.key}
                 cx={cx}
@@ -259,26 +261,32 @@ export function HeatmapAndAudience({
 
         {audTab === "version" && (
           <div className={s.versionList}>
-            {audience.versions.map((ver) => (
-              <div key={ver.key} className={s.sliceRow}>
-                <div className={s.sliceTop}>
-                  <span className={s.sliceLabel}>
-                    <i className={s.legendDot} style={{ background: ver.color }} />
-                    <b className="mono" dir="ltr">
-                      {ver.label}
-                    </b>
-                    {ver.sublabel && <small>{ver.sublabel}</small>}
-                  </span>
-                  <span className={s.sliceNums}>
-                    <b>{pctText(ver.pct)}</b>
-                    <small>{fmt(ver.value)} نمایش</small>
-                  </span>
-                </div>
-                <div className="bar">
-                  <div style={{ width: `${ver.pct}%`, background: ver.color }} />
-                </div>
+            {audience.versions.length === 0 ? (
+              <div className="empty" style={{ padding: "24px 8px" }}>
+                هنوز نمایشی برای تفکیک نسخه‌ها ثبت نشده است.
               </div>
-            ))}
+            ) : (
+              audience.versions.map((ver) => (
+                <div key={ver.key} className={s.sliceRow}>
+                  <div className={s.sliceTop}>
+                    <span className={s.sliceLabel}>
+                      <i className={s.legendDot} style={{ background: ver.color }} />
+                      <b className="mono" dir="ltr">
+                        {ver.label}
+                      </b>
+                      {ver.sublabel && <small>{ver.sublabel}</small>}
+                    </span>
+                    <span className={s.sliceNums}>
+                      <b>{pctText(ver.pct)}</b>
+                      <small>{fmt(ver.value)} نمایش</small>
+                    </span>
+                  </div>
+                  <div className="bar">
+                    <div style={{ width: `${ver.pct}%`, background: ver.color }} />
+                  </div>
+                </div>
+              ))
+            )}
           </div>
         )}
       </section>

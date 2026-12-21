@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import useSWR from "swr";
 
+import { fetcher } from "@/lib/api";
 import { deltaText, fmt, pctText, toFa } from "@/lib/fa";
 import {
   type DateRange,
@@ -22,13 +24,18 @@ import {
 import { useToast } from "@/lib/toast";
 
 import { WebIcon } from "../WebPreviewIcons";
-import { loadAdBanners } from "../adSlotsStore";
 import s from "./AdsAnalyticsPage.module.css";
 import { CampaignHistoryTable } from "./CampaignHistoryTable";
 import { HeatmapAndAudience } from "./HeatmapAndAudience";
 import { TrendChartCard } from "./TrendChartCard";
-import { ANALYTICS_COLORS, SCOPE_OPTIONS, exportAnalyticsCsv, getMockAdsAnalytics } from "./analyticsService";
-import type { AnalyticsRangePreset, AnalyticsScope, DismissSeverity } from "./types";
+import {
+  ANALYTICS_COLORS,
+  SCOPE_OPTIONS,
+  createEmptyReport,
+  exportAnalyticsCsv,
+  rangeForPreset,
+} from "./analyticsService";
+import type { AdsAnalyticsReport, AnalyticsRangePreset, AnalyticsScope, DismissSeverity } from "./types";
 
 function Sparkline({ data, color, id }: { data: number[]; color: string; id: string }) {
   if (data.length < 2) return null;
@@ -131,21 +138,11 @@ export function AdsAnalyticsPage({ initialScope }: { initialScope: AnalyticsScop
   const [toText, setToText] = useState(() => isoToJalali(defaultDateRange(14).to));
   const [calOpen, setCalOpen] = useState<null | "from" | "to">(null);
   const [dateErr, setDateErr] = useState("");
-  const [liveStatus, setLiveStatus] = useState<"active" | "inactive" | null>(null);
   const calWrapRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setScope(initialScope);
   }, [initialScope]);
-
-  useEffect(() => {
-    if (scope === "all") {
-      setLiveStatus(null);
-      return;
-    }
-    const cfg = loadAdBanners()[scope];
-    setLiveStatus(cfg.hasBanner && cfg.enabled ? "active" : "inactive");
-  }, [scope]);
 
   useEffect(() => {
     if (!calOpen) return;
@@ -156,7 +153,16 @@ export function AdsAnalyticsPage({ initialScope }: { initialScope: AnalyticsScop
     return () => window.removeEventListener("mousedown", onDown);
   }, [calOpen]);
 
-  const report = useMemo(() => getMockAdsAnalytics(scope, preset, customRange), [scope, preset, customRange]);
+  const activeRange = useMemo(() => rangeForPreset(preset, customRange), [preset, customRange]);
+  const apiKey = `/api/ads/analytics?scope=${encodeURIComponent(scope)}&preset=${preset}&from=${activeRange.from}&to=${activeRange.to}`;
+  const { data: fetched } = useSWR<AdsAnalyticsReport>(apiKey, fetcher, {
+    refreshInterval: 30000,
+    keepPreviousData: true,
+  });
+  const report = useMemo(
+    () => fetched ?? createEmptyReport(scope, preset, customRange),
+    [fetched, scope, preset, customRange],
+  );
 
   const navigateScope = (next: AnalyticsScope) => {
     setScope(next);
@@ -183,7 +189,7 @@ export function AdsAnalyticsPage({ initialScope }: { initialScope: AnalyticsScop
 
   const dismissInfo = DISMISS_LABELS[report.kpi.dismissSeverity];
   const ctrDiff = report.kpi.ctrDeltaVsAvg;
-  const effectiveStatus = liveStatus ?? report.status;
+  const effectiveStatus = report.status;
 
   return (
     <div className={s.page}>

@@ -61,6 +61,7 @@ INSTALLED_APPS = [
     "ops",
     "notices",
     "webusers",
+    "ads",
 ]
 
 MIDDLEWARE = [

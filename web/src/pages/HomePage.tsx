@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { ApiError, api, type Device, type Me, type WebConfig } from '../api';
+import { ApiError, api, type Device, type Me, type WebAd, type WebAdSlotId, type WebConfig } from '../api';
+import {
+  WebAdBanner,
+  WebAdHeroCard,
+  WebAdModal,
+  WebAdSideCard,
+  WebAdStickyBar,
+  isAdDismissed,
+  markAdDismissed,
+} from '../AdSlots';
 import { StatusBar, TitleBar, type ServerState } from '../chrome';
 import { Icon, osIcon } from '../icons';
 import { formatId, relativeDay, t, useLang } from '../i18n';
@@ -65,9 +74,11 @@ function formatTimer(secs: number): string {
 }
 
 export function HomePage({ cfg, me, onLogout, onMe }: { cfg: WebConfig; me: Me; onLogout: () => void; onMe: (me: Me) => void }) {
-  useLang();
+  const lang = useLang();
   const [devices, setDevices] = useState<Device[]>([]);
   const [devicesLoaded, setDevicesLoaded] = useState(false);
+  const [ads, setAds] = useState<Partial<Record<WebAdSlotId, WebAd>>>({});
+  const [dismissedSlots, setDismissedSlots] = useState<Partial<Record<WebAdSlotId, boolean>>>({});
   const [tab, setTab] = useState<Tab>('all');
   const [query, setQuery] = useState('');
   const [code, setCode] = useState('');
@@ -155,6 +166,39 @@ export function HomePage({ cfg, me, onLogout, onMe }: { cfg: WebConfig; me: Me; 
   }, []);
 
   useEffect(loadDevices, [loadDevices]);
+
+  // دریافت تبلیغات فعال واقعی از سرور؛ اگر تبلیغی نباشد صفحه دقیقاً حالت عادی خودش را دارد
+  useEffect(() => {
+    let cancelled = false;
+    api.ads(lang).then(
+      (res) => {
+        if (cancelled) return;
+        const nextDismissed: Partial<Record<WebAdSlotId, boolean>> = {};
+        for (const [sid, ad] of Object.entries(res) as [WebAdSlotId, WebAd | undefined][]) {
+          if (ad && isAdDismissed(ad)) nextDismissed[sid] = true;
+        }
+        setDismissedSlots(nextDismissed);
+        setAds(res);
+      },
+      () => {
+        if (!cancelled) setAds({});
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [lang]);
+
+  const dismissAd = (ad: WebAd) => {
+    markAdDismissed(ad);
+    setDismissedSlots((prev) => ({ ...prev, [ad.slotId]: true }));
+  };
+
+  const activeAd = (slotId: WebAdSlotId): WebAd | null => {
+    const ad = ads[slotId];
+    if (!ad || dismissedSlots[slotId]) return null;
+    return ad;
+  };
 
   // گزارش به داشبورد مثل کلاینت، و اشتراک صفحه (کلید هویت حساب و اتصال به درگاه)
   useEffect(() => {
@@ -458,6 +502,8 @@ export function HomePage({ cfg, me, onLogout, onMe }: { cfg: WebConfig; me: Me; 
               state={deviceBlocked ? 'device_blocked' : canShare ? gwState : 'unsupported'}
               code={me.web_id}
               otp={otp}
+              adSlot2={activeAd('slot-2')}
+              onDismissAd2={(ad) => dismissAd(ad)}
               onCopy={async () => toast((await copyText(me.web_id)) ? t('copied') : me.web_id)}
               onCopyOtp={async () => {
                 if (!otp) return;
@@ -466,6 +512,10 @@ export function HomePage({ cfg, me, onLogout, onMe }: { cfg: WebConfig; me: Me; 
               onRefreshOtp={() => hostRef.current?.refreshOtp()}
               onTakeOver={() => gwRef.current?.takeOver()}
             />
+
+            {activeAd('slot-1') && (
+              <WebAdBanner ad={activeAd('slot-1')!} onDismiss={() => dismissAd(activeAd('slot-1')!)} />
+            )}
 
         {viewers.length > 0 && (
           <div className="share-bar">
@@ -549,18 +599,22 @@ export function HomePage({ cfg, me, onLogout, onMe }: { cfg: WebConfig; me: Me; 
               </div>
               <div className="form-err">{codeError}</div>
             </form>
-            <a className="install-box" href={cfg.download_url} target="_blank" rel="noopener noreferrer">
-              <span className="i">
-                <Icon name="download" />
-              </span>
-              <div>
-                <b>{t('install_title')}</b>
-                <span>{t('install_text')}</span>
-              </div>
-              <span className="chev">
-                <Icon name="chevronRight" />
-              </span>
-            </a>
+            {activeAd('slot-3') ? (
+              <WebAdSideCard ad={activeAd('slot-3')!} onDismiss={() => dismissAd(activeAd('slot-3')!)} />
+            ) : (
+              <a className="install-box" href={cfg.download_url} target="_blank" rel="noopener noreferrer">
+                <span className="i">
+                  <Icon name="download" />
+                </span>
+                <div>
+                  <b>{t('install_title')}</b>
+                  <span>{t('install_text')}</span>
+                </div>
+                <span className="chev">
+                  <Icon name="chevronRight" />
+                </span>
+              </a>
+            )}
           </section>
 
           <section className="card panel">
@@ -654,7 +708,15 @@ export function HomePage({ cfg, me, onLogout, onMe }: { cfg: WebConfig; me: Me; 
         )}
       </main>
 
+      {!trialExpired && activeAd('slot-4') && (
+        <WebAdStickyBar ad={activeAd('slot-4')!} onDismiss={() => dismissAd(activeAd('slot-4')!)} />
+      )}
+
       <StatusBar server={server} host={cfg.rendezvous_host} delay={rtt} onReload={reload} reloading={reloading} />
+
+      {!trialExpired && !session && activeAd('slot-5') && (
+        <WebAdModal ad={activeAd('slot-5')!} onDismiss={() => dismissAd(activeAd('slot-5')!)} />
+      )}
 
       {menu?.kind === 'user' && (
         <Menu anchor={menu.anchor} onClose={() => setMenu(null)}>
@@ -858,11 +920,13 @@ export function HomePage({ cfg, me, onLogout, onMe }: { cfg: WebConfig; me: Me; 
 }
 
 function Hero({
-  state, code, otp, onCopy, onCopyOtp, onRefreshOtp, onTakeOver,
+  state, code, otp, adSlot2, onDismissAd2, onCopy, onCopyOtp, onRefreshOtp, onTakeOver,
 }: {
   state: GatewayState | 'unsupported' | 'device_blocked';
   code: string;
   otp: string;
+  adSlot2?: WebAd | null;
+  onDismissAd2?: (ad: WebAd) => void;
   onCopy: () => void;
   onCopyOtp: () => void;
   onRefreshOtp: () => void;
@@ -977,6 +1041,11 @@ function Hero({
           {t('view_only_note')}
         </div>
       </div>
+      {adSlot2 && onDismissAd2 && (
+        <div className="hero-ad-wrap">
+          <WebAdHeroCard ad={adSlot2} onDismiss={() => onDismissAd2(adSlot2)} />
+        </div>
+      )}
     </section>
   );
 }

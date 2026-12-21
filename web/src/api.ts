@@ -39,6 +39,21 @@ export interface Device {
   last_connected_at: string;
 }
 
+export type WebAdSlotId = 'slot-1' | 'slot-2' | 'slot-3' | 'slot-4' | 'slot-5';
+
+export interface WebAd {
+  slotId: WebAdSlotId;
+  title: string;
+  subtitle: string;
+  ctaText: string;
+  targetUrl: string;
+  openInNewTab: boolean;
+  image: string;
+  tone: 'emerald' | 'sky' | 'amber' | 'violet';
+  dismissible: boolean;
+  updatedAt: string;
+}
+
 export class ApiError extends Error {
   status: number;
   fields: Record<string, string>;
@@ -122,4 +137,14 @@ export const api = {
   connectionPing: (id: number) =>
     call<{ trial_remaining: number | null; trial_expired: boolean }>('POST', `connections/${id}/ping`),
   connectionEnd: (id: number) => call<{ user?: Me }>('POST', `connections/${id}/end`),
+  ads: (lang: string) =>
+    call<{ ads: Partial<Record<WebAdSlotId, WebAd>> }>('GET', `ads?lang=${encodeURIComponent(lang)}`).then((r) => r.ads ?? {}),
+  adEvent: (payload: {
+    slot_id: WebAdSlotId;
+    event_type: 'impression' | 'click' | 'dismiss';
+    view_seconds?: number;
+    lang?: string;
+    theme?: string;
+    version?: string;
+  }) => call<{ ok: boolean }>('POST', 'ads/event', { platform: 'web', ...payload }).catch(() => ({ ok: false })),
 };

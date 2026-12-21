@@ -22,7 +22,9 @@ const STATUS: Record<string, [string, string]> = {
 const EV_COLOR: Record<string, string> = { ok: "var(--ok)", add: "var(--ok)", warn: "var(--warn)", err: "var(--danger)", edit: "var(--info)" };
 const ROLE_LABEL = { primary: "اصلی", backup: "پشتیبان" } as const;
 
-export function HATab({ canEdit }: { canEdit: boolean }) {
+export type HASectionView = "all" | "servers" | "events" | "settings";
+
+export function HATab({ canEdit, section = "all" }: { canEdit: boolean; section?: HASectionView }) {
   const { data, error, mutate } = useSWR<HAOverview>("/api/settings/ha/", fetcher, { refreshInterval: 5000 });
   const flash = useToast();
   const [adding, setAdding] = useState(false);
@@ -49,61 +51,85 @@ export function HATab({ canEdit }: { canEdit: boolean }) {
     }
   };
 
+  const showServers = section === "all" || section === "servers";
+  const showSettings = section === "all" || section === "settings";
+  const showEvents = section === "all" || section === "events";
+
   return (
     <>
-      <div className={`card ${s.haBar}`} data-tone={tone}>
-        <div className={s.haState}>
-          <span className="dot" style={{ background: dot, width: 12, height: 12, animation: tone ? undefined : "pulse 2s infinite" }} />
-          <div><b>{title}</b><small>{sub}</small></div>
-        </div>
-        <div className={s.haCell}>
-          <span>آدرس عمومی</span>
-          <div dir="ltr" className="mono"><span>{data.config.domain}</span><span>→</span><span>{data.ip || "—"}</span></div>
-        </div>
-        <div className={s.haCell}>
-          <span>آخرین failover</span>
-          <div>{data.last_failover ? agoText(data.last_failover.ts) : "ثبت نشده"}</div>
-        </div>
-        <span className={s.spacer} />
-        <button className={s.btnPrimary} onClick={() => setAdding(true)} disabled={!canEdit} title={canEdit ? undefined : RO_TIP}>
-          <Icon d={I.plus} size={16} /> افزودن سرور
-        </button>
-      </div>
+      {showServers && (
+        <>
+          <div className={`card ${s.haBar}`} data-tone={tone}>
+            <div className={s.haState}>
+              <span className="dot" style={{ background: dot, width: 12, height: 12, animation: tone ? undefined : "pulse 2s infinite" }} />
+              <div><b>{title}</b><small>{sub}</small></div>
+            </div>
+            <div className={s.haCell}>
+              <span>آدرس عمومی</span>
+              <div dir="ltr" className="mono"><span>{data.config.domain}</span><span>→</span><span>{data.ip || "—"}</span></div>
+            </div>
+            <div className={s.haCell}>
+              <span>آخرین failover</span>
+              <div>{data.last_failover ? agoText(data.last_failover.ts) : "ثبت نشده"}</div>
+            </div>
+            <span className={s.spacer} />
+            <button className={s.btnPrimary} onClick={() => setAdding(true)} disabled={!canEdit} title={canEdit ? undefined : RO_TIP}>
+              <Icon d={I.plus} size={16} /> افزودن سرور
+            </button>
+          </div>
 
-      <div className={s.srvGrid}>
-        {data.servers.map((sv) => (
-          <ServerCard
-            key={sv.id}
-            sv={sv}
-            canEdit={canEdit}
-            onEdit={() => setEditing(sv)}
-            onPromote={() => setConfirm({ kind: "promote", server: sv })}
-            onMaintenance={() => act(() => api(`/api/settings/ha/servers/${sv.id}`, { method: "PATCH", body: { maintenance: !sv.maintenance } }), sv.maintenance ? `${sv.name} دوباره وارد چرخه شد` : `${sv.name} از چرخه خارج شد`)}
-            onDelete={() => setConfirm({ kind: "delete", server: sv })}
-          />
-        ))}
-      </div>
-      {data.total === 0 && (
-        <div className="card">
-          <Empty
-            icon={I.ha}
-            title="هنوز سرور پشتیبانی ندارید"
-            text="با یک سرور، قطع شدن آن یعنی قطع همهٔ کلاینت‌ها. یک سرور پشتیبان اضافه کنید تا جابه‌جایی خودکار فعال شود."
-            action={<button className={s.btnPrimary} onClick={() => setAdding(true)} disabled={!canEdit} title={canEdit ? undefined : RO_TIP}>+ افزودن سرور</button>}
-          />
+          <div className={s.srvGrid}>
+            {data.servers.map((sv) => (
+              <ServerCard
+                key={sv.id}
+                sv={sv}
+                canEdit={canEdit}
+                onEdit={() => setEditing(sv)}
+                onPromote={() => setConfirm({ kind: "promote", server: sv })}
+                onMaintenance={() => act(() => api(`/api/settings/ha/servers/${sv.id}`, { method: "PATCH", body: { maintenance: !sv.maintenance } }), sv.maintenance ? `${sv.name} دوباره وارد چرخه شد` : `${sv.name} از چرخه خارج شد`)}
+                onDelete={() => setConfirm({ kind: "delete", server: sv })}
+              />
+            ))}
+          </div>
+          {data.total === 0 && (
+            <div className="card">
+              <Empty
+                icon={I.ha}
+                title="هنوز سرور پشتیبانی ندارید"
+                text="با یک سرور، قطع شدن آن یعنی قطع همهٔ کلاینت‌ها. یک سرور پشتیبان اضافه کنید تا جابه‌جایی خودکار فعال شود."
+                action={<button className={s.btnPrimary} onClick={() => setAdding(true)} disabled={!canEdit} title={canEdit ? undefined : RO_TIP}>+ افزودن سرور</button>}
+              />
+            </div>
+          )}
+        </>
+      )}
+
+      {section === "all" && (
+        <div className={s.haCols}>
+          <FailoverCard key={JSON.stringify(data.config)} cfg={data.config} canEdit={canEdit} onSaved={() => mutate()} />
+          <div className={`card ${s.cardPad}`}>
+            <b style={{ fontSize: 15 }}>رویدادها</b>
+            <div className={s.timeline}>
+              {data.events.map((e) => <EventLine key={e.id} e={e} />)}
+              {data.events.length === 0 && <div className={s.muted}>هنوز رویدادی ثبت نشده.</div>}
+            </div>
+          </div>
         </div>
       )}
 
-      <div className={s.haCols}>
+      {showSettings && section === "settings" && (
         <FailoverCard key={JSON.stringify(data.config)} cfg={data.config} canEdit={canEdit} onSaved={() => mutate()} />
+      )}
+
+      {showEvents && section === "events" && (
         <div className={`card ${s.cardPad}`}>
-          <b style={{ fontSize: 15 }}>رویدادها</b>
+          <b style={{ fontSize: 15 }}>رویدادهای HA و failover</b>
           <div className={s.timeline}>
             {data.events.map((e) => <EventLine key={e.id} e={e} />)}
             {data.events.length === 0 && <div className={s.muted}>هنوز رویدادی ثبت نشده.</div>}
           </div>
         </div>
-      </div>
+      )}
 
       {(adding || editing) && (
         <ServerDialog

@@ -26,6 +26,8 @@ urlpatterns = [
     path("api/", include("notices.urls")),
     path("api/search", SearchView.as_view()),
     path("api/web/", include("webusers.urls")),
+    path("api/web/", include("ads.web_urls")),
+    path("api/ads/", include("ads.urls")),
     path("api/", include("webusers.panel_urls")),
     path("api/", include("clients.urls")),
 ]

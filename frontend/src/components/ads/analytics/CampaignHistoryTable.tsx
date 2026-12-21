@@ -144,9 +144,13 @@ export function CampaignHistoryTable({
                       {c.dismissRate > 0 ? pctText(c.dismissRate, 1) : "—"}
                     </td>
                     <td>
-                      <a href={c.targetUrl} target="_blank" rel="noopener noreferrer" className={`mono ${s.targetLink}`} dir="ltr">
-                        {c.targetUrl.replace(/^https?:\/\//, "")}
-                      </a>
+                      {c.targetUrl ? (
+                        <a href={c.targetUrl} target="_blank" rel="noopener noreferrer" className={`mono ${s.targetLink}`} dir="ltr">
+                          {c.targetUrl.replace(/^https?:\/\//, "")}
+                        </a>
+                      ) : (
+                        "—"
+                      )}
                     </td>
                   </tr>
                 );
