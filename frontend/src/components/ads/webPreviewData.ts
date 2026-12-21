@@ -6,9 +6,12 @@ export type PreviewTheme = "light" | "dark";
 export interface AdSlotMeta {
   id: AdSlotId;
   orderFa: string;
+  orderEn: string;
   name: string;
+  nameEn: string;
   size: string;
   badgeText: string;
+  badgeTextEn: string;
   editHref: string;
   analyticsHref: string;
 }
@@ -17,45 +20,60 @@ export const AD_SLOTS: Record<AdSlotId, AdSlotMeta> = {
   "slot-1": {
     id: "slot-1",
     orderFa: "جایگاه ۱",
+    orderEn: "Slot 1",
     name: "بنر اصلی",
+    nameEn: "Main Banner",
     size: "1200×120 px",
     badgeText: "جایگاه ۱ · بنر اصلی · 1200×120 px",
+    badgeTextEn: "Slot 1 · Main Banner · 1200×120 px",
     editHref: "/ads/slot-1/edit",
     analyticsHref: "/ads/slot-1/analytics",
   },
   "slot-2": {
     id: "slot-2",
     orderFa: "جایگاه ۲",
+    orderEn: "Slot 2",
     name: "کارت کنار کد",
+    nameEn: "Hero Side Card",
     size: "300×140 px",
     badgeText: "جایگاه ۲ · کارت کنار کد · 300×140 px",
+    badgeTextEn: "Slot 2 · Hero Side Card · 300×140 px",
     editHref: "/ads/slot-2/edit",
     analyticsHref: "/ads/slot-2/analytics",
   },
   "slot-3": {
     id: "slot-3",
     orderFa: "جایگاه ۳",
+    orderEn: "Slot 3",
     name: "پنل کناری",
+    nameEn: "Side Panel",
     size: "300×160 px",
     badgeText: "جایگاه ۳ · پنل کناری · 300×160 px",
+    badgeTextEn: "Slot 3 · Side Panel · 300×160 px",
     editHref: "/ads/slot-3/edit",
     analyticsHref: "/ads/slot-3/analytics",
   },
   "slot-4": {
     id: "slot-4",
     orderFa: "جایگاه ۴",
+    orderEn: "Slot 4",
     name: "نوار پایین",
+    nameEn: "Bottom Bar",
     size: "1200×56 px",
     badgeText: "جایگاه ۴ · نوار پایین · 1200×56 px",
+    badgeTextEn: "Slot 4 · Bottom Bar · 1200×56 px",
     editHref: "/ads/slot-4/edit",
     analyticsHref: "/ads/slot-4/analytics",
   },
   "slot-5": {
     id: "slot-5",
     orderFa: "جایگاه ۵",
+    orderEn: "Slot 5",
     name: "پاپ‌آپ مودال",
+    nameEn: "Popup Modal",
     size: "520×320 px",
     badgeText: "جایگاه ۵ · پاپ‌آپ مودال · 520×320 px",
+    badgeTextEn: "Slot 5 · Popup Modal · 520×320 px",
     editHref: "/ads/slot-5/edit",
     analyticsHref: "/ads/slot-5/analytics",
   },

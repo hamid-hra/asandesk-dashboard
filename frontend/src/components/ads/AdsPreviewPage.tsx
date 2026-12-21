@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import useSWR from "swr";
 
 import { fetcher } from "@/lib/api";
+import { useLang } from "@/lib/i18n";
 import { useToast } from "@/lib/toast";
 
 import type { AdSlotActions } from "./AdSlotBox";
@@ -23,6 +24,7 @@ import type { AdSlotId, AdSlotMeta, PreviewTheme } from "./webPreviewData";
 export function AdsPreviewPage() {
   const router = useRouter();
   const flash = useToast();
+  const { isEn, tx } = useLang();
   const [previewTheme, setPreviewTheme] = useState<PreviewTheme>("light");
   const [selectedSlot, setSelectedSlot] = useState<AdSlotId | null>("slot-1");
   const [popupOpen, setPopupOpen] = useState(false);
@@ -64,7 +66,7 @@ export function AdsPreviewPage() {
     },
     onDelete: (slot: AdSlotMeta) => {
       if (!banners[slot.id]?.hasBanner) {
-        flash(`${slot.orderFa} در حال حاضر خالی است.`);
+        flash(isEn ? `${slot.orderEn} is currently empty.` : `${slot.orderFa} در حال حاضر خالی است.`);
         return;
       }
       setDeletingSlot(slot);
@@ -87,9 +89,13 @@ export function AdsPreviewPage() {
         { revalidate: false },
       );
       setDeletingSlot(null);
-      flash(`بنر ${target.orderFa} (${target.name}) حذف شد و دیگر روی وب نمایش داده نمی‌شود.`);
+      flash(
+        isEn
+          ? `${target.orderEn} (${target.nameEn}) banner deleted and hidden on web.`
+          : `بنر ${target.orderFa} (${target.name}) حذف شد و دیگر روی وب نمایش داده نمی‌شود.`,
+      );
     } catch {
-      flash("خطا در حذف بنر. دوباره تلاش کنید.");
+      flash(tx("خطا در حذف بنر. دوباره تلاش کنید.", "Failed to delete banner. Please try again."));
     } finally {
       setBusyDelete(false);
     }
@@ -101,7 +107,7 @@ export function AdsPreviewPage() {
         <div className={s.previewBar}>
           <div className={s.liveTag}>
             <span className={s.liveDot} />
-            <span>پیش‌نمایش زنده:</span>
+            <span>{tx("پیش‌نمایش زنده:", "Live preview:")}</span>
             <span className={s.liveUrl}>web.asandesk.ir</span>
           </div>
 
@@ -113,15 +119,19 @@ export function AdsPreviewPage() {
               aria-pressed={popupOpen}
             >
               <WebIcon name="modal" size={14} />
-              <span>پیش‌نمایش پاپ‌آپ (520×320 px)</span>
+              <span>{tx("پیش‌نمایش پاپ‌آپ (520×320 px)", "Popup preview (520×320 px)")}</span>
             </button>
 
             <button
               type="button"
               className={s.themeBtn}
               onClick={() => setPreviewTheme((t) => (t === "light" ? "dark" : "light"))}
-              title={previewTheme === "light" ? "تغییر تم پیش‌نمایش به تاریک" : "تغییر تم پیش‌نمایش به روشن"}
-              aria-label="تغییر تم روشن/تاریک پیش‌نمایش"
+              title={
+                previewTheme === "light"
+                  ? tx("تغییر تم پیش‌نمایش به تاریک", "Switch preview to dark theme")
+                  : tx("تغییر تم پیش‌نمایش به روشن", "Switch preview to light theme")
+              }
+              aria-label={tx("تغییر تم روشن/تاریک پیش‌نمایش", "Toggle preview theme")}
             >
               <WebIcon name={previewTheme === "light" ? "contrast" : "sun"} size={15} />
             </button>

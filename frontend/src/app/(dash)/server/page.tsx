@@ -22,14 +22,15 @@ import { I } from "@/components/settings/ui";
 import { fetcher } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { toFa } from "@/lib/fa";
+import { useLang } from "@/lib/i18n";
 import { ICONS, levelOf } from "@/lib/nav";
 import type { Live, Overview, RangeId } from "@/lib/types";
 
 const SUB = [
-  { id: "resources", sections: ["server"], label: "منابع و مانیتورینگ", icon: ICONS.server, readOnlyTab: true },
-  { id: "ha", sections: ["ha"], label: "سرورهای HA", icon: I.ha },
-  { id: "events", sections: ["server", "ha"], label: "رویدادها و لاگ‌ها", icon: I.activity, readOnlyTab: true },
-  { id: "settings", sections: ["ha"], label: "تنظیمات HA", icon: ICONS.settings },
+  { id: "resources", sections: ["server"], label: "منابع و مانیتورینگ", labelEn: "Resources & Monitoring", icon: ICONS.server, readOnlyTab: true },
+  { id: "ha", sections: ["ha"], label: "سرورهای HA", labelEn: "HA Servers", icon: I.ha },
+  { id: "events", sections: ["server", "ha"], label: "رویدادها و لاگ‌ها", labelEn: "Events & Logs", icon: I.activity, readOnlyTab: true },
+  { id: "settings", sections: ["ha"], label: "تنظیمات HA", labelEn: "HA Settings", icon: ICONS.settings },
 ] as const;
 
 function ResourcesTab() {
@@ -73,6 +74,7 @@ function ResourcesTab() {
 }
 
 function EventsAndLogsTab({ seesServer, seesHa, seesSystem }: { seesServer: boolean; seesHa: boolean; seesSystem: boolean }) {
+  const { tx } = useLang();
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       {seesServer && <AlertsCard refresh={15000} />}
@@ -80,12 +82,12 @@ function EventsAndLogsTab({ seesServer, seesHa, seesSystem }: { seesServer: bool
       {seesSystem && (
         <div className={`card ${s.cardPad}`} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
           <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-            <b style={{ fontSize: 14 }}>لاگ سرویس‌ها و کانتینرهای داکر</b>
-            <span className={s.muted}>برای بررسی خروجی زندهٔ سرویس‌های سرور (backend، nginx، webgw و ...) وارد بخش لاگ داکر شوید.</span>
+            <b style={{ fontSize: 14 }}>{tx("لاگ سرویس‌ها و کانتینرهای داکر", "Docker Services & Container Logs")}</b>
+            <span className={s.muted}>{tx("برای بررسی خروجی زندهٔ سرویس‌های سرور (backend، nginx، webgw و ...) وارد بخش لاگ داکر شوید.", "Open Docker Logs to inspect live output from backend, nginx, webgw, and other services.")}</span>
           </div>
           <Link href="/settings?tab=logs" className={s.btnGhost} style={{ textDecoration: "none" }}>
             <Icon d={I.terminal} size={15} />
-            <span>مشاهدهٔ لاگ داکر</span>
+            <span>{tx("مشاهدهٔ لاگ داکر", "View Docker Logs")}</span>
           </Link>
         </div>
       )}
@@ -95,6 +97,7 @@ function EventsAndLogsTab({ seesServer, seesHa, seesSystem }: { seesServer: bool
 
 function ServersInner() {
   const { user } = useAuth();
+  const { isEn, tx } = useLang();
   const router = useRouter();
   const param = useSearchParams().get("tab");
 
@@ -112,11 +115,11 @@ function ServersInner() {
   return (
     <div className={s.page}>
       <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-        <div className={s.title}>سرورها</div>
-        <div className={s.subtitle}>مانیتورینگ منابع و اتصالات، سرورهای HA، رویدادها و لاگ‌ها و تنظیمات failover</div>
+        <div className={s.title}>{tx("سرورها", "Servers")}</div>
+        <div className={s.subtitle}>{tx("مانیتورینگ منابع و اتصالات، سرورهای HA، رویدادها و لاگ‌ها و تنظیمات failover", "Resource & connection monitoring, HA servers, events, logs, and failover settings")}</div>
       </div>
 
-      <div className={s.subtabs} role="tablist" aria-label="بخش‌های سرور">
+      <div className={s.subtabs} role="tablist" aria-label={tx("بخش‌های سرور", "Server sections")}>
         {tabs.map((t) => (
           <button
             key={t.id}
@@ -125,7 +128,7 @@ function ServersInner() {
             onClick={() => router.replace(`/server?tab=${t.id}`, { scroll: false })}
           >
             <Icon d={t.icon} size={16} />
-            {t.label}
+            {isEn ? t.labelEn : t.label}
           </button>
         ))}
       </div>
@@ -134,7 +137,7 @@ function ServersInner() {
         <div className={s.roBanner}>
           <Icon d={I.lock} size={16} />
           <span>
-            <b>فقط مشاهده</b> — نقش شما اجازهٔ ویرایش این بخش را ندارد. دکمه‌های ویرایش غیرفعال‌اند.
+            <b>{tx("فقط مشاهده", "Read-only")}</b> — {tx("نقش شما اجازهٔ ویرایش این بخش را ندارد. دکمه‌های ویرایش غیرفعال‌اند.", "Your role cannot edit this section. Edit controls are disabled.")}
           </span>
         </div>
       )}

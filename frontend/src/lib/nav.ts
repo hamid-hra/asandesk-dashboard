@@ -16,6 +16,7 @@ export const ICONS = {
 export interface Tab {
   href: string;
   label: string;
+  labelEn: string;
   icon: string;
   soon?: string;
   /** بخش(های) دسترسی لازم برای دیدن تب (هرکدام «مشاهده» یا بیشتر کافی است). خالی = همهٔ واردشده‌ها */
@@ -23,14 +24,14 @@ export interface Tab {
 }
 
 export const TABS: Tab[] = [
-  { href: "/dashboard", label: "داشبورد", icon: ICONS.dashboard, sections: [] },
-  { href: "/server", label: "سرورها", icon: ICONS.server, sections: ["server", "ha"] },
-  { href: "/releases", label: "نسخه‌ها", icon: ICONS.release, sections: ["release"] },
-  { href: "/clients", label: "کلاینت‌ها", icon: ICONS.clients, sections: ["clients"] },
-  { href: "/webusers", label: "کاربران وب", icon: ICONS.web, sections: ["clients"] },
-  { href: "/tickets", label: "بازخوردها", icon: ICONS.ticket, sections: ["tickets"] },
-  { href: "/ads", label: "تبلیغات", icon: ICONS.ads, sections: ["ads"] },
-  { href: "/settings", label: "تنظیمات", icon: ICONS.settings, sections: [] },
+  { href: "/dashboard", label: "داشبورد", labelEn: "Dashboard", icon: ICONS.dashboard, sections: [] },
+  { href: "/server", label: "سرورها", labelEn: "Servers", icon: ICONS.server, sections: ["server", "ha"] },
+  { href: "/releases", label: "نسخه‌ها", labelEn: "Releases", icon: ICONS.release, sections: ["release"] },
+  { href: "/clients", label: "کلاینت‌ها", labelEn: "Clients", icon: ICONS.clients, sections: ["clients"] },
+  { href: "/webusers", label: "کاربران وب", labelEn: "Web Users", icon: ICONS.web, sections: ["clients"] },
+  { href: "/tickets", label: "بازخوردها", labelEn: "Feedback", icon: ICONS.ticket, sections: ["tickets"] },
+  { href: "/ads", label: "تبلیغات", labelEn: "Ads", icon: ICONS.ads, sections: ["ads"] },
+  { href: "/settings", label: "تنظیمات", labelEn: "Settings", icon: ICONS.settings, sections: [] },
 ];
 
 export const tabFor = (pathname: string) => TABS.find((t) => pathname.startsWith(t.href));

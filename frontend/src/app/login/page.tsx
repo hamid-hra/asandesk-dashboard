@@ -9,6 +9,7 @@ import { Brand, Label, Title } from "@/components/shell/AuthBits";
 import { InfoTip } from "@/components/Tip";
 import { api, ApiError, fetcher } from "@/lib/api";
 import { INTRO_KEY, INTRO_MS } from "@/lib/auth";
+import { useLang } from "@/lib/i18n";
 import type { User } from "@/lib/types";
 
 import s from "./login.module.css";
@@ -187,6 +188,7 @@ function ResetForm({ onBack, onDone }: { onBack: () => void; onDone: (username: 
 function LoginForm({ onForgot, notice, initialUsername }: { onForgot: () => void; notice: string; initialUsername: string }) {
   const router = useRouter();
   const params = useSearchParams();
+  const { tx } = useLang();
   const [username, setUsername] = useState(initialUsername);
   const [password, setPassword] = useState("");
   const [remember, setRemember] = useState(true);
@@ -224,30 +226,30 @@ function LoginForm({ onForgot, notice, initialUsername }: { onForgot: () => void
 
   return (
     <form className={s.card} onSubmit={submit} method="post">
-      {entering && <AsanLoader full label="در حال ورود" />}
+      {entering && <AsanLoader full label={tx("در حال ورود", "Signing in")} />}
       <Brand />
-      <Title tip="برای مدیریت سرورها، نسخه‌ها و کلاینت‌ها وارد شوید.">ورود به پنل</Title>
+      <Title tip={tx("برای مدیریت سرورها، نسخه‌ها و کلاینت‌ها وارد شوید.", "Sign in to manage servers, releases, and clients.")}>{tx("ورود به پنل", "Panel Sign In")}</Title>
       {/* name و id لازم است تا مرورگر و مدیر رمز، رمز را ذخیره و خودکار پر کنند */}
       <label className={s.field}>
-        <Label>نام کاربری</Label>
+        <Label>{tx("نام کاربری", "Username")}</Label>
         <input id="username" name="username" dir="ltr" autoComplete="username" autoCapitalize="none" spellCheck={false} value={username} onChange={(e) => setUsername(e.target.value)} autoFocus />
       </label>
       <label className={s.field}>
-        <Label>رمز عبور</Label>
+        <Label>{tx("رمز عبور", "Password")}</Label>
         <input id="password" name="password" dir="ltr" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
       </label>
       <label className={s.remember}>
         <input type="checkbox" name="remember" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
-        <span>مرا به خاطر بسپار</span>
-        <InfoTip text={remember ? "تا ۳۰ روز در همین مرورگر وارد می‌مانید" : "با بستن مرورگر خارج می‌شوید"} />
+        <span>{tx("مرا به خاطر بسپار", "Remember me")}</span>
+        <InfoTip text={remember ? tx("تا ۳۰ روز در همین مرورگر وارد می‌مانید", "Stay signed in on this browser for 30 days") : tx("با بستن مرورگر خارج می‌شوید", "Sign out when the browser closes")} />
       </label>
       {notice && <div className={s.notice}>{notice}</div>}
       {error && <div className={s.error}>{error}</div>}
       <button className={s.submit} disabled={busy}>
-        {busy ? "در حال ورود…" : "ورود"}
+        {busy ? tx("در حال ورود…", "Signing in…") : tx("ورود", "Sign in")}
       </button>
       <button type="button" className={s.link} onClick={onForgot}>
-        رمز عبور را فراموش کرده‌ام
+        {tx("رمز عبور را فراموش کرده‌ام", "Forgot password?")}
       </button>
     </form>
   );

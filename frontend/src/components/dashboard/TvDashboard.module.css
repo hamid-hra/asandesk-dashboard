@@ -137,19 +137,18 @@
 }
 
 .playBtn {
+  width: 30px;
   height: 30px;
-  padding: 0 11px;
+  padding: 0;
   border-radius: 8px;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  font-weight: 600;
+  justify-content: center;
   cursor: pointer;
-  white-space: nowrap;
+  flex: none;
   transition: border-color 0.14s, background 0.14s, color 0.14s;
 }
 
@@ -163,16 +162,47 @@
   color: var(--accent-strong);
 }
 
-.secSelect {
+.secInputWrap {
   height: 30px;
   padding: 0 8px;
   border-radius: 8px;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text-2);
-  font-size: 11.5px;
-  font-family: inherit;
-  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.secInputWrap:focus-within {
+  border-color: var(--accent-strong);
+}
+
+.secInput {
+  width: 40px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  padding: 0;
+  outline: none;
+  box-shadow: none !important;
+  -moz-appearance: textfield;
+}
+
+.secInput::-webkit-outer-spin-button,
+.secInput::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.secUnit {
+  font-size: 11px;
+  color: var(--muted);
+  user-select: none;
 }
 
 .iconBtn {

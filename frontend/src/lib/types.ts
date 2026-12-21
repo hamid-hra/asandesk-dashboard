@@ -70,6 +70,7 @@ export interface Point {
   ram: number | null;
   disk: number | null;
   net: number | null;
+  net_bps?: number | null;
   conn: number | null;
   conn_max: number | null;
   /** درخواست‌های اتصالِ شروع‌شده در این بازه، و آن‌هایی که احراز نشدند (ناموفق یا لغو شده) */

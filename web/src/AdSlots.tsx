@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { api, type WebAd, type WebAdSlotId } from './api';
 import { Icon } from './icons';
-import { getLang } from './i18n';
+import { getLang, t } from './i18n';
 import { WEB_VERSION } from './version';
 
 const TONE_COLOR: Record<WebAd['tone'], { accent: string; soft: string }> = {
@@ -88,7 +88,7 @@ export function WebAdBanner({ ad, onDismiss }: { ad: WebAd; onDismiss: () => voi
         <button
           type="button"
           className="web-ad-close"
-          aria-label="بستن"
+          aria-label={t('ad_close')}
           onClick={(e) => {
             e.stopPropagation();
             sendEvent(ad.slotId, 'dismiss', elapsed());
@@ -99,7 +99,7 @@ export function WebAdBanner({ ad, onDismiss }: { ad: WebAd; onDismiss: () => voi
         </button>
       )}
       {ad.image ? (
-        <img src={ad.image} alt={ad.title || 'تبلیغ'} className="web-ad-img-wide" />
+        <img src={ad.image} alt={ad.title || t('ad_alt')} className="web-ad-img-wide" />
       ) : (
         <>
           <div className="web-ad-banner-body">
@@ -137,7 +137,7 @@ export function WebAdHeroCard({ ad, onDismiss }: { ad: WebAd; onDismiss: () => v
         <button
           type="button"
           className="web-ad-close"
-          aria-label="بستن"
+          aria-label={t('ad_close')}
           onClick={(e) => {
             e.stopPropagation();
             sendEvent(ad.slotId, 'dismiss', elapsed());
@@ -148,7 +148,7 @@ export function WebAdHeroCard({ ad, onDismiss }: { ad: WebAd; onDismiss: () => v
         </button>
       )}
       {ad.image ? (
-        <img src={ad.image} alt={ad.title || 'تبلیغ'} className="web-ad-img-hero" />
+        <img src={ad.image} alt={ad.title || t('ad_alt')} className="web-ad-img-hero" />
       ) : (
         <div className="web-ad-compact-body">
           <span className="web-ad-icon small" style={{ background: tone.soft, color: tone.accent }}>
@@ -179,7 +179,7 @@ export function WebAdSideCard({ ad, onDismiss }: { ad: WebAd; onDismiss: () => v
         <button
           type="button"
           className="web-ad-close"
-          aria-label="بستن"
+          aria-label={t('ad_close')}
           onClick={(e) => {
             e.stopPropagation();
             sendEvent(ad.slotId, 'dismiss', elapsed());
@@ -190,7 +190,7 @@ export function WebAdSideCard({ ad, onDismiss }: { ad: WebAd; onDismiss: () => v
         </button>
       )}
       {ad.image ? (
-        <img src={ad.image} alt={ad.title || 'تبلیغ'} className="web-ad-img-side" />
+        <img src={ad.image} alt={ad.title || t('ad_alt')} className="web-ad-img-side" />
       ) : (
         <div className="web-ad-compact-body">
           <span className="web-ad-icon small" style={{ background: tone.soft, color: tone.accent }}>
@@ -219,7 +219,7 @@ export function WebAdStickyBar({ ad, onDismiss }: { ad: WebAd; onDismiss: () => 
         role={ad.targetUrl ? 'link' : undefined}
       >
         {ad.image ? (
-          <img src={ad.image} alt={ad.title || 'تبلیغ'} className="web-ad-img-sticky" />
+          <img src={ad.image} alt={ad.title || t('ad_alt')} className="web-ad-img-sticky" />
         ) : (
           <div className="web-ad-sticky-body">
             <span className="web-ad-dot" style={{ background: tone.accent }} />
@@ -236,7 +236,7 @@ export function WebAdStickyBar({ ad, onDismiss }: { ad: WebAd; onDismiss: () => 
             <button
               type="button"
               className="web-ad-close inline"
-              aria-label="بستن"
+              aria-label={t('ad_close')}
               onClick={(e) => {
                 e.stopPropagation();
                 sendEvent(ad.slotId, 'dismiss', elapsed());
@@ -270,14 +270,14 @@ export function WebAdModal({ ad, onDismiss }: { ad: WebAd; onDismiss: () => void
     >
       <div className="web-ad-modal" style={{ borderColor: tone.accent }}>
         {ad.dismissible && (
-          <button type="button" className="web-ad-close" aria-label="بستن" onClick={handleClose}>
+          <button type="button" className="web-ad-close" aria-label={t('ad_close')} onClick={handleClose}>
             ×
           </button>
         )}
         {ad.image ? (
           <img
             src={ad.image}
-            alt={ad.title || 'تبلیغ'}
+            alt={ad.title || t('ad_alt')}
             className={`web-ad-img-modal${ad.targetUrl ? ' clickable' : ''}`}
             onClick={() => ad.targetUrl && openAdLink(ad, elapsed())}
           />
@@ -304,7 +304,7 @@ export function WebAdModal({ ad, onDismiss }: { ad: WebAd; onDismiss: () => void
           )}
           {ad.dismissible && (
             <button type="button" className="btn small" onClick={handleClose}>
-              بستن
+              {t('ad_close')}
             </button>
           )}
         </div>

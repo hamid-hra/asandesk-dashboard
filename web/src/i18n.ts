@@ -275,6 +275,8 @@ const fa = {
   hero_unreachable_title: 'سرور شناسه پاسخ نمی‌دهد',
   hero_unreachable_body: 'کد شما فعلا برای دیگران پیدا نمی‌شود. چند دقیقه بعد «بارگذاری مجدد» را بزنید؛ اگر ماند به پشتیبانی خبر دهید.',
   install_app: 'نصب آسان دسک وب روی این دستگاه',
+  ad_close: 'بستن',
+  ad_alt: 'تبلیغ',
 };
 
 type Key = keyof typeof fa;
@@ -541,6 +543,8 @@ const en: Record<Key, string> = {
   hero_unreachable_title: 'The ID server is not answering',
   hero_unreachable_body: 'Others cannot find your code right now. Press "Reload" in a few minutes; if it stays, tell support.',
   install_app: 'Install AsanDesk Web on this device',
+  ad_close: 'Close',
+  ad_alt: 'Advertisement',
 };
 
 const strings: Record<Lang, Record<Key, string>> = { fa, en };
@@ -563,6 +567,10 @@ function apply() {
   document.documentElement.dir = current === 'fa' ? 'rtl' : 'ltr';
 }
 apply();
+
+export function getLang(): Lang {
+  return current;
+}
 
 export function setLang(lang: Lang) {
   current = lang;

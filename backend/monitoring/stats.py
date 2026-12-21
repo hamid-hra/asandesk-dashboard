@@ -106,7 +106,8 @@ def bucket_series(rng: Range, now: datetime | None = None, server_ids: list[int]
     reqs = request_series(rng, start, end, now)
     sql = f"""
         SELECT date_bin(%s, ts, %s) AS b, server_id,
-               avg(cpu), avg(ram), avg(disk), avg(net_pct), avg(tcp_established), max(tcp_established)
+               avg(cpu), avg(ram), avg(disk), avg(net_pct), avg(tcp_established), max(tcp_established),
+               avg(net_rx_bps + net_tx_bps)
         FROM {MetricSample._meta.db_table}
         WHERE ts >= %s AND ts < %s AND server_id = ANY(%s)
         GROUP BY b, server_id
@@ -117,8 +118,8 @@ def bucket_series(rng: Range, now: datetime | None = None, server_ids: list[int]
         rows = cur.fetchall()
 
     agg: dict[datetime, list] = {}
-    for b, _server_id, cpu, ram, disk, net, conn_avg, conn_max in rows:
-        agg.setdefault(b, []).append((cpu, ram, disk, net, conn_avg, conn_max))
+    for b, _server_id, cpu, ram, disk, net, conn_avg, conn_max, net_bps in rows:
+        agg.setdefault(b, []).append((cpu, ram, disk, net, conn_avg, conn_max, net_bps or 0))
 
     points = []
     for i in range(rng.points):
@@ -128,7 +129,7 @@ def bucket_series(rng: Range, now: datetime | None = None, server_ids: list[int]
         req, fail = reqs.get(t, (0, 0))
         if not vals:
             points.append({"t": t.isoformat(), "cpu": None, "ram": None, "disk": None, "net": None,
-                           "conn": None, "conn_max": None, "req": req, "fail": fail})
+                           "net_bps": None, "conn": None, "conn_max": None, "req": req, "fail": fail})
             continue
         n = len(vals)
         points.append({
@@ -137,6 +138,7 @@ def bucket_series(rng: Range, now: datetime | None = None, server_ids: list[int]
             "ram": round(sum(v[1] for v in vals) / n, 2),
             "disk": round(sum(v[2] for v in vals) / n, 2),
             "net": round(sum(v[3] for v in vals) / n, 2),
+            "net_bps": round(sum(v[6] for v in vals)),
             "conn": round(sum(v[4] for v in vals), 1),
             "conn_max": sum(v[5] for v in vals),
             "req": req,

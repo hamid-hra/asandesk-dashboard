@@ -1,6 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+
+import { useLang } from "@/lib/i18n";
 
 import { AdSlotBox, type AdSlotActions } from "./AdSlotBox";
 import s from "./AdsPreviewPage.module.css";
@@ -55,7 +57,11 @@ export function WebClientPreview({
   slotActions: AdSlotActions;
   onCopyFeedback: (msg: string) => void;
 }) {
-  const [lang, setLang] = useState<PreviewLang>("fa");
+  const { lang: panelLang } = useLang();
+  const [lang, setLang] = useState<PreviewLang>(panelLang);
+  useEffect(() => {
+    setLang(panelLang);
+  }, [panelLang]);
   const [otp, setOtp] = useState(MOCK_OTP);
   const [otpVisible, setOtpVisible] = useState(false);
   const [targetCode, setTargetCode] = useState("");
@@ -78,7 +84,7 @@ export function WebClientPreview({
 
   const renderEmptySlot = (id: AdSlotId) => (
     <div className={s.slotEmptyState}>
-      <span>بدون تبلیغ فعال (در وب نمایش داده نمی‌شود)</span>
+      <span>{lang === "en" ? "No active ad (hidden on web)" : "بدون تبلیغ فعال (در وب نمایش داده نمی‌شود)"}</span>
       <button
         type="button"
         className={s.slotRestoreBtn}
@@ -87,7 +93,7 @@ export function WebClientPreview({
           slotActions.onEdit(AD_SLOTS[id]);
         }}
       >
-        + افزودن تبلیغ
+        {lang === "en" ? "+ Add ad" : "+ افزودن تبلیغ"}
       </button>
     </div>
   );
