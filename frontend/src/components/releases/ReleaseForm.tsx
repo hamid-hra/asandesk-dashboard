@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 
 import { upload } from "@/lib/api";
 import { jalaliToday, mbText, toFa } from "@/lib/fa";
+import { useLang } from "@/lib/i18n";
 import type { Channel, Platform, Release } from "@/lib/types";
 
 import s from "./releases.module.css";
@@ -26,6 +27,7 @@ const platformOf = (name: string) => EXT.find(([re]) => re.test(name))?.[1];
 const DEFAULT_BALE_URL = "https://ble.ir/join/AqZGNkLToJ";
 
 export function ReleaseForm({ existing, onPublished }: { existing: string[]; onPublished: (r: Release) => void }) {
+  const { lang, tx } = useLang();
   const [version, setVersion] = useState("");
   const [date, setDate] = useState(jalaliToday);
   const [channel, setChannel] = useState<Channel>("stable");
@@ -88,33 +90,33 @@ export function ReleaseForm({ existing, onPublished }: { existing: string[]; onP
 
   const validate = () => {
     const v = version.trim();
-    if (!VERSION_RE.test(v)) return "شماره نسخه معتبر نیست (مثال: 2.5.0 یا 2.5.0-beta.3)";
-    if (existing.includes(v)) return "این شماره نسخه قبلاً منتشر شده است.";
-    if (!platforms.length) return "حداقل یک پلتفرم انتخاب کنید.";
-    if (!notes.split("\n").some((x) => x.trim())) return "توضیحات تغییرات را وارد کنید.";
+    if (!VERSION_RE.test(v)) return tx("شماره نسخه معتبر نیست (مثال: 2.5.0 یا 2.5.0-beta.3)", "Invalid version number (e.g. 2.5.0 or 2.5.0-beta.3)");
+    if (existing.includes(v)) return tx("این شماره نسخه قبلاً منتشر شده است.", "This version number has already been published.");
+    if (!platforms.length) return tx("حداقل یک پلتفرم انتخاب کنید.", "Select at least one platform.");
+    if (!notes.split("\n").some((x) => x.trim())) return tx("توضیحات تغییرات را وارد کنید.", "Enter release notes.");
     for (const f of files) {
       const p = platformOf(f.name);
-      if (!p) return `نوع فایل ${f.name} پشتیبانی نمی‌شود.`;
-      if (f.size > 500 * 1048576) return `حجم فایل ${f.name} بیشتر از ۵۰۰ مگابایت است.`;
+      if (!p) return tx(`نوع فایل ${f.name} پشتیبانی نمی‌شود.`, `Unsupported file type: ${f.name}.`);
+      if (f.size > 500 * 1048576) return tx(`حجم فایل ${f.name} بیشتر از ۵۰۰ مگابایت است.`, `File ${f.name} exceeds 500 MB.`);
     }
     const ps = files.map((f) => platformOf(f.name));
-    if (new Set(ps).size !== ps.length) return "برای هر پلتفرم فقط یک فایل می‌توانید بارگذاری کنید.";
-    if (build.trim() && !/^\d{1,9}$/.test(build.trim())) return "شماره بیلد باید عدد باشد.";
+    if (new Set(ps).size !== ps.length) return tx("برای هر پلتفرم فقط یک فایل می‌توانید بارگذاری کنید.", "You can upload only one file per platform.");
+    if (build.trim() && !/^\d{1,9}$/.test(build.trim())) return tx("شماره بیلد باید عدد باشد.", "Build number must be numeric.");
     if (sha256Windows.trim() && !SHA256_RE.test(sha256Windows.trim())) {
-      return "هش SHA-256 ویندوز باید دقیقاً ۶۴ کاراکتر هگزادسیمال (0-9 و a-f) باشد.";
+      return tx("هش SHA-256 ویندوز باید دقیقاً ۶۴ کاراکتر هگزادسیمال (0-9 و a-f) باشد.", "Windows SHA-256 hash must be exactly 64 hex characters (0-9, a-f).");
     }
     if (sha256Linux.trim() && !SHA256_RE.test(sha256Linux.trim())) {
-      return "هش SHA-256 لینوکس باید دقیقاً ۶۴ کاراکتر هگزادسیمال (0-9 و a-f) باشد.";
+      return tx("هش SHA-256 لینوکس باید دقیقاً ۶۴ کاراکتر هگزادسیمال (0-9 و a-f) باشد.", "Linux SHA-256 hash must be exactly 64 hex characters (0-9, a-f).");
     }
     if (sizeWindows.trim() && !POS_INT_RE.test(sizeWindows.trim())) {
-      return "حجم فایل ویندوز باید عدد صحیح مثبت (بایت) باشد.";
+      return tx("حجم فایل ویندوز باید عدد صحیح مثبت (بایت) باشد.", "Windows file size must be a positive integer (bytes).");
     }
     if (sizeLinux.trim() && !POS_INT_RE.test(sizeLinux.trim())) {
-      return "حجم فایل لینوکس باید عدد صحیح مثبت (بایت) باشد.";
+      return tx("حجم فایل لینوکس باید عدد صحیح مثبت (بایت) باشد.", "Linux file size must be a positive integer (bytes).");
     }
     for (const [p, url] of Object.entries(activeLinks())) {
-      if (!LINK_RE.test(url)) return `لینک ${p} باید با https شروع شود و روی asandesk.ir یا زیردامنه‌هایش باشد.`;
-      if (ps.includes(p as Platform)) return `برای ${p} هم فایل انتخاب کرده‌اید و هم لینک داده‌اید؛ یکی را بردارید.`;
+      if (!LINK_RE.test(url)) return tx(`لینک ${p} باید با https شروع شود و روی asandesk.ir یا زیردامنه‌هایش باشد.`, `${p} URL must start with https and be on asandesk.ir or its subdomains.`);
+      if (ps.includes(p as Platform)) return tx(`برای ${p} هم فایل انتخاب کرده‌اید و هم لینک داده‌اید؛ یکی را بردارید.`, `You provided both a file and a URL for ${p}; remove one.`);
     }
     return "";
   };
@@ -149,7 +151,7 @@ export function ReleaseForm({ existing, onPublished }: { existing: string[]; onP
       reset();
       onPublished(release);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "انتشار ناموفق بود.");
+      setError(e instanceof Error ? e.message : tx("انتشار ناموفق بود.", "Publish failed."));
     } finally {
       setProgress(null);
     }
@@ -165,12 +167,12 @@ export function ReleaseForm({ existing, onPublished }: { existing: string[]; onP
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M12 5v14M5 12h14" />
         </svg>
-        <span className="card-title">انتشار نسخه جدید</span>
+        <span className="card-title">{tx("انتشار نسخه جدید", "Publish new release")}</span>
       </div>
       <div className={s.form}>
         <div className={s.two}>
           <label className={s.field}>
-            <span className={s.label}>شماره نسخه</span>
+            <span className={s.label}>{tx("شماره نسخه", "Version")}</span>
             <input
               dir="ltr"
               className={`${s.input} mono`}
@@ -184,18 +186,18 @@ export function ReleaseForm({ existing, onPublished }: { existing: string[]; onP
             />
           </label>
           <label className={s.field}>
-            <span className={s.label}>تاریخ انتشار</span>
+            <span className={s.label}>{tx("تاریخ انتشار", "Release date")}</span>
             <input className={s.input} value={date} onChange={(e) => setDate(e.target.value)} />
           </label>
         </div>
 
         <div className={s.field}>
-          <span className={s.label}>کانال انتشار</span>
+          <span className={s.label}>{tx("کانال انتشار", "Release channel")}</span>
           <div className={s.bigSeg} style={{ gridTemplateColumns: "1fr 1fr" }}>
             {(
               [
-                ["stable", "پایدار"],
-                ["beta", "بتا"],
+                ["stable", tx("پایدار", "Stable")],
+                ["beta", tx("بتا", "Beta")],
               ] as const
             ).map(([id, label]) => (
               <button key={id} type="button" aria-pressed={channel === id} onClick={() => setChannel(id)}>
@@ -206,7 +208,7 @@ export function ReleaseForm({ existing, onPublished }: { existing: string[]; onP
         </div>
 
         <div className={s.field}>
-          <span className={s.label}>پلتفرم‌ها</span>
+          <span className={s.label}>{tx("پلتفرم‌ها", "Platforms")}</span>
           <div className={s.platforms}>
             {PLATFORMS.map((p) => {
               const on = platforms.includes(p);
@@ -230,7 +232,7 @@ export function ReleaseForm({ existing, onPublished }: { existing: string[]; onP
 
         {platforms.length > 0 && (
           <div className={s.field}>
-            <span className={s.label}>لینک دانلود</span>
+            <span className={s.label}>{tx("لینک دانلود", "Download URL")}</span>
             {platforms.map((p) => (
               <input
                 key={p}
@@ -246,7 +248,10 @@ export function ReleaseForm({ existing, onPublished }: { existing: string[]; onP
               />
             ))}
             <span className={s.hint}>
-              لینک را بدهید تا داشبورد فایل را خودش دانلود کند و نگه دارد؛ همین لینک در update.json می‌آید. اگر لینک ندارید، فایل را پایین‌تر بارگذاری کنید.
+              {tx(
+                "لینک را بدهید تا داشبورد فایل را خودش دانلود کند و نگه دارد؛ همین لینک در update.json می‌آید. اگر لینک ندارید، فایل را پایین‌تر بارگذاری کنید.",
+                "Provide a URL so the dashboard fetches and caches the file; this URL is also placed in update.json. Otherwise upload the file below."
+              )}
             </span>
           </div>
         )}
@@ -254,37 +259,42 @@ export function ReleaseForm({ existing, onPublished }: { existing: string[]; onP
         <div className={s.field}>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <span className={s.label} style={{ flex: 1 }}>
-              انتشار تدریجی
+              {tx("انتشار تدریجی", "Staged rollout")}
             </span>
-            <span style={{ fontSize: 12, color: "var(--faint)" }}>{rollout === 100 ? "همه کاربران" : `${toFa(rollout)}٪ کاربران در ابتدا`}</span>
+            <span style={{ fontSize: 12, color: "var(--faint)" }}>{rollout === 100 ? tx("همه کاربران", "All users") : tx(`${toFa(rollout)}٪ کاربران در ابتدا`, `${rollout}% of users initially`)}</span>
           </div>
           <div className={s.bigSeg} style={{ gridTemplateColumns: "repeat(4,1fr)" }}>
             {[10, 25, 50, 100].map((v) => (
               <button key={v} type="button" aria-pressed={rollout === v} onClick={() => setRollout(v)} style={{ height: 32, fontSize: 13 }}>
-                {toFa(v)}٪
+                {tx(`${toFa(v)}٪`, `${v}%`)}
               </button>
             ))}
           </div>
         </div>
 
         <label className={s.field}>
-          <span className={s.label}>توضیحات تغییرات</span>
+          <span className={s.label}>{tx("توضیحات تغییرات", "Release notes")}</span>
           <textarea
             className={s.textarea}
             rows={5}
-            placeholder="هر تغییر در یک خط…"
+            placeholder={tx("هر تغییر در یک خط…", "One change per line…")}
             value={notes}
             onChange={(e) => {
               setNotes(e.target.value);
               setError("");
             }}
           />
-          <span className={s.hint}>هر خط به‌صورت یک مورد در تاریخچه نمایش داده می‌شود و در release_notes فایل update.json می‌آید.</span>
+          <span className={s.hint}>
+            {tx(
+              "هر خط به‌صورت یک مورد در تاریخچه نمایش داده می‌شود و در release_notes فایل update.json می‌آید.",
+              "Each line appears as a bullet item in release history and in release_notes inside update.json."
+            )}
+          </span>
         </label>
 
         <div className={s.two}>
           <label className={s.field}>
-            <span className={s.label}>شماره بیلد</span>
+            <span className={s.label}>{tx("شماره بیلد", "Build number")}</span>
             <input
               dir="ltr"
               inputMode="numeric"
@@ -298,39 +308,44 @@ export function ReleaseForm({ existing, onPublished }: { existing: string[]; onP
             />
           </label>
           <label className={s.field}>
-            <span className={s.label}>پیام به کاربران</span>
-            <input className={s.input} value={message} maxLength={500} placeholder="اختیاری" onChange={(e) => setMessage(e.target.value)} />
+            <span className={s.label}>{tx("پیام به کاربران", "Message to users")}</span>
+            <input className={s.input} value={message} maxLength={500} placeholder={tx("اختیاری", "Optional")} onChange={(e) => setMessage(e.target.value)} />
           </label>
         </div>
         <div className={s.two}>
           <label className={s.field}>
-            <span className={s.label}>عنوان چیپ نارنجی</span>
-            <input className={s.input} value={noticeTitle} maxLength={60} placeholder="خالی: سرویس در حال تعمیر است" onChange={(e) => setNoticeTitle(e.target.value)} />
-            <span className={s.hint}>متنی که روی خود چیپ نارنجی نوار عنوان نشان داده می‌شود؛ پیام بالا بعد از کلیک دیده می‌شود</span>
+            <span className={s.label}>{tx("عنوان چیپ نارنجی", "Maintenance chip title")}</span>
+            <input className={s.input} value={noticeTitle} maxLength={60} placeholder={tx("خالی: سرویس در حال تعمیر است", "Empty: Service under maintenance")} onChange={(e) => setNoticeTitle(e.target.value)} />
+            <span className={s.hint}>
+              {tx(
+                "متنی که روی خود چیپ نارنجی نوار عنوان نشان داده می‌شود؛ پیام بالا بعد از کلیک دیده می‌شود",
+                "Text shown on the orange titlebar chip; the message above appears when clicked"
+              )}
+            </span>
           </label>
         </div>
         <div className={s.two}>
           <label className={s.field}>
-            <span className={s.label}>لینک کانال بله</span>
+            <span className={s.label}>{tx("لینک کانال بله", "Bale channel URL")}</span>
             <input dir="ltr" className={`${s.input} mono`} value={baleUrl} maxLength={200} placeholder="https://ble.ir/join/…" onChange={(e) => setBaleUrl(e.target.value)} />
-            <span className={s.hint}>اپلیکیشن در ارتباط با ما نشان می‌دهد؛ فقط ble.ir</span>
+            <span className={s.hint}>{tx("اپلیکیشن در ارتباط با ما نشان می‌دهد؛ فقط ble.ir", "Shown in the app's Contact Us section; ble.ir only")}</span>
           </label>
           <label className={s.field}>
-            <span className={s.label}>آیدی بله</span>
-            <input dir="ltr" className={`${s.input} mono`} value={baleId} maxLength={64} placeholder="اختیاری" onChange={(e) => setBaleId(e.target.value)} />
+            <span className={s.label}>{tx("آیدی بله", "Bale ID")}</span>
+            <input dir="ltr" className={`${s.input} mono`} value={baleId} maxLength={64} placeholder={tx("اختیاری", "Optional")} onChange={(e) => setBaleId(e.target.value)} />
           </label>
         </div>
 
         <div className={s.two}>
           <label className={s.field}>
-            <span className={s.label}>SHA-256 ویندوز (اختیاری)</span>
+            <span className={s.label}>{tx("SHA-256 ویندوز (اختیاری)", "Windows SHA-256 (optional)")}</span>
             <input
               dir="ltr"
               className={`${s.input} mono`}
               style={{ fontSize: 12 }}
               value={sha256Windows}
               maxLength={64}
-              placeholder="۶۴ کاراکتر هگز (در صورت آپلود/لینک خودکار پر می‌شود)"
+              placeholder={tx("۶۴ کاراکتر هگز (در صورت آپلود/لینک خودکار پر می‌شود)", "64 hex chars (auto-filled on upload/URL)")}
               onChange={(e) => {
                 setSha256Windows(e.target.value);
                 setError("");
@@ -338,13 +353,13 @@ export function ReleaseForm({ existing, onPublished }: { existing: string[]; onP
             />
           </label>
           <label className={s.field}>
-            <span className={s.label}>حجم فایل ویندوز به بایت (اختیاری)</span>
+            <span className={s.label}>{tx("حجم فایل ویندوز به بایت (اختیاری)", "Windows file size in bytes (optional)")}</span>
             <input
               dir="ltr"
               inputMode="numeric"
               className={`${s.input} mono`}
               value={sizeWindows}
-              placeholder="مثال: 26500000"
+              placeholder={tx("مثال: 26500000", "e.g. 26500000")}
               onChange={(e) => {
                 setSizeWindows(e.target.value);
                 setError("");
@@ -355,14 +370,14 @@ export function ReleaseForm({ existing, onPublished }: { existing: string[]; onP
 
         <div className={s.two}>
           <label className={s.field}>
-            <span className={s.label}>SHA-256 لینوکس (اختیاری)</span>
+            <span className={s.label}>{tx("SHA-256 لینوکس (اختیاری)", "Linux SHA-256 (optional)")}</span>
             <input
               dir="ltr"
               className={`${s.input} mono`}
               style={{ fontSize: 12 }}
               value={sha256Linux}
               maxLength={64}
-              placeholder="۶۴ کاراکتر هگز (در صورت آپلود/لینک خودکار پر می‌شود)"
+              placeholder={tx("۶۴ کاراکتر هگز (در صورت آپلود/لینک خودکار پر می‌شود)", "64 hex chars (auto-filled on upload/URL)")}
               onChange={(e) => {
                 setSha256Linux(e.target.value);
                 setError("");
@@ -370,13 +385,13 @@ export function ReleaseForm({ existing, onPublished }: { existing: string[]; onP
             />
           </label>
           <label className={s.field}>
-            <span className={s.label}>حجم فایل لینوکس به بایت (اختیاری)</span>
+            <span className={s.label}>{tx("حجم فایل لینوکس به بایت (اختیاری)", "Linux file size in bytes (optional)")}</span>
             <input
               dir="ltr"
               inputMode="numeric"
               className={`${s.input} mono`}
               value={sizeLinux}
-              placeholder="مثال: 22100000"
+              placeholder={tx("مثال: 22100000", "e.g. 22100000")}
               onChange={(e) => {
                 setSizeLinux(e.target.value);
                 setError("");
@@ -401,10 +416,12 @@ export function ReleaseForm({ existing, onPublished }: { existing: string[]; onP
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
             <span style={{ fontSize: 13.5, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-              {files.length ? `${files.map((f) => f.name).join("، ")} · ${mbText(totalSize)}` : "بارگذاری فایل نصب"}
+              {files.length ? `${files.map((f) => f.name).join(lang === "en" ? ", " : "، ")} · ${mbText(totalSize)}` : tx("بارگذاری فایل نصب", "Upload installer file")}
             </span>
             <span className={s.hint}>
-              {files.length ? "برای تغییر کلیک کنید" : "اختیاری اگر لینک داده‌اید · exe، dmg، deb یا apk · حداکثر ۵۰۰ مگابایت · یک فایل برای هر پلتفرم"}
+              {files.length
+                ? tx("برای تغییر کلیک کنید", "Click to change")
+                : tx("اختیاری اگر لینک داده‌اید · exe، dmg، deb یا apk · حداکثر ۵۰۰ مگابایت · یک فایل برای هر پلتفرم", "Optional if URL provided · exe, dmg, deb, or apk · max 500 MB · one file per platform")}
             </span>
           </div>
         </label>
@@ -414,8 +431,8 @@ export function ReleaseForm({ existing, onPublished }: { existing: string[]; onP
             <span />
           </span>
           <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-            <span style={{ fontSize: 13.5, fontWeight: 600, color: "var(--text)" }}>به‌روزرسانی اجباری</span>
-            <span className={s.hint}>کاربران تا نصب این نسخه نمی‌توانند متصل شوند</span>
+            <span style={{ fontSize: 13.5, fontWeight: 600, color: "var(--text)" }}>{tx("به‌روزرسانی اجباری", "Mandatory update")}</span>
+            <span className={s.hint}>{tx("کاربران تا نصب این نسخه نمی‌توانند متصل شوند", "Users cannot connect until this version is installed")}</span>
           </span>
         </button>
 
@@ -424,8 +441,8 @@ export function ReleaseForm({ existing, onPublished }: { existing: string[]; onP
             <span />
           </span>
           <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-            <span style={{ fontSize: 13.5, fontWeight: 600, color: "var(--text)" }}>حالت تعمیر</span>
-            <span className={s.hint}>در اپلیکیشن چیپ نارنجی سرویس در حال تعمیر است نشان داده می‌شود</span>
+            <span style={{ fontSize: 13.5, fontWeight: 600, color: "var(--text)" }}>{tx("حالت تعمیر", "Maintenance mode")}</span>
+            <span className={s.hint}>{tx("در اپلیکیشن چیپ نارنجی سرویس در حال تعمیر است نشان داده می‌شود", "Shows the orange service maintenance chip in the app")}</span>
           </span>
         </button>
 
@@ -434,8 +451,8 @@ export function ReleaseForm({ existing, onPublished }: { existing: string[]; onP
             <span />
           </span>
           <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-            <span style={{ fontSize: 13.5, fontWeight: 600, color: "var(--text)" }}>فعال</span>
-            <span className={s.hint}>اگر خاموش باشد اپلیکیشن هیچ اعلانی از این فایل نشان نمی‌دهد</span>
+            <span style={{ fontSize: 13.5, fontWeight: 600, color: "var(--text)" }}>{tx("فعال", "Enabled")}</span>
+            <span className={s.hint}>{tx("اگر خاموش باشد اپلیکیشن هیچ اعلانی از این فایل نشان نمی‌دهد", "If disabled, the app will not show any notification from this file")}</span>
           </span>
         </button>
 
@@ -447,15 +464,15 @@ export function ReleaseForm({ existing, onPublished }: { existing: string[]; onP
             <span style={{ position: "relative" }}>
               {busy
                 ? progress! < 100
-                  ? `در حال بارگذاری… ${toFa(progress!)}٪`
+                  ? tx(`در حال بارگذاری… ${toFa(progress!)}٪`, `Uploading… ${progress!}%`)
                   : hasLinks
-                    ? "در حال دانلود فایل از لینک و ثبت…"
-                    : "در حال ثبت…"
-                : "انتشار نسخه"}
+                    ? tx("در حال دانلود فایل از لینک و ثبت…", "Downloading from URL & publishing…")
+                    : tx("در حال ثبت…", "Publishing…")
+                : tx("انتشار نسخه", "Publish release")}
             </span>
           </button>
           <button type="button" className={s.secondary} onClick={reset} disabled={busy}>
-            پاک کردن
+            {tx("پاک کردن", "Clear")}
           </button>
         </div>
       </div>

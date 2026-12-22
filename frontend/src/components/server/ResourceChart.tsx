@@ -5,6 +5,7 @@ import { useState } from "react";
 import { InfoTip } from "@/components/Tip";
 import { idxFrom, segments, smooth, tipBox } from "@/lib/chart";
 import { toFa } from "@/lib/fa";
+import { useLang } from "@/lib/i18n";
 import type { Point, RangeId } from "@/lib/types";
 
 import s from "./server.module.css";
@@ -14,6 +15,9 @@ const RH = 240;
 const ry = (v: number) => RH - (v / 100) * (RH - 10);
 
 export function ResourceChart({ points, range, scope }: { points: Point[]; range: RangeId; scope: string }) {
+  const { lang, tx } = useLang();
+  const dir = lang === "en" ? "ltr" : "rtl";
+  const displayScope = lang === "en" ? scope.replace(/^همهٔ سرورها/, "All servers") : scope;
   const [selected, setSelected] = useState<MetricId[]>(["cpu", "ram", "net"]);
   const [hover, setHover] = useState<number | null>(null);
   const n = points.length;
@@ -21,7 +25,8 @@ export function ResourceChart({ points, range, scope }: { points: Point[]; range
   const sel = METRICS.filter((m) => selected.includes(m.id));
   const ticks = [0, 1, 2, 3, 4].map((k) => {
     const y = 10 + (k / 4) * (RH - 10);
-    return { y, top: `${(y / RH) * 100}%`, label: `${toFa((100 * (4 - k)) / 4)}٪` };
+    const pct = (100 * (4 - k)) / 4;
+    return { y, top: `${(y / RH) * 100}%`, label: lang === "en" ? `${pct}%` : `${toFa(pct)}٪` };
   });
   const toggle = (id: MetricId) =>
     setSelected((cur) => (cur.includes(id) ? (cur.length > 1 ? cur.filter((x) => x !== id) : cur) : [...cur, id]));
@@ -33,10 +38,15 @@ export function ResourceChart({ points, range, scope }: { points: Point[]; range
       <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
         <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
           <div style={{ fontSize: 15, fontWeight: 700, display: "flex", alignItems: "center", gap: 6 }}>
-            تاریخچه مصرف منابع
-            <InfoTip text="میانگین سرورهای انتخاب‌شده، به درصد از ظرفیت. با دکمه‌های بالای صفحه همهٔ سرورها یا فقط یکی را ببینید." />
+            {tx("تاریخچه مصرف منابع", "Resource Usage History")}
+            <InfoTip
+              text={tx(
+                "میانگین سرورهای انتخاب‌شده، به درصد از ظرفیت. با دکمه‌های بالای صفحه همهٔ سرورها یا فقط یکی را ببینید.",
+                "Average across selected servers as a percentage of capacity. Use the buttons at the top to view all servers or a single one.",
+              )}
+            />
           </div>
-          {scope && <div style={{ fontSize: 12.5, color: "var(--muted)", whiteSpace: "nowrap" }}>{scope}</div>}
+          {displayScope && <div style={{ fontSize: 12.5, color: "var(--muted)", whiteSpace: "nowrap" }}>{displayScope}</div>}
         </div>
         <div style={{ flex: 1 }} />
         <div className={s.chips}>
@@ -45,7 +55,7 @@ export function ResourceChart({ points, range, scope }: { points: Point[]; range
             return (
               <button key={m.id} aria-pressed={on} onClick={() => toggle(m.id)} style={on ? { borderColor: m.c } : undefined}>
                 <span className="dot" style={{ background: on ? m.c : "var(--off)" }} />
-                {m.label}
+                {lang === "en" ? m.labelEn : m.label}
               </button>
             );
           })}
@@ -86,10 +96,10 @@ export function ResourceChart({ points, range, scope }: { points: Point[]; range
                 />
               )),
           )}
-          <div dir="rtl" className={s.warnLabel} style={{ top: `${(ry(80) / RH) * 100}%` }}>
-            آستانه هشدار ۸۰٪
+          <div dir={dir} className={s.warnLabel} style={{ top: `${(ry(80) / RH) * 100}%` }}>
+            {tx("آستانه هشدار ۸۰٪", "80% Warning Threshold")}
           </div>
-          {!hasData && <div className={s.noData}>هنوز داده‌ای در این بازه ثبت نشده</div>}
+          {!hasData && <div className={s.noData}>{tx("هنوز داده‌ای در این بازه ثبت نشده", "No data recorded in this range yet")}</div>}
           {hp && hover != null && (
             <>
               <div className={s.cursor} style={{ left: tipBox(hover, n).left }} />
@@ -103,13 +113,13 @@ export function ResourceChart({ points, range, scope }: { points: Point[]; range
                   />
                 );
               })}
-              <div dir="rtl" className={s.tip} style={{ ...tipBox(hover, n), minWidth: 150 }}>
+              <div dir={dir} className={s.tip} style={{ ...tipBox(hover, n), minWidth: 150 }}>
                 <div className={s.tipTitle}>{tipLabel(hp, range)}</div>
                 {sel.map((m) => (
                   <div key={m.id} className={s.tipRow}>
                     <span className="dot" style={{ background: m.c }} />
-                    <span>{m.label}</span>
-                    <b>{hp[m.id] == null ? "—" : `${toFa(Math.round(hp[m.id]!))}٪`}</b>
+                    <span>{lang === "en" ? m.labelEn : m.label}</span>
+                    <b>{hp[m.id] == null ? "—" : lang === "en" ? `${Math.round(hp[m.id]!)}%` : `${toFa(Math.round(hp[m.id]!))}٪`}</b>
                   </div>
                 ))}
               </div>
@@ -126,7 +136,7 @@ export function ResourceChart({ points, range, scope }: { points: Point[]; range
       </div>
       <div dir="ltr" className={s.xLabels}>
         {xLabels(points, range).map((l, i) => (
-          <span key={i} dir="rtl">
+          <span key={i} dir={dir}>
             {l}
           </span>
         ))}

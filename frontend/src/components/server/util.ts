@@ -1,18 +1,21 @@
-import { dfDay, dfFull, toFa } from "@/lib/fa";
+import { dfDay, dfDayEn, dfFull, toFa } from "@/lib/fa";
+import { getLang } from "@/lib/langState";
 import type { Point, RangeId } from "@/lib/types";
 
-export const RANGES: { id: RangeId; label: string }[] = [
-  { id: "24h", label: "۲۴ ساعت" },
-  { id: "7d", label: "۷ روز" },
-  { id: "30d", label: "۳۰ روز" },
-  { id: "90d", label: "۹۰ روز" },
+const dfFullEn = new Intl.DateTimeFormat("en-US", { weekday: "short", day: "numeric", month: "short" });
+
+export const RANGES: { id: RangeId; label: string; labelEn: string }[] = [
+  { id: "24h", label: "۲۴ ساعت", labelEn: "24h" },
+  { id: "7d", label: "۷ روز", labelEn: "7d" },
+  { id: "30d", label: "۳۰ روز", labelEn: "30d" },
+  { id: "90d", label: "۹۰ روز", labelEn: "90d" },
 ];
 
 export const METRICS = [
-  { id: "cpu", label: "پردازنده", c: "var(--m-cpu)" },
-  { id: "ram", label: "حافظه", c: "var(--m-ram)" },
-  { id: "disk", label: "دیسک", c: "var(--m-disk)" },
-  { id: "net", label: "پهنای باند", c: "var(--m-net)" },
+  { id: "cpu", label: "پردازنده", labelEn: "CPU", c: "var(--m-cpu)" },
+  { id: "ram", label: "حافظه", labelEn: "Memory", c: "var(--m-ram)" },
+  { id: "disk", label: "دیسک", labelEn: "Disk", c: "var(--m-disk)" },
+  { id: "net", label: "پهنای باند", labelEn: "Bandwidth", c: "var(--m-net)" },
 ] as const;
 
 export type MetricId = (typeof METRICS)[number]["id"];
@@ -20,19 +23,26 @@ export type MetricId = (typeof METRICS)[number]["id"];
 /** رنگ نوار مصرف: سبز / زرد بالای ۶۵٪ / قرمز بالای ۸۰٪ */
 export const lvl = (v: number) => (v >= 80 ? "var(--danger)" : v >= 65 ? "var(--warn)" : "var(--ok)");
 
-const hh = (d: Date) => `${toFa(String(d.getHours()).padStart(2, "0"))}:۰۰`;
+const hh = (d: Date) =>
+  getLang() === "en"
+    ? `${String(d.getHours()).padStart(2, "0")}:00`
+    : `${toFa(String(d.getHours()).padStart(2, "0"))}:۰۰`;
 
 export function tipLabel(p: Point, range: RangeId) {
   const t = new Date(p.t);
-  return range === "24h" || range === "7d" ? `${dfDay.format(t)} · ${hh(t)}` : dfFull.format(t);
+  const en = getLang() === "en";
+  const day = en ? dfDayEn.format(t) : dfDay.format(t);
+  const full = en ? dfFullEn.format(t) : dfFull.format(t);
+  return range === "24h" || range === "7d" ? `${day} · ${hh(t)}` : full;
 }
 
 export function xLabels(points: Point[], range: RangeId): string[] {
   const n = points.length;
   if (!n) return [];
+  const en = getLang() === "en";
   return [0, 1, 2, 3, 4, 5].map((k) => {
     const t = new Date(points[Math.round((k / 5) * (n - 1))].t);
-    return range === "24h" ? hh(t) : dfDay.format(t);
+    return range === "24h" ? hh(t) : en ? dfDayEn.format(t) : dfDay.format(t);
   });
 }
 

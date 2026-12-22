@@ -17,6 +17,7 @@ import { type ViewTab, ViewTabs } from "@/components/clients/ViewTabs";
 import { DateRangeBar } from "@/components/DateRangeBar";
 import { fetcher } from "@/lib/api";
 import { fmt, pctText, toFa } from "@/lib/fa";
+import { useLang } from "@/lib/i18n";
 import { type DateRange, defaultDateRange, rangeLabel, rangeQuery } from "@/lib/jalali";
 import { minutesText } from "@/lib/people";
 import type { ClientCharts, ClientList, ClientStats } from "@/lib/types";
@@ -27,6 +28,7 @@ const LIST_ICON = "M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01";
 const CHART_ICON = "M4 20V11M10 20V4M16 20v-6M22 20H2";
 
 function ClientsInner() {
+  const { lang, tx } = useLang();
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -53,8 +55,8 @@ function ClientsInner() {
   const { data: st, mutate: mutateStats } = useSWR<ClientStats>(`/api/clients/stats?${rQuery}`, fetcher, { refreshInterval: 30000, keepPreviousData: true });
 
   const tabs: ViewTab<View>[] = [
-    { id: "list", label: "فهرست کلاینت‌ها", icon: LIST_ICON, count: st?.total },
-    { id: "charts", label: "نمودارها", icon: CHART_ICON },
+    { id: "list", label: tx("فهرست کلاینت‌ها", "Clients List"), icon: LIST_ICON, count: st?.total },
+    { id: "charts", label: tx("نمودارها", "Charts"), icon: CHART_ICON },
   ];
   const setView = (v: View) => router.replace(v === "charts" ? `${pathname}?view=charts` : pathname, { scroll: false });
   const select = (id: string | null) => router.replace(id ? `${pathname}?id=${encodeURIComponent(id)}` : pathname, { scroll: false });
@@ -62,52 +64,67 @@ function ClientsInner() {
 
   const kpis = [
     {
-      label: "کل کلاینت‌ها",
+      label: tx("کل کلاینت‌ها", "Total Clients"),
       value: st ? fmt(st.total) : "—",
-      sub: st ? `${st.legacy ? `${toFa(st.legacy)} قدیمی · ` : ""}+${toFa(st.new_in_range ?? st.new_7d)} نصب جدید (${rLabel})` : "",
+      sub: st
+        ? tx(
+            `${st.legacy ? `${toFa(st.legacy)} قدیمی · ` : ""}+${toFa(st.new_in_range ?? st.new_7d)} نصب جدید (${rLabel})`,
+            `${st.legacy ? `${toFa(st.legacy)} legacy · ` : ""}+${toFa(st.new_in_range ?? st.new_7d)} new installs (${rLabel})`,
+          )
+        : "",
     },
     {
-      label: st?.latest_version ? `آپدیت به ${st.latest_version}` : "آپدیت به نسخه جدید",
+      label: st?.latest_version ? tx(`آپدیت به ${st.latest_version}`, `Updated to ${st.latest_version}`) : tx("آپدیت به نسخه جدید", "Updated to latest"),
       value: st ? fmt(st.updated_to_latest ?? 0) : "—",
       sub: st
         ? st.latest_version
-          ? `${fmt(st.on_latest ?? 0)} کل (${fmt(st.fresh_on_latest ?? 0)} نصب تازه) · +${toFa(st.updated_to_latest_in_range ?? st.updates_in_range ?? 0)} در ${rLabel}`
-          : "هنوز نسخه‌ای منتشر نشده"
+          ? tx(
+              `${fmt(st.on_latest ?? 0)} کل (${fmt(st.fresh_on_latest ?? 0)} نصب تازه) · +${toFa(st.updated_to_latest_in_range ?? st.updates_in_range ?? 0)} در ${rLabel}`,
+              `${fmt(st.on_latest ?? 0)} total (${fmt(st.fresh_on_latest ?? 0)} fresh) · +${toFa(st.updated_to_latest_in_range ?? st.updates_in_range ?? 0)} in ${rLabel}`,
+            )
+          : tx("هنوز نسخه‌ای منتشر نشده", "No version released yet")
         : "",
     },
     {
-      label: "آنلاین هم‌اکنون",
+      label: tx("آنلاین هم‌اکنون", "Online Now"),
       value: st ? fmt(st.online) : "—",
       sub: st
-        ? `از ${fmt(st.active_in_range ?? st.active_30d)} فعال (${rLabel})${st.legacy ? (st.legacy_status_known ? ` · ${toFa(st.online_legacy)} قدیمی آنلاین` : ` · ${toFa(st.legacy)} قدیمی نامشخص`) : ""}`
+        ? tx(
+            `از ${fmt(st.active_in_range ?? st.active_30d)} فعال (${rLabel})${st.legacy ? (st.legacy_status_known ? ` · ${toFa(st.online_legacy)} قدیمی آنلاین` : ` · ${toFa(st.legacy)} قدیمی نامشخص`) : ""}`,
+            `of ${fmt(st.active_in_range ?? st.active_30d)} active (${rLabel})${st.legacy ? (st.legacy_status_known ? ` · ${toFa(st.online_legacy)} legacy online` : ` · ${toFa(st.legacy)} legacy unknown`) : ""}`,
+          )
         : "",
     },
-    { label: "وارد حساب شده", value: st?.logged_share == null ? "—" : pctText(st.logged_share), sub: guest == null ? "بدون داده" : `${pctText(guest)} مهمان بدون ورود` },
     {
-      label: "میانگین اتصال روزانه",
-      value: st?.avg_daily_minutes == null ? "—" : minutesText(st.avg_daily_minutes),
-      sub: `به ازای هر کلاینت فعال (${rLabel})`,
+      label: tx("وارد حساب شده", "Signed In"),
+      value: st?.logged_share == null ? "—" : pctText(st.logged_share),
+      sub: guest == null ? tx("بدون داده", "No data") : tx(`${pctText(guest)} مهمان بدون ورود`, `${pctText(guest)} guest without sign-in`),
     },
-    { label: `نشست‌ها · ${rLabel}`, value: st ? fmt(st.sessions_in_range ?? st.sessions_30d) : "—", sub: "اتصال‌های موفق گزارش‌شده" },
     {
-      label: "پلتفرم غالب",
+      label: tx("میانگین اتصال روزانه", "Avg Daily Connection"),
+      value: st?.avg_daily_minutes == null ? "—" : minutesText(st.avg_daily_minutes),
+      sub: tx(`به ازای هر کلاینت فعال (${rLabel})`, `Per active client (${rLabel})`),
+    },
+    { label: tx(`نشست‌ها · ${rLabel}`, `Sessions · ${rLabel}`), value: st ? fmt(st.sessions_in_range ?? st.sessions_30d) : "—", sub: tx("اتصال‌های موفق گزارش‌شده", "Reported successful connections") },
+    {
+      label: tx("پلتفرم غالب", "Top Platform"),
       value: st?.platforms.length ? st.platforms[0][0] : "—",
-      sub: st?.platforms.length ? st.platforms.map(([p, v]) => `${p} ${pctText(v * 100)}`).join(" · ") : "بدون داده",
+      sub: st?.platforms.length ? st.platforms.map(([p, v]) => `${p} ${pctText(v * 100)}`).join(" · ") : tx("بدون داده", "No data"),
     },
   ];
 
   const rows = list?.results;
   const emptyText =
     st?.total === 0
-      ? "هنوز کلاینتی به پنل گزارش نداده است (راهنما: README، بخش «اتصال کلاینت‌ها»)."
+      ? tx("هنوز کلاینتی به پنل گزارش نداده است (راهنما: README، بخش «اتصال کلاینت‌ها»).", 'No client has reported to the dashboard yet (see README, "Connecting Clients").')
       : activeCount(filters)
-        ? "کلاینتی با این فیلترها پیدا نشد؛ یکی از فیلترها را بردارید."
-        : "کلاینتی با این جستجو پیدا نشد";
+        ? tx("کلاینتی با این فیلترها پیدا نشد؛ یکی از فیلترها را بردارید.", "No clients match these filters; try removing a filter.")
+        : tx("کلاینتی با این جستجو پیدا نشد", "No clients match this search");
   return (
-    <div className={s.page}>
+    <div className={s.page} data-lang={lang}>
       <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-        <div className={s.title}>کلاینت‌ها</div>
-        <div className={s.subtitle}>{view === "charts" ? "نصب‌ها و آپدیت‌ها بر اساس نسخه، پلتفرم و روز" : "فعالیت، مصرف و پشتیبانی هر کلاینت"}</div>
+        <div className={s.title}>{tx("کلاینت‌ها", "Clients")}</div>
+        <div className={s.subtitle}>{view === "charts" ? tx("نصب‌ها و آپدیت‌ها بر اساس نسخه، پلتفرم و روز", "Installs and updates by version, platform, and day") : tx("فعالیت، مصرف و پشتیبانی هر کلاینت", "Activity, usage, and support per client")}</div>
       </div>
       <ViewTabs tabs={tabs} value={view} onChange={setView} />
       <DateRangeBar value={range} onChange={setRange} />
@@ -116,8 +133,8 @@ function ClientsInner() {
       {view === "list" && <div className={s.split}>
         <div className={`card ${s.listCard}`}>
           <div className={s.toolbar}>
-            <SearchBox value={q} onChange={setQ} placeholder="نام، شناسه، ایمیل یا IP…" />
-            <span className={s.toolbarHint}>روی عنوان هر ستون بزنید تا فیلتر و مرتب کنید</span>
+            <SearchBox value={q} onChange={setQ} placeholder={tx("نام، شناسه، ایمیل یا IP…", "Name, ID, email, or IP…")} />
+            <span className={s.toolbarHint}>{tx("روی عنوان هر ستون بزنید تا فیلتر و مرتب کنید", "Click any column header to filter and sort")}</span>
           </div>
           <ActiveFilters chips={chips(filters)} sort={sort} onSort={setSort} filters={filters} onFilters={setFilters} />
           <ClientTable
@@ -138,7 +155,7 @@ function ClientsInner() {
             count={list?.count ?? 0}
             shown={rows?.length ?? 0}
             loading={!list}
-            note={st?.with_open_tickets ? `${toFa(st.with_open_tickets)} کلاینت با بازخورد جدید` : undefined}
+            note={st?.with_open_tickets ? tx(`${toFa(st.with_open_tickets)} کلاینت با بازخورد جدید`, `${toFa(st.with_open_tickets)} clients with new feedback`) : undefined}
             onPage={setPage}
             onPageSize={setPageSize}
           />

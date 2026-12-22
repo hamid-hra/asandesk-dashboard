@@ -1,5 +1,6 @@
 /** تبدیل دقیق تاریخ میلادی و شمسی (الگوریتم بورکوفسکی) و ابزار بازهٔ تاریخ گزارش‌ها */
 import { toFa } from "./fa";
+import { getLang } from "./langState";
 
 export interface DateRange {
   /** YYYY-MM-DD (میلادی برای ارسال به API) */
@@ -189,11 +190,12 @@ export function rangeQuery(range: DateRange): string {
 }
 
 export function rangeLabel(range: DateRange): string {
+  const en = getLang() === "en";
   const days = daysInRange(range);
   const isToday = range.to === todayIso();
-  if (isToday && days === 7) return "۷ روز اخیر";
-  if (isToday && days === 30) return "۳۰ روز اخیر";
-  if (isToday && days === 90) return "۹۰ روز اخیر";
-  if (isToday && days === 365) return "۱ سال اخیر";
-  return `${toFa(isoToJalali(range.from))} تا ${toFa(isoToJalali(range.to))}`;
+  if (isToday && days === 7) return en ? "Last 7 days" : "۷ روز اخیر";
+  if (isToday && days === 30) return en ? "Last 30 days" : "۳۰ روز اخیر";
+  if (isToday && days === 90) return en ? "Last 90 days" : "۹۰ روز اخیر";
+  if (isToday && days === 365) return en ? "Last year" : "۱ سال اخیر";
+  return en ? `${range.from} – ${range.to}` : `${toFa(isoToJalali(range.from))} تا ${toFa(isoToJalali(range.to))}`;
 }

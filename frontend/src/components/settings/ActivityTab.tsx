@@ -6,18 +6,19 @@ import useSWR from "swr";
 import { Icon } from "@/components/Icon";
 import { api, fetcher } from "@/lib/api";
 import { toFa } from "@/lib/fa";
+import { useLang } from "@/lib/i18n";
 import { avatarOf, initialOf, whenText } from "@/lib/people";
-import { ACTIVITY_CATEGORY, jStamp, type ActivityPage, type ActivityRow } from "@/lib/settings";
+import { ACTIVITY_CATEGORY, ACTIVITY_CATEGORY_EN, jStamp, type ActivityPage, type ActivityRow } from "@/lib/settings";
 import { useToast } from "@/lib/toast";
 
 import s from "./settings.module.css";
 import { Empty, ErrorState, errText, I, Skeleton } from "./ui";
 
-const RANGES: [string, string, number][] = [
-  ["all", "همه", -1],
-  ["1", "امروز", 0],
-  ["7", "۷ روز", 6],
-  ["30", "۳۰ روز", 29],
+const RANGES: [string, string, string, number][] = [
+  ["all", "همه", "All", -1],
+  ["1", "امروز", "Today", 0],
+  ["7", "۷ روز", "7 days", 6],
+  ["30", "۳۰ روز", "30 days", 29],
 ];
 
 /** «YYYY-MM-DD» برای چند روز قبل (به وقت مرورگر) */
@@ -29,6 +30,7 @@ function dayString(daysAgo: number): string {
 
 /** لاگ فعالیت‌ها: مالک (و هر کسی که مالک دسترسی داده) کارهای همهٔ کاربران را می‌بیند و می‌تواند روی یک نفر فیلتر کند. */
 export function ActivityTab() {
+  const { lang, tx } = useLang();
   const flash = useToast();
   const [person, setPerson] = useState("");
   const [category, setCategory] = useState("");
@@ -51,7 +53,7 @@ export function ActivityTab() {
     if (category) p.set("category", category);
     if (failedOnly) p.set("ok", "0");
     if (search) p.set("q", search);
-    const days = RANGES.find(([id]) => id === range)?.[2] ?? -1;
+    const days = RANGES.find(([id]) => id === range)?.[3] ?? -1;
     if (days >= 0) p.set("since", dayString(days));
     return p.toString();
   }, [person, category, failedOnly, search, range]);
@@ -86,15 +88,15 @@ export function ActivityTab() {
 
   return (
     <div className="card" style={{ overflow: "visible" }}>
-      <div className={s.people} role="group" aria-label="فیلتر بر اساس فرد">
+      <div className={s.people} role="group" aria-label={tx("فیلتر بر اساس فرد", "Filter by user")}>
         <button className={s.person} aria-pressed={person === ""} onClick={() => setPerson("")}>
-          <span>همهٔ افراد</span>
+          <span>{tx("همهٔ افراد", "All users")}</span>
           <small>{toFa(total)}</small>
         </button>
         {people.map((p) => {
           const [bg, color] = avatarOf(p.username);
           return (
-            <button key={p.username} className={s.person} aria-pressed={person === p.username} onClick={() => setPerson(person === p.username ? "" : p.username)} title={p.exists ? p.username : `${p.username} (حساب حذف شده)`}>
+            <button key={p.username} className={s.person} aria-pressed={person === p.username} onClick={() => setPerson(person === p.username ? "" : p.username)} title={p.exists ? p.username : tx(`${p.username} (حساب حذف شده)`, `${p.username} (deleted account)`)}>
               <span className={s.avatarSm} style={{ background: bg, color }}>{initialOf(p.display_name)}</span>
               <span>{p.display_name}</span>
               <small>{toFa(p.count)}</small>
@@ -106,50 +108,51 @@ export function ActivityTab() {
       <div className={s.toolbar}>
         <label className={s.search}>
           <Icon d={I.search} size={15} />
-          <input value={text} onChange={(e) => setText(e.target.value)} placeholder="جست‌وجو در شرح فعالیت…" aria-label="جست‌وجو در لاگ" />
+          <input value={text} onChange={(e) => setText(e.target.value)} placeholder={tx("جست‌وجو در شرح فعالیت…", "Search activity description…")} aria-label={tx("جست‌وجو در لاگ", "Search log")} />
         </label>
-        <select className={s.select} value={category} onChange={(e) => setCategory(e.target.value)} aria-label="بخش">
-          <option value="">همهٔ بخش‌ها</option>
+        <select className={s.select} value={category} onChange={(e) => setCategory(e.target.value)} aria-label={tx("بخش", "Section")}>
+          <option value="">{tx("همهٔ بخش‌ها", "All sections")}</option>
           {Object.entries(ACTIVITY_CATEGORY).map(([id, [label]]) => (
-            <option key={id} value={id}>{label}</option>
+            <option key={id} value={id}>{lang === "en" ? (ACTIVITY_CATEGORY_EN[id] ?? label) : label}</option>
           ))}
         </select>
         <div className="seg">
-          {RANGES.map(([id, label]) => (
-            <button key={id} aria-pressed={range === id} onClick={() => setRange(id)}>{label}</button>
+          {RANGES.map(([id, label, labelEn]) => (
+            <button key={id} aria-pressed={range === id} onClick={() => setRange(id)}>{lang === "en" ? labelEn : label}</button>
           ))}
         </div>
-        <button className={s.btnGhost} aria-pressed={failedOnly} data-active={failedOnly} onClick={() => setFailedOnly(!failedOnly)} title="فقط ورودهای ناموفق و درخواست‌های ردشده">
-          <Icon d={I.alert} size={15} /> فقط ناموفق‌ها
+        <button className={s.btnGhost} aria-pressed={failedOnly} data-active={failedOnly} onClick={() => setFailedOnly(!failedOnly)} title={tx("فقط ورودهای ناموفق و درخواست‌های ردشده", "Failed logins and rejected requests only")}>
+          <Icon d={I.alert} size={15} /> {tx("فقط ناموفق‌ها", "Failed only")}
         </button>
         <span className={s.spacer} />
-        <button className={s.iconBtn} onClick={() => mutate()} title="تازه‌سازی" aria-label="تازه‌سازی"><Icon d={I.refresh} size={16} /></button>
+        <button className={s.iconBtn} onClick={() => mutate()} title={tx("تازه‌سازی", "Refresh")} aria-label={tx("تازه‌سازی", "Refresh")}><Icon d={I.refresh} size={16} /></button>
       </div>
 
       {rows.length > 0 && (
         <div className={s.acTh}>
-          <span>زمان</span>
-          <span>فرد</span>
-          <span>شرح</span>
-          <span>بخش</span>
+          <span>{tx("زمان", "Time")}</span>
+          <span>{tx("فرد", "User")}</span>
+          <span>{tx("شرح", "Description")}</span>
+          <span>{tx("بخش", "Section")}</span>
           <span>IP</span>
         </div>
       )}
       {rows.map((r) => {
         const [bg, color] = avatarOf(r.username || "?");
         const [label, catBg, catColor] = ACTIVITY_CATEGORY[r.category] ?? ACTIVITY_CATEGORY.other;
+        const catLabel = lang === "en" ? (ACTIVITY_CATEGORY_EN[r.category] ?? ACTIVITY_CATEGORY_EN.other) : label;
         return (
           <div key={r.id} className={s.acRow} data-ok={r.ok}>
             <div className={s.muted} title={jStamp(r.ts)}>{whenText(r.ts)}</div>
-            <button className={s.acWho} onClick={() => setPerson(r.username)} disabled={!r.username} title="فقط فعالیت‌های این فرد">
+            <button className={s.acWho} onClick={() => setPerson(r.username)} disabled={!r.username} title={tx("فقط فعالیت‌های این فرد", "Show only this user's activity")}>
               <span className={s.avatarSm} style={{ background: bg, color }}>{initialOf(r.display_name)}</span>
               <span className={s.acName}>{r.display_name || "—"}</span>
             </button>
             <div className={s.acText}>
               {r.text}
-              {!r.ok && <span className={`${s.badge} ${s.badgeFail}`}>ناموفق</span>}
+              {!r.ok && <span className={`${s.badge} ${s.badgeFail}`}>{tx("ناموفق", "Failed")}</span>}
             </div>
-            <div><span className={s.badge} style={{ background: catBg, color: catColor }}>{label}</span></div>
+            <div><span className={s.badge} style={{ background: catBg, color: catColor }}>{catLabel}</span></div>
             <div className={`${s.muted} mono`} dir="ltr">{r.ip || "—"}</div>
           </div>
         );
@@ -158,14 +161,14 @@ export function ActivityTab() {
       {rows.length === 0 && (
         <Empty
           icon={I.activity}
-          title={filtered ? "موردی پیدا نشد" : "هنوز فعالیتی ثبت نشده"}
-          text={filtered ? "فیلترها را عوض کنید یا پاک کنید." : "ورود به پنل و هر تغییری که کاربران بدهند، از این به بعد اینجا ثبت می‌شود."}
-          action={filtered ? <button className={s.btnGhost} onClick={() => { setPerson(""); setCategory(""); setFailedOnly(false); setText(""); setRange("all"); }}>پاک‌کردن فیلترها</button> : undefined}
+          title={filtered ? tx("موردی پیدا نشد", "No matches found") : tx("هنوز فعالیتی ثبت نشده", "No activity yet")}
+          text={filtered ? tx("فیلترها را عوض کنید یا پاک کنید.", "Adjust or clear the filters.") : tx("ورود به پنل و هر تغییری که کاربران بدهند، از این به بعد اینجا ثبت می‌شود.", "Panel sign-ins and any changes made by users will be logged here.")}
+          action={filtered ? <button className={s.btnGhost} onClick={() => { setPerson(""); setCategory(""); setFailedOnly(false); setText(""); setRange("all"); }}>{tx("پاک‌کردن فیلترها", "Clear filters")}</button> : undefined}
         />
       )}
       {nextId && (
         <div className={s.loadMore}>
-          <button className={s.btnGhost} onClick={loadMore} disabled={loadingMore}>{loadingMore ? "در حال بارگذاری…" : "نمایش فعالیت‌های قدیمی‌تر"}</button>
+          <button className={s.btnGhost} onClick={loadMore} disabled={loadingMore}>{loadingMore ? tx("در حال بارگذاری…", "Loading…") : tx("نمایش فعالیت‌های قدیمی‌تر", "Load older activity")}</button>
         </div>
       )}
     </div>

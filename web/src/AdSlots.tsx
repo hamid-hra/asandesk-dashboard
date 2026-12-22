@@ -65,7 +65,7 @@ function useAdImpression(ad: WebAd | undefined) {
 
 function openAdLink(ad: WebAd, elapsedSec: number) {
   sendEvent(ad.slotId, 'click', elapsedSec);
-  if (!ad.targetUrl) return;
+  if (!ad.targetUrl || !/^https?:\/\//i.test(ad.targetUrl)) return;
   if (ad.openInNewTab) {
     window.open(ad.targetUrl, '_blank', 'noopener,noreferrer');
   } else {
@@ -76,10 +76,11 @@ function openAdLink(ad: WebAd, elapsedSec: number) {
 export function WebAdBanner({ ad, onDismiss }: { ad: WebAd; onDismiss: () => void }) {
   const elapsed = useAdImpression(ad);
   const tone = TONE_COLOR[ad.tone] ?? TONE_COLOR.emerald;
+  const hasImg = Boolean(ad.image);
 
   return (
     <div
-      className={`web-ad-banner${ad.targetUrl ? ' clickable' : ''}`}
+      className={`web-ad-banner${hasImg ? ' has-img' : ''}${ad.targetUrl ? ' clickable' : ''}`}
       style={{ borderColor: tone.accent }}
       onClick={() => ad.targetUrl && openAdLink(ad, elapsed())}
       role={ad.targetUrl ? 'link' : undefined}
@@ -125,10 +126,11 @@ export function WebAdBanner({ ad, onDismiss }: { ad: WebAd; onDismiss: () => voi
 export function WebAdHeroCard({ ad, onDismiss }: { ad: WebAd; onDismiss: () => void }) {
   const elapsed = useAdImpression(ad);
   const tone = TONE_COLOR[ad.tone] ?? TONE_COLOR.emerald;
+  const hasImg = Boolean(ad.image);
 
   return (
     <div
-      className={`web-ad-hero-card${ad.targetUrl ? ' clickable' : ''}`}
+      className={`web-ad-hero-card${hasImg ? ' has-img' : ''}${ad.targetUrl ? ' clickable' : ''}`}
       style={{ borderColor: tone.accent }}
       onClick={() => ad.targetUrl && openAdLink(ad, elapsed())}
       role={ad.targetUrl ? 'link' : undefined}
@@ -167,10 +169,11 @@ export function WebAdHeroCard({ ad, onDismiss }: { ad: WebAd; onDismiss: () => v
 export function WebAdSideCard({ ad, onDismiss }: { ad: WebAd; onDismiss: () => void }) {
   const elapsed = useAdImpression(ad);
   const tone = TONE_COLOR[ad.tone] ?? TONE_COLOR.emerald;
+  const hasImg = Boolean(ad.image);
 
   return (
     <div
-      className={`web-ad-side-card${ad.targetUrl ? ' clickable' : ''}`}
+      className={`web-ad-side-card${hasImg ? ' has-img' : ''}${ad.targetUrl ? ' clickable' : ''}`}
       style={{ borderColor: tone.accent }}
       onClick={() => ad.targetUrl && openAdLink(ad, elapsed())}
       role={ad.targetUrl ? 'link' : undefined}
@@ -209,44 +212,63 @@ export function WebAdSideCard({ ad, onDismiss }: { ad: WebAd; onDismiss: () => v
 export function WebAdStickyBar({ ad, onDismiss }: { ad: WebAd; onDismiss: () => void }) {
   const elapsed = useAdImpression(ad);
   const tone = TONE_COLOR[ad.tone] ?? TONE_COLOR.emerald;
+  const hasImg = Boolean(ad.image);
 
   return (
     <div className="web-ad-sticky-wrap">
       <div
-        className={`web-ad-sticky${ad.targetUrl ? ' clickable' : ''}`}
+        className={`web-ad-sticky${hasImg ? ' has-img' : ''}${ad.targetUrl ? ' clickable' : ''}`}
         style={{ borderColor: tone.accent }}
         onClick={() => ad.targetUrl && openAdLink(ad, elapsed())}
         role={ad.targetUrl ? 'link' : undefined}
       >
         {ad.image ? (
-          <img src={ad.image} alt={ad.title || t('ad_alt')} className="web-ad-img-sticky" />
+          <>
+            <img src={ad.image} alt={ad.title || t('ad_alt')} className="web-ad-img-sticky" />
+            {ad.dismissible && (
+              <button
+                type="button"
+                className="web-ad-close"
+                aria-label={t('ad_close')}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  sendEvent(ad.slotId, 'dismiss', elapsed());
+                  onDismiss();
+                }}
+              >
+                ×
+              </button>
+            )}
+          </>
         ) : (
-          <div className="web-ad-sticky-body">
-            <span className="web-ad-dot" style={{ background: tone.accent }} />
-            <span>{ad.title}</span>
-          </div>
+          <>
+            <div className="web-ad-sticky-body">
+              <span className="web-ad-dot" style={{ background: tone.accent }} />
+              <span>{ad.title}</span>
+            </div>
+            <div className="web-ad-sticky-actions">
+              {ad.ctaText && (
+                <span className="web-ad-cta small" style={{ background: tone.accent }}>
+                  {ad.ctaText}
+                </span>
+              )}
+              {ad.dismissible && (
+                <button
+                  type="button"
+                  className="web-ad-close inline"
+                  aria-label={t('ad_close')}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    sendEvent(ad.slotId, 'dismiss', elapsed());
+                    onDismiss();
+                  }}
+                >
+                  ×
+                </button>
+              )}
+            </div>
+          </>
         )}
-        <div className="web-ad-sticky-actions">
-          {ad.ctaText && (
-            <span className="web-ad-cta small" style={{ background: tone.accent }}>
-              {ad.ctaText}
-            </span>
-          )}
-          {ad.dismissible && (
-            <button
-              type="button"
-              className="web-ad-close inline"
-              aria-label={t('ad_close')}
-              onClick={(e) => {
-                e.stopPropagation();
-                sendEvent(ad.slotId, 'dismiss', elapsed());
-                onDismiss();
-              }}
-            >
-              ×
-            </button>
-          )}
-        </div>
       </div>
     </div>
   );
@@ -255,6 +277,8 @@ export function WebAdStickyBar({ ad, onDismiss }: { ad: WebAd; onDismiss: () => 
 export function WebAdModal({ ad, onDismiss }: { ad: WebAd; onDismiss: () => void }) {
   const elapsed = useAdImpression(ad);
   const tone = TONE_COLOR[ad.tone] ?? TONE_COLOR.emerald;
+  const hasImg = Boolean(ad.image);
+  const hasText = Boolean(ad.title || ad.subtitle || (ad.ctaText && ad.targetUrl));
 
   const handleClose = () => {
     sendEvent(ad.slotId, 'dismiss', elapsed());
@@ -268,7 +292,7 @@ export function WebAdModal({ ad, onDismiss }: { ad: WebAd; onDismiss: () => void
         if (e.target === e.currentTarget && ad.dismissible) handleClose();
       }}
     >
-      <div className="web-ad-modal" style={{ borderColor: tone.accent }}>
+      <div className={`web-ad-modal${hasImg ? ' has-img' : ''}`} style={{ borderColor: tone.accent }}>
         {ad.dismissible && (
           <button type="button" className="web-ad-close" aria-label={t('ad_close')} onClick={handleClose}>
             ×
@@ -286,28 +310,32 @@ export function WebAdModal({ ad, onDismiss }: { ad: WebAd; onDismiss: () => void
             <Icon name="shield" size={28} />
           </span>
         )}
-        {ad.title && <h3>{ad.title}</h3>}
-        {ad.subtitle && <p>{ad.subtitle}</p>}
-        <div className="web-ad-modal-actions">
-          {ad.ctaText && ad.targetUrl && (
-            <button
-              type="button"
-              className="web-ad-cta"
-              style={{ background: tone.accent, border: 0 }}
-              onClick={() => {
-                openAdLink(ad, elapsed());
-                onDismiss();
-              }}
-            >
-              {ad.ctaText}
-            </button>
-          )}
-          {ad.dismissible && (
-            <button type="button" className="btn small" onClick={handleClose}>
-              {t('ad_close')}
-            </button>
-          )}
-        </div>
+        {(!hasImg || hasText) && (
+          <div className="web-ad-modal-body">
+            {ad.title && <h3>{ad.title}</h3>}
+            {ad.subtitle && <p>{ad.subtitle}</p>}
+            <div className="web-ad-modal-actions">
+              {ad.ctaText && ad.targetUrl && (
+                <button
+                  type="button"
+                  className="web-ad-cta"
+                  style={{ background: tone.accent, border: 0 }}
+                  onClick={() => {
+                    openAdLink(ad, elapsed());
+                    onDismiss();
+                  }}
+                >
+                  {ad.ctaText}
+                </button>
+              )}
+              {ad.dismissible && (
+                <button type="button" className="btn small" onClick={handleClose}>
+                  {t('ad_close')}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

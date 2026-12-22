@@ -1,5 +1,8 @@
+"use client";
+
 import { polar } from "@/lib/chart";
 import { pctText } from "@/lib/fa";
+import { useLang } from "@/lib/i18n";
 
 import s from "./charts.module.css";
 
@@ -10,12 +13,13 @@ const CX = 150;
 
 /** گیج با خط‌های ریز دور یک کمان: خط‌های روشن تا مقدار، و یک خط بلند سفید روی خود مقدار. */
 export function TickGauge({ value, label, sub }: { value: number | null; label: string; sub?: React.ReactNode }) {
+  const { tx } = useLang();
   const v = value == null ? 0 : Math.max(0, Math.min(100, value));
   const lit = Math.round((TICKS - 1) * (v / 100));
   const needle = START + SWEEP * (v / 100);
   return (
     <div className={s.gauge}>
-      <svg viewBox="0 0 300 260" className={s.gaugeSvg} role="img" aria-label={`${label}: ${value == null ? "بدون داده" : pctText(v, 1)}`}>
+      <svg viewBox="0 0 300 260" className={s.gaugeSvg} role="img" aria-label={`${label}: ${value == null ? tx("بدون داده", "No data") : pctText(v, 1)}`}>
         {Array.from({ length: TICKS }, (_, i) => {
           const a = START + (SWEEP * i) / (TICKS - 1);
           const [x1, y1] = polar(CX, CX - 10, 82, a);

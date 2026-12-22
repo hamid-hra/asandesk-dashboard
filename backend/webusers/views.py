@@ -458,15 +458,38 @@ def verify_bale_confirm(request, data, session):
 
 
 @web_view(("POST",))
+def delete_account_otp(request, data, session):
+    """ارسال کد تایید بله برای احراز هویت پیش از پاک کردن حساب کاربری."""
+    user = session.user
+    if not user.phone:
+        return error("برای این حساب شمارهٔ موبایل ثبت نشده است.", 400, code="no_phone")
+    if not within_limit("webotp_ip", request, 20, 3600):
+        return error("درخواست‌های کد تایید بیش از حد مجاز است. کمی بعد دوباره امتحان کنید.", 429)
+    if not within_limit(f"webotp_ph:{user.phone}", request, 6, 3600):
+        return error("تعداد ارسال کد برای این شماره بیش از حد مجاز است. کمی بعد دوباره امتحان کنید.", 429)
+    try:
+        _, resend_after = issue_otp(OtpPurpose.DELETE, user.phone, user=user)
+    except BaleError as exc:
+        code = "not_on_bale" if exc.not_on_bale else "bale_error"
+        return error(exc.message, exc.status, code=code)
+    return JsonResponse({"ok": True, "resend_after": resend_after, "masked_phone": mask_phone(user.phone)})
+
+
+@web_view(("POST",))
 def delete_account(request, data, session):
-    """پاک کردن حساب کاربری توسط خود کاربر؛ شماره و ایمیل آن تا ۱۴ روز امکان ثبت‌نام مجدد ندارند."""
+    """پاک کردن حساب کاربری توسط خود کاربر؛ با احراز هویت بله (در صورت تایید بله) یا رمز عبور."""
     if not within_limit("webdel", request, 5, 3600):
         return error("تلاش بیش از حد؛ کمی بعد دوباره امتحان کنید.", 429)
     user = session.user
-    password = data.get("password")
-    if not isinstance(password, str) or not password or not user.check_password(password):
-        msg = "رمز عبور اشتباه است."
-        return error(msg, 400, fields={"password": msg})
+    if user.bale_verified and user.phone:
+        _, otp_err = verify_otp(OtpPurpose.DELETE, user.phone, data.get("code"), user=user)
+        if otp_err:
+            return error(otp_err, 400, fields={"code": otp_err})
+    else:
+        password = data.get("password")
+        if not isinstance(password, str) or not password or not user.check_password(password):
+            msg = "رمز عبور اشتباه است."
+            return error(msg, 400, fields={"password": msg})
     now = timezone.now()
     cooldown_days = max(1, int(settings.WEB_DELETE_COOLDOWN_DAYS))
     with transaction.atomic():

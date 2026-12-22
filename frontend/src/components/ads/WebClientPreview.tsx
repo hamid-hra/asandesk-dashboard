@@ -246,19 +246,19 @@ export function WebClientPreview({
               </div>
             </div>
 
-            {/* جایگاه ۲: کارت کنار کد — 300×140 px */}
+            {/* جایگاه ۲: کارت کنار کد — 390×180 px */}
             <div className={s.wHeroAdWrap}>
               <AdSlotBox
                 slot={AD_SLOTS["slot-2"]}
                 selected={selectedSlot === "slot-2"}
-                className={s.slotHeroCard}
+                className={`${s.slotHeroCard}${b2.hasBanner && img2 ? ` ${s.slotHasImg}` : ""}`}
                 actions={slotActions}
               >
                 {!b2.hasBanner ? (
                   renderEmptySlot("slot-2")
                 ) : img2 ? (
                   /* eslint-disable-next-line @next/next/no-img-element */
-                  <img src={img2} alt={b2.title || "بنر جایگاه ۲"} className={s.slotImgFill} style={{ opacity: b2.enabled ? 1 : 0.55 }} />
+                  <img src={img2} alt={b2.title || "Ad slot 2"} className={s.slotImgFill} style={{ opacity: b2.enabled ? 1 : 0.55 }} />
                 ) : (
                   <div style={{ display: "flex", alignItems: "flex-end", gap: 12, width: "100%", opacity: b2.enabled ? 1 : 0.55 }}>
                     <span className={s.slotHeroCardIcon} style={{ background: TONE_PALETTE[b2.tone].soft, color: TONE_PALETTE[b2.tone].accent }}>
@@ -278,14 +278,14 @@ export function WebClientPreview({
           <AdSlotBox
             slot={AD_SLOTS["slot-1"]}
             selected={selectedSlot === "slot-1"}
-            className={s.slotBanner}
+            className={`${s.slotBanner}${b1.hasBanner && img1 ? ` ${s.slotHasImg}` : ""}`}
             actions={slotActions}
           >
             {!b1.hasBanner ? (
               renderEmptySlot("slot-1")
             ) : img1 ? (
               /* eslint-disable-next-line @next/next/no-img-element */
-              <img src={img1} alt={b1.title || "بنر جایگاه ۱"} className={s.slotImgWide} style={{ opacity: b1.enabled ? 1 : 0.55 }} />
+              <img src={img1} alt={b1.title || "Ad slot 1"} className={s.slotImgWide} style={{ opacity: b1.enabled ? 1 : 0.55 }} />
             ) : (
               <>
                 <div className={s.slotBannerBody} style={{ opacity: b1.enabled ? 1 : 0.55 }}>
@@ -353,14 +353,14 @@ export function WebClientPreview({
                 <AdSlotBox
                   slot={AD_SLOTS["slot-3"]}
                   selected={selectedSlot === "slot-3"}
-                  className={s.slotSideCard}
+                  className={`${s.slotSideCard}${b3.hasBanner && img3 ? ` ${s.slotHasImg}` : ""}`}
                   actions={slotActions}
                 >
                   {!b3.hasBanner ? (
                     renderEmptySlot("slot-3")
                   ) : img3 ? (
                     /* eslint-disable-next-line @next/next/no-img-element */
-                    <img src={img3} alt={b3.title || "بنر جایگاه ۳"} className={s.slotImgFill} style={{ opacity: b3.enabled ? 1 : 0.55 }} />
+                    <img src={img3} alt={b3.title || "Ad slot 3"} className={s.slotImgSide} style={{ opacity: b3.enabled ? 1 : 0.55 }} />
                   ) : (
                     <div style={{ display: "flex", alignItems: "flex-end", gap: 12, width: "100%", opacity: b3.enabled ? 1 : 0.55 }}>
                       <span className={s.slotSideIcon} style={{ background: TONE_PALETTE[b3.tone].soft, color: TONE_PALETTE[b3.tone].accent }}>
@@ -469,15 +469,15 @@ export function WebClientPreview({
           <AdSlotBox
             slot={AD_SLOTS["slot-4"]}
             selected={selectedSlot === "slot-4"}
-            className={s.slotStickyBar}
-            inlineBadge
+            className={`${s.slotStickyBar}${b4.hasBanner && img4 ? ` ${s.slotHasImg}` : ""}`}
+            inlineBadge={!(b4.hasBanner && img4)}
             actions={slotActions}
           >
             {!b4.hasBanner ? (
               renderEmptySlot("slot-4")
             ) : img4 ? (
               /* eslint-disable-next-line @next/next/no-img-element */
-              <img src={img4} alt={b4.title || "بنر جایگاه ۴"} className={s.slotImgSticky} style={{ opacity: b4.enabled ? 1 : 0.55 }} />
+              <img src={img4} alt={b4.title || "Ad slot 4"} className={s.slotImgSticky} style={{ opacity: b4.enabled ? 1 : 0.55 }} />
             ) : (
               <div className={s.slotStickyBody} style={{ opacity: b4.enabled ? 1 : 0.55 }}>
                 <WebIcon name="megaphone" size={18} style={{ color: TONE_PALETTE[b4.tone].accent }} />

@@ -1,14 +1,17 @@
+"use client";
+
 import { fmt, pctText, toFa } from "@/lib/fa";
+import { useLang } from "@/lib/i18n";
 import type { ServerRow, ServerStatus } from "@/lib/types";
 
 import s from "./server.module.css";
 import { lvl } from "./util";
 
-const ST: Record<ServerStatus, [string, string, string]> = {
-  ok: ["عملیاتی", "var(--accent-soft)", "var(--accent-strong)"],
-  high: ["بار بالا", "var(--warn-soft)", "var(--warn-text)"],
-  maint: ["نگهداری", "var(--info-soft)", "var(--info-text)"],
-  offline: ["قطع", "var(--danger-soft)", "var(--danger-strong)"],
+const ST: Record<ServerStatus, [string, string, string, string]> = {
+  ok: ["عملیاتی", "Operational", "var(--accent-soft)", "var(--accent-strong)"],
+  high: ["بار بالا", "High Load", "var(--warn-soft)", "var(--warn-text)"],
+  maint: ["نگهداری", "Maintenance", "var(--info-soft)", "var(--info-text)"],
+  offline: ["قطع", "Offline", "var(--danger-soft)", "var(--danger-strong)"],
 };
 
 function Meter({ v }: { v: number | null }) {
@@ -23,41 +26,42 @@ function Meter({ v }: { v: number | null }) {
 }
 
 export function ServersTable({ servers }: { servers: ServerRow[] }) {
+  const { lang, tx } = useLang();
   const totalConns = servers.reduce((a, x) => a + (x.conns ?? 0), 0);
   return (
     <div className="card" style={{ overflow: "hidden" }}>
       <div className="card-head">
         <div className="card-title" style={{ flex: 1 }}>
-          سرورها
+          {tx("سرورها", "Servers")}
         </div>
         <span style={{ fontSize: 12.5, color: "var(--muted)", whiteSpace: "nowrap" }}>
-          {toFa(servers.length)} سرور · {fmt(totalConns)} کانکشن
+          {tx(`${toFa(servers.length)} سرور · ${fmt(totalConns)} کانکشن`, `${toFa(servers.length)} servers · ${fmt(totalConns)} connections`)}
         </span>
       </div>
       <div className={s.tableWrap}>
         <div className={s.table}>
           <div className={`${s.tr} ${s.th}`}>
-            <span>سرور</span>
-            <span>منطقه</span>
-            <span>وضعیت</span>
+            <span>{tx("سرور", "Server")}</span>
+            <span>{tx("منطقه", "Region")}</span>
+            <span>{tx("وضعیت", "Status")}</span>
             <span>CPU</span>
             <span>RAM</span>
-            <span>کانکشن</span>
-            <span>تأخیر</span>
+            <span>{tx("کانکشن", "Connections")}</span>
+            <span>{tx("تأخیر", "Latency")}</span>
           </div>
           {servers.map((x) => {
-            const [label, bg, color] = ST[x.status];
+            const [labelFa, labelEn, bg, color] = ST[x.status];
             return (
               <div key={x.id} className={s.tr}>
                 <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
                   <span style={{ fontWeight: 600 }}>{x.name}</span>
-                  <span dir="ltr" className="mono" style={{ fontSize: 11.5, fontWeight: 500, lineHeight: 1.2, color: "var(--faint)", textAlign: "right" }}>
+                  <span dir="ltr" className="mono" style={{ fontSize: 11.5, fontWeight: 500, lineHeight: 1.2, color: "var(--faint)", textAlign: lang === "en" ? "left" : "right" }}>
                     {x.ip || "—"}
                   </span>
                 </div>
                 <span style={{ color: "var(--text-2)" }}>{x.region || "—"}</span>
                 <span className={s.status} style={{ background: bg, color }}>
-                  {label}
+                  {lang === "en" ? labelEn : labelFa}
                 </span>
                 <Meter v={x.cpu} />
                 <Meter v={x.ram} />
@@ -66,7 +70,7 @@ export function ServersTable({ servers }: { servers: ServerRow[] }) {
               </div>
             );
           })}
-          {!servers.length && <div className="empty">هنوز سروری ثبت نشده است.</div>}
+          {!servers.length && <div className="empty">{tx("هنوز سروری ثبت نشده است.", "No servers registered yet.")}</div>}
         </div>
       </div>
     </div>

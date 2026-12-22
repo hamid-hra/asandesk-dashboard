@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { idxFrom, niceMax, segments, smooth, tipBox } from "@/lib/chart";
 import { deltaText, fmt, toFa } from "@/lib/fa";
+import { useLang } from "@/lib/i18n";
 import type { Point, RangeId } from "@/lib/types";
 
 import s from "./server.module.css";
@@ -16,6 +17,8 @@ const tickLabel = (v: number) =>
   v >= 1000 ? toFa((v / 1000).toFixed(v % 1000 ? 1 : 0)) + "K" : toFa(Number.isInteger(v) ? v : v.toFixed(1));
 
 export function ConnChart({ points, range, connNow }: { points: Point[]; range: RangeId; connNow: number | null }) {
+  const { lang, tx } = useLang();
+  const dir = lang === "en" ? "ltr" : "rtl";
   const [hover, setHover] = useState<number | null>(null);
   const n = points.length;
   const conn = points.map((p) => p.conn);
@@ -42,7 +45,7 @@ export function ConnChart({ points, range, connNow }: { points: Point[]; range: 
     <div className={`card ${s.chartCard}`} style={{ flex: "1 1 520px" }}>
       <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
         <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-          <div style={{ fontSize: 14, color: "var(--muted)" }}>کانکشن‌های همزمان</div>
+          <div style={{ fontSize: 14, color: "var(--muted)" }}>{tx("کانکشن‌های همزمان", "Concurrent Connections")}</div>
           <div style={{ display: "flex", alignItems: "baseline", gap: "4px 10px", flexWrap: "wrap" }}>
             <span style={{ fontSize: 30, fontWeight: 700 }}>{now == null ? "—" : fmt(now)}</span>
             <span
@@ -53,19 +56,19 @@ export function ConnChart({ points, range, connNow }: { points: Point[]; range: 
                 color: cd == null ? "var(--faint)" : cd >= 0 ? "var(--accent)" : "var(--danger-text)",
               }}
             >
-              {cd == null ? "داده کافی برای مقایسه نیست" : `${deltaText(cd)} نسبت به ابتدای بازه`}
+              {cd == null ? tx("داده کافی برای مقایسه نیست", "Not enough data to compare") : tx(`${deltaText(cd)} نسبت به ابتدای بازه`, `${deltaText(cd)} vs. start of range`)}
             </span>
           </div>
         </div>
         <div style={{ flex: 1 }} />
         <div className={s.legend}>
-          <div title="اتصال‌های TCP برقرار روی سرورها، از agent">
+          <div title={tx("اتصال‌های TCP برقرار روی سرورها، از agent", "Established TCP connections on servers, reported by agent")}>
             <span style={{ background: "var(--ok)" }} />
-            اتصال همزمان
+            {tx("اتصال همزمان", "Concurrent")}
           </div>
-          <div title="درخواست‌هایی که به احراز هویت نرسیدند (ناموفق یا لغو شده)، در هر بازهٔ نمودار">
+          <div title={tx("درخواست‌هایی که به احراز هویت نرسیدند (ناموفق یا لغو شده)، در هر بازهٔ نمودار", "Requests that did not complete authentication (failed or cancelled) per chart bucket")}>
             <span style={{ background: "var(--danger)" }} />
-            درخواست بی‌نتیجه
+            {tx("درخواست بی‌نتیجه", "Unsuccessful")}
           </div>
         </div>
       </div>
@@ -117,7 +120,7 @@ export function ConnChart({ points, range, connNow }: { points: Point[]; range: 
                 style={{ width: 7, height: 7, background: "var(--ok)", left: `${seg[0][0] / 10}%`, top: `${(seg[0][1] / H) * 100}%` }}
               />
             ))}
-          {count === 0 && <div className={s.noData}>هنوز داده‌ای در این بازه ثبت نشده</div>}
+          {count === 0 && <div className={s.noData}>{tx("هنوز داده‌ای در این بازه ثبت نشده", "No data recorded in this range yet")}</div>}
           {hp && hover != null && (
             <>
               <div className={s.cursor} style={{ left: tipBox(hover, n).left }} />
@@ -133,21 +136,21 @@ export function ConnChart({ points, range, connNow }: { points: Point[]; range: 
                   style={{ width: 9, height: 9, border: "2px solid var(--danger)", left: tipBox(hover, n).left, top: `${(cy(hp.fail) / H) * 100}%` }}
                 />
               )}
-              <div dir="rtl" className={s.tip} style={tipBox(hover, n)}>
+              <div dir={dir} className={s.tip} style={tipBox(hover, n)}>
                 <div className={s.tipTitle}>{tipLabel(hp, range)}</div>
                 <div className={s.tipRow}>
                   <span className="dot" style={{ background: "var(--ok)" }} />
-                  <span>اتصال همزمان</span>
+                  <span>{tx("اتصال همزمان", "Concurrent")}</span>
                   <b>{hp.conn == null ? "—" : fmt(hp.conn)}</b>
                 </div>
                 <div className={s.tipRow}>
                   <span className="dot" style={{ background: "var(--off)" }} />
-                  <span>درخواست اتصال</span>
+                  <span>{tx("درخواست اتصال", "Requests")}</span>
                   <b>{fmt(hp.req)}</b>
                 </div>
                 <div className={s.tipRow}>
                   <span className="dot" style={{ background: "var(--danger)" }} />
-                  <span>بی‌نتیجه</span>
+                  <span>{tx("بی‌نتیجه", "Unsuccessful")}</span>
                   <b>{fmt(hp.fail)}</b>
                 </div>
               </div>
@@ -164,7 +167,7 @@ export function ConnChart({ points, range, connNow }: { points: Point[]; range: 
       </div>
       <div dir="ltr" className={s.xLabels}>
         {xLabels(points, range).map((l, i) => (
-          <span key={i} dir="rtl">
+          <span key={i} dir={dir}>
             {l}
           </span>
         ))}

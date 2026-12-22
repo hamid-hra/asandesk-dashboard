@@ -7,6 +7,7 @@ import useSWR from "swr";
 import { Icon } from "@/components/Icon";
 import { api, fetcher } from "@/lib/api";
 import { toFa } from "@/lib/fa";
+import { useLang } from "@/lib/i18n";
 import { agoText } from "@/lib/people";
 import type { Notice, NoticeInbox, NoticeKind } from "@/lib/types";
 
@@ -15,7 +16,9 @@ import s from "./Notices.module.css";
 export const INBOX_KEY = "/api/notices";
 
 const KIND_LABEL: Record<NoticeKind, string> = { info: "اطلاعیه", update: "به‌روزرسانی پنل", warning: "هشدار" };
+const KIND_LABEL_EN: Record<NoticeKind, string> = { info: "Notice", update: "Panel Update", warning: "Warning" };
 const ITEM_KIND: Record<string, string> = { new: "جدید", change: "تغییر", fix: "رفع اشکال" };
+const ITEM_KIND_EN: Record<string, string> = { new: "New", change: "Changed", fix: "Fixed" };
 const KIND_ICON: Record<NoticeKind, string> = {
   info: "M12 8h.01M11 12h1v5h1M12 21a9 9 0 100-18 9 9 0 000 18z",
   update: "M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5",
@@ -37,6 +40,7 @@ async function markRead(id: number) {
 
 /** متن و فهرست تغییرات یک اعلان (در پنجره و در منوی زنگوله) */
 export function NoticeBody({ n, compact }: { n: Notice; compact?: boolean }) {
+  const { lang, tx } = useLang();
   return (
     <>
       {n.body && <p className={s.body}>{n.body}</p>}
@@ -44,11 +48,15 @@ export function NoticeBody({ n, compact }: { n: Notice; compact?: boolean }) {
         <ul className={s.items} data-compact={compact}>
           {(compact ? n.items.slice(0, 3) : n.items).map(([kind, text], i) => (
             <li key={i}>
-              <span className={s.itemKind} data-kind={kind}>{ITEM_KIND[kind] ?? kind}</span>
+              <span className={s.itemKind} data-kind={kind}>
+                {lang === "en" ? (ITEM_KIND_EN[kind] ?? kind) : (ITEM_KIND[kind] ?? kind)}
+              </span>
               <span>{text}</span>
             </li>
           ))}
-          {compact && n.items.length > 3 && <li className={s.more}>و {toFa(n.items.length - 3)} مورد دیگر…</li>}
+          {compact && n.items.length > 3 && (
+            <li className={s.more}>{tx(`و ${toFa(n.items.length - 3)} مورد دیگر…`, `and ${n.items.length - 3} more…`)}</li>
+          )}
         </ul>
       )}
     </>
@@ -60,6 +68,7 @@ export function NoticeBody({ n, compact }: { n: Notice; compact?: boolean }) {
  * در هر بار باز شدن پنل فقط اعلان‌هایی که هنوز رد نشده‌اند می‌آیند.
  */
 export function NoticePopup() {
+  const { lang, tx } = useLang();
   const { data, mutate } = useInbox();
   const [dismissed, setDismissed] = useState<number[]>([]);
   const queue = (data?.results ?? []).filter((n) => n.popup && !n.read && !dismissed.includes(n.id)).reverse(); // قدیمی‌تر اول
@@ -85,19 +94,19 @@ export function NoticePopup() {
           </span>
           <div className={s.dlgTitle}>
             <small>
-              {KIND_LABEL[n.kind]}
-              {n.by && ` · از طرف ${n.by}`} · {agoText(n.created_at)}
+              {lang === "en" ? KIND_LABEL_EN[n.kind] : KIND_LABEL[n.kind]}
+              {n.by && tx(` · از طرف ${n.by}`, ` · by ${n.by}`)} · {agoText(n.created_at)}
             </small>
             <b id={`notice-${n.id}`}>{n.title}</b>
           </div>
-          {queue.length > 1 && <span className={s.counter}>{toFa(1)} از {toFa(queue.length)}</span>}
+          {queue.length > 1 && <span className={s.counter}>{tx(`${toFa(1)} از ${toFa(queue.length)}`, `1 of ${queue.length}`)}</span>}
         </div>
         <div className={s.dlgBody}>
           <NoticeBody n={n} />
         </div>
         <div className={s.dlgFoot}>
           <button ref={ok} className={s.okBtn} onClick={dismiss} onKeyDown={(e) => e.key === "Escape" && dismiss()}>
-            {queue.length > 1 ? "متوجه شدم، بعدی" : "متوجه شدم"}
+            {queue.length > 1 ? tx("متوجه شدم، بعدی", "Got it, next") : tx("متوجه شدم", "Got it")}
           </button>
         </div>
       </div>
@@ -107,6 +116,7 @@ export function NoticePopup() {
 
 /** زنگولهٔ نوار بالا: اعلان‌های پنل و میان‌بر هشدارهای تأییدنشدهٔ سرور */
 export function NoticeBell({ alerts }: { alerts: number }) {
+  const { lang, tx } = useLang();
   const { data, mutate } = useInbox();
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState<number | null>(null);
@@ -143,33 +153,33 @@ export function NoticeBell({ alerts }: { alerts: number }) {
     }
   };
 
-  const label = unread ? `اعلان‌ها — ${toFa(unread)} خوانده‌نشده` : "اعلان‌ها";
+  const label = unread ? tx(`اعلان‌ها — ${toFa(unread)} خوانده‌نشده`, `Notifications — ${unread} unread`) : tx("اعلان‌ها", "Notifications");
   return (
     <div className={s.bellWrap} ref={ref}>
       <button className={s.bell} onClick={() => setOpen((v) => !v)} aria-label={label} title={label} aria-expanded={open} aria-haspopup="dialog">
         <Icon d={BELL} />
-        {unread > 0 ? <span className={s.count}>{unread > 9 ? "۹+" : toFa(unread)}</span> : alerts > 0 && <span className={s.dot} />}
+        {unread > 0 ? <span className={s.count}>{unread > 9 ? tx("۹+", "9+") : toFa(unread)}</span> : alerts > 0 && <span className={s.dot} />}
       </button>
       {open && (
-        <div className={s.panel} role="dialog" aria-label="اعلان‌ها">
+        <div className={s.panel} role="dialog" aria-label={tx("اعلان‌ها", "Notifications")}>
           <div className={s.panelHead}>
-            <b>اعلان‌ها</b>
+            <b>{tx("اعلان‌ها", "Notifications")}</b>
             {unread > 0 && (
               <button className={s.linkBtn} onClick={readAll}>
-                همه خوانده شد
+                {tx("همه خوانده شد", "Mark all read")}
               </button>
             )}
           </div>
           {alerts > 0 && (
             <Link href="/server#alerts" className={s.alertRow} onClick={() => setOpen(false)}>
               <Icon d={KIND_ICON.warning} size={16} />
-              <span>{toFa(alerts)} هشدار سرور تأیید نشده</span>
-              <span className={s.arrow}>←</span>
+              <span>{tx(`${toFa(alerts)} هشدار سرور تأیید نشده`, `${alerts} unacknowledged server ${alerts === 1 ? "alert" : "alerts"}`)}</span>
+              <span className={s.arrow}>{lang === "en" ? "→" : "←"}</span>
             </Link>
           )}
           <div className={s.list}>
-            {!data && <div className={s.empty}>در حال بارگذاری…</div>}
-            {data && data.results.length === 0 && <div className={s.empty}>اعلانی ندارید.</div>}
+            {!data && <div className={s.empty}>{tx("در حال بارگذاری…", "Loading…")}</div>}
+            {data && data.results.length === 0 && <div className={s.empty}>{tx("اعلانی ندارید.", "No notifications.")}</div>}
             {data?.results.map((n) => (
               <div key={n.id} className={s.item} data-unread={!n.read}>
                 <button className={s.itemHead} aria-expanded={expanded === n.id} onClick={() => toggle(n)}>
@@ -179,11 +189,11 @@ export function NoticeBell({ alerts }: { alerts: number }) {
                   <span className={s.itemText}>
                     <b>{n.title}</b>
                     <small>
-                      {KIND_LABEL[n.kind]} · {agoText(n.created_at)}
+                      {lang === "en" ? KIND_LABEL_EN[n.kind] : KIND_LABEL[n.kind]} · {agoText(n.created_at)}
                       {n.by && ` · ${n.by}`}
                     </small>
                   </span>
-                  {!n.read && <span className={s.unreadDot} aria-label="خوانده‌نشده" />}
+                  {!n.read && <span className={s.unreadDot} aria-label={tx("خوانده‌نشده", "Unread")} />}
                 </button>
                 {expanded === n.id && (n.body || n.items.length > 0) && (
                   <div className={s.itemBody}>

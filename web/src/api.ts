@@ -96,6 +96,9 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   return data as T;
 }
 
+const reqDeleteOtp = () =>
+  call<{ ok: boolean; resend_after: number; masked_phone: string }>('POST', 'me/delete/otp', {});
+
 export const api = {
   config: () => call<WebConfig>('GET', 'config'),
   me: () => call<{ user: Me }>('GET', 'me').then((r) => r.user),
@@ -121,7 +124,9 @@ export const api = {
     ),
   verifyBaleConfirm: (code: string, phone?: string) =>
     call<{ user: Me }>('POST', 'verify/bale/confirm', phone ? { phone, code } : { code }).then((r) => r.user),
-  deleteAccount: (password: string) => call<{ ok: boolean; cooldown_days: number }>('POST', 'me/delete', { password }),
+  sendDeleteOtp: () => reqDeleteOtp(),
+  deleteAccount: (payload: { password?: string; code?: string }) =>
+    call<{ ok: boolean; cooldown_days: number }>('POST', 'me/delete', payload),
   logout: () => call<object>('POST', 'auth/logout'),
   setDisplayName: (display_name: string) => call<{ user: Me }>('PATCH', 'me', { display_name }).then((r) => r.user),
   changePassword: (current: string, next: string) => call<object>('POST', 'me/password', { current, new: next }),

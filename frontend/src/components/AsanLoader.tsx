@@ -1,6 +1,15 @@
+"use client";
+
+import { useLang } from "@/lib/i18n";
+
 import s from "./AsanLoader.module.css";
 
 type Theme = "light" | "dark" | "green";
+
+const COMMON_LABELS: Record<string, string> = {
+  "در حال اتصال": "Connecting",
+  "در حال بارگذاری": "Loading",
+};
 
 /**
  * لودینگ آسان‌دسک: نشان دوپاره که از هم باز می‌شود و می‌چرخد.
@@ -8,9 +17,15 @@ type Theme = "light" | "dark" | "green";
  * - بدون `full`: داخل محتوای صفحه (قد کارت‌ها)
  * رنگ‌ها از تم پنل (cookie → data-theme روی html) گرفته می‌شود مگر `theme` داده شود.
  */
-export function AsanLoader({ label = "در حال اتصال", theme, full, small }: { label?: string; theme?: Theme; full?: boolean; small?: boolean }) {
+export function AsanLoader({ label, theme, full, small }: { label?: string; theme?: Theme; full?: boolean; small?: boolean }) {
+  const { lang, tx } = useLang();
+  const resolvedLabel = label
+    ? lang === "en" && COMMON_LABELS[label]
+      ? COMMON_LABELS[label]
+      : label
+    : tx("در حال اتصال", "Connecting");
   return (
-    <div className={`${s.loader} ${full ? s.full : s.fill} ${small ? s.small : ""}`} data-theme={theme ?? "auto"} role="status" aria-live="polite" aria-label={label}>
+    <div className={`${s.loader} ${full ? s.full : s.fill} ${small ? s.small : ""}`} data-theme={theme ?? "auto"} role="status" aria-live="polite" aria-label={resolvedLabel}>
       <div className={s.mark}>
         <div className={s.ring} />
         <svg className={s.svg} viewBox="0 0 1000 1000" aria-hidden="true">
@@ -22,7 +37,7 @@ export function AsanLoader({ label = "در حال اتصال", theme, full, smal
       </div>
       <div className={s.meta}>
         <div className={s.label}>
-          {label}
+          {resolvedLabel}
           <span>.</span>
           <span>.</span>
           <span>.</span>

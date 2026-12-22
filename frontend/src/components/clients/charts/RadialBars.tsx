@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { arcPath } from "@/lib/chart";
 import { fmt, pctText } from "@/lib/fa";
+import { useLang } from "@/lib/i18n";
 
 import s from "./charts.module.css";
 
@@ -28,6 +29,7 @@ const WIDTH = 11;
 
 /** کمان‌های هم‌مرکز: هر حلقه یک مورد؛ طول کمان نسبت به بزرگ‌ترین مورد است. فهرست کنارش عدد و درصد دقیق را می‌دهد. */
 export function RadialBars({ items, caption, centerLabel }: { items: RadialItem[]; caption: string; centerLabel: string }) {
+  useLang();
   const [hot, setHot] = useState<number | null>(null);
   const total = items.reduce((n, i) => n + i.value, 0);
   const max = Math.max(1, ...items.map((i) => i.value));

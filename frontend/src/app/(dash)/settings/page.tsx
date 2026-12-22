@@ -14,23 +14,25 @@ import { UpdateTab } from "@/components/settings/UpdateTab";
 import { UsersTab } from "@/components/settings/UsersTab";
 import { Icon } from "@/components/Icon";
 import { useAuth } from "@/lib/auth";
+import { useLang } from "@/lib/i18n";
 import { levelOf } from "@/lib/nav";
 import { RO_TIP } from "@/lib/settings";
 
 // section = بخش دسترسی لازم برای دیدن تب؛ readOnlyTab = تبی که چیزی برای ویرایش ندارد (نوار «فقط مشاهده» نمی‌آید)
 const SUB = [
-  { id: "users", section: "users", label: "کاربران و دسترسی‌ها", icon: I.users },
-  { id: "notices", section: "users", label: "اعلان‌ها", icon: I.bell },
-  { id: "backup", section: "backup", label: "پشتیبان‌گیری", icon: I.db },
-  { id: "activity", section: "activity", label: "لاگ فعالیت‌ها", icon: I.activity, readOnlyTab: true },
-  { id: "update", section: "system", label: "به‌روزرسانی پنل", icon: I.cloud, readOnlyTab: true },
-  { id: "logs", section: "system", label: "لاگ داکر", icon: I.terminal, readOnlyTab: true },
+  { id: "users", section: "users", label: "کاربران و دسترسی‌ها", labelEn: "Users & Permissions", icon: I.users },
+  { id: "notices", section: "users", label: "اعلان‌ها", labelEn: "Notices", icon: I.bell },
+  { id: "backup", section: "backup", label: "پشتیبان‌گیری", labelEn: "Backups", icon: I.db },
+  { id: "activity", section: "activity", label: "لاگ فعالیت‌ها", labelEn: "Activity Log", icon: I.activity, readOnlyTab: true },
+  { id: "update", section: "system", label: "به‌روزرسانی پنل", labelEn: "Panel Update", icon: I.cloud, readOnlyTab: true },
+  { id: "logs", section: "system", label: "لاگ داکر", labelEn: "Docker Logs", icon: I.terminal, readOnlyTab: true },
   // بدون بخش دسترسی: هر کاربر رمز و کدهای بازیابی خودش را این‌جا مدیریت می‌کند
-  { id: "account", section: null, label: "حساب من", icon: I.key, readOnlyTab: true },
+  { id: "account", section: null, label: "حساب من", labelEn: "My Account", icon: I.key, readOnlyTab: true },
 ] as const;
 
 function SettingsInner() {
   const { user } = useAuth();
+  const { lang, tx } = useLang();
   const router = useRouter();
   const param = useSearchParams().get("tab");
   const tabs = SUB.filter((t) => t.section === null || levelOf(user.perms, t.section) !== "none");
@@ -43,21 +45,21 @@ function SettingsInner() {
   return (
     <div className={s.page}>
       <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-        <div className={s.title}>تنظیمات</div>
-        <div className={s.subtitle}>کاربران پنل، اعلان‌ها، پشتیبان‌گیری، لاگ فعالیت‌ها، به‌روزرسانی پنل و حساب خودتان</div>
+        <div className={s.title}>{tx("تنظیمات", "Settings")}</div>
+        <div className={s.subtitle}>{tx("کاربران پنل، اعلان‌ها، پشتیبان‌گیری، لاگ فعالیت‌ها، به‌روزرسانی پنل و حساب خودتان", "Panel users, notices, backups, activity logs, panel updates, and your account")}</div>
       </div>
       <div className={s.subtabs} role="tablist">
         {tabs.map((t) => (
           <button key={t.id} role="tab" aria-selected={current === t.id} onClick={() => router.replace(`/settings?tab=${t.id}`, { scroll: false })}>
             <Icon d={t.icon} size={16} />
-            {t.label}
+            {lang === "en" ? t.labelEn : t.label}
           </button>
         ))}
       </div>
       {current && !canEdit && !readOnlyTab && (
         <div className={s.roBanner}>
           <Icon d={I.lock} size={16} />
-          <span><b>فقط مشاهده</b> — نقش شما اجازهٔ ویرایش این بخش را ندارد. دکمه‌های ویرایش غیرفعال‌اند.</span>
+          <span><b>{tx("فقط مشاهده", "View only")}</b> — {tx("نقش شما اجازهٔ ویرایش این بخش را ندارد. دکمه‌های ویرایش غیرفعال‌اند.", "Your role does not have edit permission for this section. Edit actions are disabled.")}</span>
         </div>
       )}
       {current === "users" && <UsersTab canEdit={canEdit} />}

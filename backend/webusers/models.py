@@ -145,6 +145,7 @@ class OtpPurpose(models.TextChoices):
     LOGIN = "login", "ورود"
     RESET = "reset", "بازیابی رمز"
     VERIFY = "verify", "احراز هویت"
+    DELETE = "delete", "حذف حساب"
 
 
 class WebOtp(models.Model):

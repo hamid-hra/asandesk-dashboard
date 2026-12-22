@@ -7,6 +7,7 @@ import useSWR from "swr";
 
 import { fetcher } from "@/lib/api";
 import { deltaText, fmt, pctText, toFa } from "@/lib/fa";
+import { useLang } from "@/lib/i18n";
 import {
   type DateRange,
   JALALI_MONTHS,
@@ -18,6 +19,7 @@ import {
   jalaliMonthLength,
   jalaliToGregorian,
   jalaliToIso,
+  parseIso,
   toIso,
   todayIso,
 } from "@/lib/jalali";
@@ -121,21 +123,17 @@ function MiniJalaliCalendar({
   );
 }
 
-const DISMISS_LABELS: Record<DismissSeverity, { label: string; cls: string }> = {
-  low: { label: "کم (مطلوب)", cls: s.deltaUp },
-  medium: { label: "متوسط", cls: s.deltaWarn },
-  high: { label: "بالا", cls: s.deltaDown },
-};
-
 export function AdsAnalyticsPage({ initialScope }: { initialScope: AnalyticsScope }) {
   const router = useRouter();
   const flash = useToast();
+  const { lang, tx } = useLang();
+  const isEn = lang === "en";
 
   const [scope, setScope] = useState<AnalyticsScope>(initialScope);
   const [preset, setPreset] = useState<AnalyticsRangePreset>("7d");
   const [customRange, setCustomRange] = useState<DateRange>(() => defaultDateRange(14));
-  const [fromText, setFromText] = useState(() => isoToJalali(defaultDateRange(14).from));
-  const [toText, setToText] = useState(() => isoToJalali(defaultDateRange(14).to));
+  const [fromText, setFromText] = useState(() => (lang === "en" ? defaultDateRange(14).from : isoToJalali(defaultDateRange(14).from)));
+  const [toText, setToText] = useState(() => (lang === "en" ? defaultDateRange(14).to : isoToJalali(defaultDateRange(14).to)));
   const [calOpen, setCalOpen] = useState<null | "from" | "to">(null);
   const [dateErr, setDateErr] = useState("");
   const calWrapRef = useRef<HTMLDivElement>(null);
@@ -143,6 +141,13 @@ export function AdsAnalyticsPage({ initialScope }: { initialScope: AnalyticsScop
   useEffect(() => {
     setScope(initialScope);
   }, [initialScope]);
+
+  useEffect(() => {
+    setFromText(isEn ? customRange.from : isoToJalali(customRange.from));
+    setToText(isEn ? customRange.to : isoToJalali(customRange.to));
+    setCalOpen(null);
+    setDateErr("");
+  }, [isEn, customRange.from, customRange.to]);
 
   useEffect(() => {
     if (!calOpen) return;
@@ -154,14 +159,14 @@ export function AdsAnalyticsPage({ initialScope }: { initialScope: AnalyticsScop
   }, [calOpen]);
 
   const activeRange = useMemo(() => rangeForPreset(preset, customRange), [preset, customRange]);
-  const apiKey = `/api/ads/analytics?scope=${encodeURIComponent(scope)}&preset=${preset}&from=${activeRange.from}&to=${activeRange.to}`;
+  const apiKey = `/api/ads/analytics?scope=${encodeURIComponent(scope)}&preset=${preset}&from=${activeRange.from}&to=${activeRange.to}&lang=${lang}`;
   const { data: fetched } = useSWR<AdsAnalyticsReport>(apiKey, fetcher, {
     refreshInterval: 30000,
     keepPreviousData: true,
   });
   const report = useMemo(
-    () => fetched ?? createEmptyReport(scope, preset, customRange),
-    [fetched, scope, preset, customRange],
+    () => fetched ?? createEmptyReport(scope, preset, customRange, lang),
+    [fetched, scope, preset, customRange, lang],
   );
 
   const navigateScope = (next: AnalyticsScope) => {
@@ -170,10 +175,15 @@ export function AdsAnalyticsPage({ initialScope }: { initialScope: AnalyticsScop
   };
 
   const applyCustomDates = (fRaw = fromText, tRaw = toText) => {
-    const f = jalaliToIso(fRaw);
-    const t = jalaliToIso(tRaw);
+    const f = isEn ? (parseIso(fRaw) ? fRaw.trim() : null) : jalaliToIso(fRaw);
+    const t = isEn ? (parseIso(tRaw) ? tRaw.trim() : null) : jalaliToIso(tRaw);
     if (!f || !t) {
-      setDateErr("قالب تاریخ شمسی معتبر نیست (مثلاً 1405/09/15)");
+      setDateErr(
+        tx(
+          "قالب تاریخ شمسی معتبر نیست (مثلاً 1405/09/15)",
+          "Invalid date format (use YYYY-MM-DD)",
+        ),
+      );
       return;
     }
     setDateErr("");
@@ -183,62 +193,66 @@ export function AdsAnalyticsPage({ initialScope }: { initialScope: AnalyticsScop
   };
 
   const handleExportCsv = () => {
-    const filename = exportAnalyticsCsv(report);
-    flash(`گزارش CSV آماده و دانلود شد (${filename})`);
+    const filename = exportAnalyticsCsv(report, lang);
+    flash(tx(`گزارش CSV آماده و دانلود شد (${filename})`, `CSV report downloaded (${filename})`));
   };
 
-  const dismissInfo = DISMISS_LABELS[report.kpi.dismissSeverity];
+  const dismissLabels: Record<DismissSeverity, { label: string; cls: string }> = {
+    low: { label: tx("کم (مطلوب)", "Low (Good)"), cls: s.deltaUp },
+    medium: { label: tx("متوسط", "Moderate"), cls: s.deltaWarn },
+    high: { label: tx("بالا", "High"), cls: s.deltaDown },
+  };
+  const dismissInfo = dismissLabels[report.kpi.dismissSeverity];
   const ctrDiff = report.kpi.ctrDeltaVsAvg;
   const effectiveStatus = report.status;
 
   return (
     <div className={s.page}>
-      {/* ۱. هدر داخلی صفحه و نوار فیلترها */}
       <section className="card">
         <div className={s.topBar}>
           <div className={s.topRight}>
             <Link href="/ads" className={s.backLink}>
-              <span aria-hidden="true">→</span>
-              <span>بازگشت به پیش‌نمایش تبلیغات</span>
+              <span aria-hidden="true">{isEn ? "←" : "→"}</span>
+              <span>{tx("بازگشت به پیش‌نمایش تبلیغات", "Back to Ads Preview")}</span>
             </Link>
 
             <div className={s.titleRow}>
-              <h1 className={s.pageTitle}>آمار و آنالیز تبلیغات</h1>
+              <h1 className={s.pageTitle}>{tx("آمار و آنالیز تبلیغات", "Ads Analytics")}</h1>
               <select
                 className={s.slotSelect}
                 value={scope}
                 onChange={(e) => navigateScope(e.target.value as AnalyticsScope)}
-                aria-label="انتخاب جایگاه تبلیغاتی"
+                aria-label={tx("انتخاب جایگاه تبلیغاتی", "Select ad slot")}
               >
                 {SCOPE_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
-                    {opt.label}
+                    {isEn ? opt.labelEn : opt.label}
                   </option>
                 ))}
               </select>
 
               <span className={`${s.statusPill} ${effectiveStatus === "active" ? s.badgeActive : s.badgeInactive}`}>
                 <span className={s.statusDot} />
-                {effectiveStatus === "active" ? "فعال" : "غیرفعال"}
+                {effectiveStatus === "active" ? tx("فعال", "Active") : tx("غیرفعال", "Inactive")}
               </span>
 
               {report.slotMeta && (
                 <Link href={report.slotMeta.editHref} className={s.editQuickBtn}>
                   <WebIcon name="edit" size={14} />
-                  <span>ویرایش این جایگاه</span>
+                  <span>{tx("ویرایش این جایگاه", "Edit Slot")}</span>
                 </Link>
               )}
             </div>
           </div>
 
           <div className={s.topLeft}>
-            <div className="seg" role="group" aria-label="انتخاب بازه زمانی">
+            <div className="seg" role="group" aria-label={tx("انتخاب بازه زمانی", "Select date range")}>
               {(
                 [
-                  ["today", "امروز"],
-                  ["7d", "۷ روز اخیر"],
-                  ["30d", "۳۰ روز اخیر"],
-                  ["custom", "بازه دلخواه (شمسی)"],
+                  ["today", tx("امروز", "Today")],
+                  ["7d", tx("۷ روز اخیر", "Last 7 days")],
+                  ["30d", tx("۳۰ روز اخیر", "Last 30 days")],
+                  ["custom", tx("بازه دلخواه (شمسی)", "Custom range")],
                 ] as [AnalyticsRangePreset, string][]
               ).map(([p, label]) => (
                 <button
@@ -257,7 +271,7 @@ export function AdsAnalyticsPage({ initialScope }: { initialScope: AnalyticsScop
 
             <button type="button" className={s.csvBtn} onClick={handleExportCsv}>
               <WebIcon name="download" size={15} />
-              <span>خروجی CSV</span>
+              <span>{tx("خروجی CSV", "Export CSV")}</span>
             </button>
           </div>
         </div>
@@ -272,17 +286,18 @@ export function AdsAnalyticsPage({ initialScope }: { initialScope: AnalyticsScop
               }}
             >
               <div className={s.dateWrap}>
-                <label htmlFor="ads-an-from">از تاریخ</label>
+                <label htmlFor="ads-an-from">{tx("از تاریخ", "From")}</label>
                 <input
                   id="ads-an-from"
+                  type={isEn ? "date" : "text"}
                   dir="ltr"
                   className={`mono ${s.dateInput}`}
                   value={fromText}
-                  onFocus={() => setCalOpen("from")}
+                  onFocus={() => !isEn && setCalOpen("from")}
                   onChange={(e) => setFromText(e.target.value)}
                   autoComplete="off"
                 />
-                {calOpen === "from" && (
+                {!isEn && calOpen === "from" && (
                   <MiniJalaliCalendar
                     selectedIso={jalaliToIso(fromText) ?? customRange.from}
                     range={customRange}
@@ -296,17 +311,18 @@ export function AdsAnalyticsPage({ initialScope }: { initialScope: AnalyticsScop
               </div>
 
               <div className={s.dateWrap}>
-                <label htmlFor="ads-an-to">تا تاریخ</label>
+                <label htmlFor="ads-an-to">{tx("تا تاریخ", "To")}</label>
                 <input
                   id="ads-an-to"
+                  type={isEn ? "date" : "text"}
                   dir="ltr"
                   className={`mono ${s.dateInput}`}
                   value={toText}
-                  onFocus={() => setCalOpen("to")}
+                  onFocus={() => !isEn && setCalOpen("to")}
                   onChange={(e) => setToText(e.target.value)}
                   autoComplete="off"
                 />
-                {calOpen === "to" && (
+                {!isEn && calOpen === "to" && (
                   <MiniJalaliCalendar
                     selectedIso={jalaliToIso(toText) ?? customRange.to}
                     range={customRange}
@@ -320,21 +336,22 @@ export function AdsAnalyticsPage({ initialScope }: { initialScope: AnalyticsScop
               </div>
 
               <button type="submit" className={s.applyBtn}>
-                اعمال بازه
+                {tx("اعمال بازه", "Apply")}
               </button>
               {dateErr && <span className={s.formErr}>{dateErr}</span>}
             </form>
 
-            <span className={s.rangeSummary}>بازه فعال: {report.rangeLabel}</span>
+            <span className={s.rangeSummary}>
+              {tx("بازه فعال:", "Active range:")} {report.rangeLabel}
+            </span>
           </div>
         )}
       </section>
 
-      {/* ۲. ردیف ۵ کارت KPI مدرن با Sparkline */}
       <div className={s.kpiGrid}>
         <article className={`card ${s.kpiCard}`}>
           <div className={s.kpiTop}>
-            <span className={s.kpiLabel}>نمایش کل (Impressions)</span>
+            <span className={s.kpiLabel}>{tx("نمایش کل (Impressions)", "Total Impressions")}</span>
             <span className={`${s.kpiDelta} ${report.kpi.impressionsDelta >= 0 ? s.deltaUp : s.deltaDown}`}>
               {deltaText(report.kpi.impressionsDelta)}
             </span>
@@ -346,14 +363,14 @@ export function AdsAnalyticsPage({ initialScope }: { initialScope: AnalyticsScop
             <Sparkline data={report.kpi.impressionsSpark} color={ANALYTICS_COLORS.impressions} id="spk-imp" />
           </div>
           <div className={s.kpiSub}>
-            <span>نمایش یکتا (Unique)</span>
+            <span>{tx("نمایش یکتا (Unique)", "Unique Impressions")}</span>
             <strong>{fmt(report.kpi.uniqueImpressions)}</strong>
           </div>
         </article>
 
         <article className={`card ${s.kpiCard}`}>
           <div className={s.kpiTop}>
-            <span className={s.kpiLabel}>کلیک کل (Clicks)</span>
+            <span className={s.kpiLabel}>{tx("کلیک کل (Clicks)", "Total Clicks")}</span>
             <span className={`${s.kpiDelta} ${report.kpi.clicksDelta >= 0 ? s.deltaUp : s.deltaDown}`}>
               {deltaText(report.kpi.clicksDelta)}
             </span>
@@ -365,17 +382,17 @@ export function AdsAnalyticsPage({ initialScope }: { initialScope: AnalyticsScop
             <Sparkline data={report.kpi.clicksSpark} color={ANALYTICS_COLORS.clicks} id="spk-clk" />
           </div>
           <div className={s.kpiSub}>
-            <span>کلیک یکتا</span>
+            <span>{tx("کلیک یکتا", "Unique Clicks")}</span>
             <strong>{fmt(report.kpi.uniqueClicks)}</strong>
           </div>
         </article>
 
         <article className={`card ${s.kpiCard}`}>
           <div className={s.kpiTop}>
-            <span className={s.kpiLabel}>نرخ کلیک (CTR)</span>
+            <span className={s.kpiLabel}>{tx("نرخ کلیک (CTR)", "Click-Through Rate (CTR)")}</span>
             <span className={`${s.kpiDelta} ${ctrDiff >= 0 ? s.deltaUp : s.deltaWarn}`}>
               {ctrDiff >= 0 ? "+" : "−"}
-              {toFa(Math.abs(ctrDiff).toFixed(2))}٪
+              {pctText(Math.abs(ctrDiff), 2)}
             </span>
           </div>
           <div className={s.kpiMid}>
@@ -385,14 +402,14 @@ export function AdsAnalyticsPage({ initialScope }: { initialScope: AnalyticsScop
             <Sparkline data={report.kpi.ctrSpark} color={ANALYTICS_COLORS.ctr} id="spk-ctr" />
           </div>
           <div className={s.kpiSub}>
-            <span>میانگین کل جایگاه‌ها</span>
+            <span>{tx("میانگین کل جایگاه‌ها", "All Slots Avg.")}</span>
             <strong>{pctText(report.kpi.overallAvgCtr, 2)}</strong>
           </div>
         </article>
 
         <article className={`card ${s.kpiCard}`}>
           <div className={s.kpiTop}>
-            <span className={s.kpiLabel}>نرخ بستن (Dismiss Rate)</span>
+            <span className={s.kpiLabel}>{tx("نرخ بستن (Dismiss Rate)", "Dismiss Rate")}</span>
             <span className={`${s.kpiDelta} ${dismissInfo.cls}`}>{dismissInfo.label}</span>
           </div>
           <div className={s.kpiMid}>
@@ -402,14 +419,20 @@ export function AdsAnalyticsPage({ initialScope }: { initialScope: AnalyticsScop
             <Sparkline data={report.kpi.dismissSpark} color={ANALYTICS_COLORS.dismiss} id="spk-dis" />
           </div>
           <div className={s.kpiSub}>
-            <span>نسبت بستن با دکمه ×</span>
-            <strong>{report.kpi.dismissSeverity === "low" ? "مناسب" : report.kpi.dismissSeverity === "medium" ? "قابل بهبود" : "نیاز به بازبینی"}</strong>
+            <span>{tx("نسبت بستن با دکمه ×", "Closed via × button")}</span>
+            <strong>
+              {report.kpi.dismissSeverity === "low"
+                ? tx("مناسب", "Good")
+                : report.kpi.dismissSeverity === "medium"
+                  ? tx("قابل بهبود", "Fair")
+                  : tx("نیاز به بازبینی", "Needs Review")}
+            </strong>
           </div>
         </article>
 
         <article className={`card ${s.kpiCard}${scope === "slot-5" ? ` ${s.kpiCardHighlight}` : ""}`}>
           <div className={s.kpiTop}>
-            <span className={s.kpiLabel}>میانگین زمان نمایش</span>
+            <span className={s.kpiLabel}>{tx("میانگین زمان نمایش", "Avg. View Time")}</span>
             <span className={`${s.kpiDelta} ${report.kpi.avgViewDelta >= 0 ? s.deltaUp : s.deltaDown}`}>
               {report.kpi.avgViewDelta >= 0 ? "+" : "−"}
               {toFa(Math.abs(report.kpi.avgViewDelta).toFixed(1))}s
@@ -418,18 +441,17 @@ export function AdsAnalyticsPage({ initialScope }: { initialScope: AnalyticsScop
           <div className={s.kpiMid}>
             <div className={s.kpiValue} style={{ color: ANALYTICS_COLORS.viewTime }}>
               {toFa(report.kpi.avgViewSeconds.toFixed(1))}
-              <span className={s.kpiUnit}>ثانیه</span>
+              <span className={s.kpiUnit}>{tx("ثانیه", "sec")}</span>
             </div>
             <Sparkline data={report.kpi.avgViewSpark} color={ANALYTICS_COLORS.viewTime} id="spk-view" />
           </div>
           <div className={s.kpiSub}>
-            <span>{report.kpi.popupFocusNote ?? "میانگین توجه کاربر (View Time)"}</span>
-            <strong>{scope === "slot-5" ? "پاپ‌آپ" : "فعال"}</strong>
+            <span>{report.kpi.popupFocusNote ?? tx("میانگین توجه کاربر (View Time)", "Average user view duration")}</span>
+            <strong>{scope === "slot-5" ? tx("پاپ‌آپ", "Popup") : tx("فعال", "Active")}</strong>
           </div>
         </article>
       </div>
 
-      {/* ۳. نمودار اصلی روند زمانی (دو محوره) + تب مقایسه جایگاه‌ها در حالت کلی */}
       <TrendChartCard
         scope={scope}
         isHourly={report.isHourly}
@@ -438,10 +460,8 @@ export function AdsAnalyticsPage({ initialScope }: { initialScope: AnalyticsScop
         onSelectSlot={(slotId) => navigateScope(slotId)}
       />
 
-      {/* ۴. ردیف تحلیل عمیق (۶۰٪ نقشه حرارتی / ۴۰٪ تفکیک کلاینت و مخاطب) */}
       <HeatmapAndAudience heatmap={report.heatmap} peakCell={report.peakCell} audience={report.audience} />
 
-      {/* ۵. جدول تاریخچه و مقایسه کمپین‌های اجراشده */}
       <CampaignHistoryTable campaigns={report.campaigns} showSlotColumn={scope === "all"} />
     </div>
   );

@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 
 import { Icon } from "@/components/Icon";
 import { ApiError, firstError } from "@/lib/api";
+import { getLang, useLang } from "@/lib/i18n";
 
 import s from "./settings.module.css";
 
@@ -43,8 +44,10 @@ export const I = {
 };
 
 /** پیام خطای قابل‌نمایش از پاسخ API */
-export const errText = (e: unknown, fallback = "عملیات انجام نشد.") =>
-  e instanceof ApiError ? firstError(e.data) || (e.status === 403 ? "دسترسی کافی ندارید." : fallback) : fallback;
+export const errText = (e: unknown, fallback?: string) => {
+  const fb = fallback ?? (getLang() === "en" ? "Operation failed." : "عملیات انجام نشد.");
+  return e instanceof ApiError ? firstError(e.data) || (e.status === 403 ? (getLang() === "en" ? "Insufficient permissions." : "دسترسی کافی ندارید.") : fb) : fb;
+};
 
 /** خطاهای هر فیلد از پاسخ 400 DRF */
 export function fieldErrors(e: unknown): Record<string, string> {
@@ -58,6 +61,7 @@ export function fieldErrors(e: unknown): Record<string, string> {
 }
 
 export function Modal({ title, onClose, children, footer, width = 560, busy }: { title: string; onClose: () => void; children: React.ReactNode; footer?: React.ReactNode; width?: number; busy?: boolean }) {
+  const { tx } = useLang();
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -72,7 +76,7 @@ export function Modal({ title, onClose, children, footer, width = 560, busy }: {
       <div className={s.dialog} style={{ maxWidth: width }} role="dialog" aria-modal="true" aria-label={title} ref={ref}>
         <div className={s.dlgHead}>
           <span>{title}</span>
-          <button className={s.iconBtn} onClick={onClose} aria-label="بستن" disabled={busy}>
+          <button className={s.iconBtn} onClick={onClose} aria-label={tx("بستن", "Close")} disabled={busy}>
             <Icon d={I.close} size={16} />
           </button>
         </div>
@@ -92,15 +96,16 @@ export function Switch({ on, onChange, disabled, label, title }: { on: boolean; 
 }
 
 export function Stepper({ value, min, max, onChange, disabled, unit }: { value: number; min: number; max: number; onChange: (v: number) => void; disabled?: boolean; unit?: string }) {
+  const { lang, tx } = useLang();
   return (
     <div className={s.stepper} data-disabled={disabled}>
-      <button type="button" onClick={() => onChange(Math.min(max, value + 1))} disabled={disabled || value >= max} aria-label="افزایش">
+      <button type="button" onClick={() => onChange(Math.min(max, value + 1))} disabled={disabled || value >= max} aria-label={tx("افزایش", "Increase")}>
         +
       </button>
       <span dir="ltr" className="mono">
-        {new Intl.NumberFormat("fa-IR").format(value)}
+        {lang === "en" ? String(value) : new Intl.NumberFormat("fa-IR").format(value)}
       </span>
-      <button type="button" onClick={() => onChange(Math.max(min, value - 1))} disabled={disabled || value <= min} aria-label="کاهش">
+      <button type="button" onClick={() => onChange(Math.max(min, value - 1))} disabled={disabled || value <= min} aria-label={tx("کاهش", "Decrease")}>
         −
       </button>
       {unit && <em>{unit}</em>}
@@ -109,6 +114,7 @@ export function Stepper({ value, min, max, onChange, disabled, unit }: { value: 
 }
 
 export function Menu({ items, disabled, tip }: { items: { label: string; icon: string; onClick: () => void; danger?: boolean; disabled?: boolean; tip?: string }[]; disabled?: boolean; tip?: string }) {
+  const { tx } = useLang();
   const button = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
@@ -155,7 +161,7 @@ export function Menu({ items, disabled, tip }: { items: { label: string; icon: s
 
   return (
     <div className={s.menuWrap}>
-      <button ref={button} className={s.iconBtn} onClick={() => setOpen(!open)} disabled={disabled} title={disabled ? tip : "عملیات"} aria-label="عملیات" aria-haspopup="menu" aria-expanded={open}>
+      <button ref={button} className={s.iconBtn} onClick={() => setOpen(!open)} disabled={disabled} title={disabled ? tip : tx("عملیات", "Actions")} aria-label={tx("عملیات", "Actions")} aria-haspopup="menu" aria-expanded={open}>
         <Icon d={I.more} size={18} stroke={2.4} />
       </button>
       {open &&
@@ -185,8 +191,9 @@ export function Menu({ items, disabled, tip }: { items: { label: string; icon: s
 }
 
 export function Skeleton({ rows = 5 }: { rows?: number }) {
+  const { tx } = useLang();
   return (
-    <div className={`card ${s.skeleton}`} aria-busy="true" aria-label="در حال بارگذاری">
+    <div className={`card ${s.skeleton}`} aria-busy="true" aria-label={tx("در حال بارگذاری", "Loading")}>
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className={s.skRow}>
           <span className={s.skDot} />
@@ -199,15 +206,16 @@ export function Skeleton({ rows = 5 }: { rows?: number }) {
 }
 
 export function ErrorState({ onRetry }: { onRetry: () => void }) {
+  const { tx } = useLang();
   return (
     <div className={`card ${s.errorState}`}>
       <div className={s.emptyIcon} data-tone="danger">
         <Icon d={I.alert} size={22} />
       </div>
-      <div className={s.emptyTitle}>بارگذاری انجام نشد</div>
-      <div className={s.emptyText}>ارتباط با سرویس تنظیمات برقرار نشد. اتصال شبکه را بررسی کنید و دوباره تلاش کنید.</div>
+      <div className={s.emptyTitle}>{tx("بارگذاری انجام نشد", "Failed to load")}</div>
+      <div className={s.emptyText}>{tx("ارتباط با سرویس تنظیمات برقرار نشد. اتصال شبکه را بررسی کنید و دوباره تلاش کنید.", "Could not connect to the settings service. Check your network connection and try again.")}</div>
       <button className={s.btnGhost} onClick={onRetry}>
-        <Icon d={I.refresh} size={15} /> تلاش دوباره
+        <Icon d={I.refresh} size={15} /> {tx("تلاش دوباره", "Try again")}
       </button>
     </div>
   );

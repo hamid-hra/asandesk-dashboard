@@ -6,6 +6,7 @@ import useSWR from "swr";
 import { Icon } from "@/components/Icon";
 import { fetcher } from "@/lib/api";
 import { toFa } from "@/lib/fa";
+import { useLang } from "@/lib/i18n";
 import { copyText, type DockerLogs, type DockerService, type LogSource } from "@/lib/settings";
 import { useToast } from "@/lib/toast";
 
@@ -13,10 +14,14 @@ import s from "./settings.module.css";
 import { Empty, ErrorState, errText, I, Skeleton, Switch } from "./ui";
 
 const TAILS = [100, 300, 1000, 2000];
-const SINCES: [string, string][] = [["", "از ابتدا"], ["10m", "۱۰ دقیقهٔ اخیر"], ["1h", "۱ ساعت اخیر"]];
+const SINCES: [string, string, string][] = [["", "از ابتدا", "From start"], ["10m", "۱۰ دقیقهٔ اخیر", "Last 10 minutes"], ["1h", "۱ ساعت اخیر", "Last 1 hour"]];
 const SERVICE_LABEL: Record<string, string> = {
   backend: "backend (Django)", frontend: "frontend (Next.js)", nginx: "nginx", db: "دیتابیس", scheduler: "زمان‌بند", control: "control", "update-job": "کار به‌روزرسانی",
   hbbs: "hbbs (سرور شناسه)", hbbr: "hbbr (رله)",
+};
+const SERVICE_LABEL_EN: Record<string, string> = {
+  backend: "backend (Django)", frontend: "frontend (Next.js)", nginx: "nginx", db: "Database", scheduler: "Scheduler", control: "control", "update-job": "Update job",
+  hbbs: "hbbs (ID server)", hbbr: "hbbr (Relay)",
 };
 const ERROR_RE = /\b(error|exception|traceback|fatal|critical|panic|failed)\b|\s5\d\d\s/i;
 const WARN_RE = /\b(warn|warning|deprecated|timeout|retry)\b|\s4\d\d\s/i;
@@ -43,6 +48,7 @@ const stateColor = (state: string) => (state === "running" ? "var(--ok)" : state
  * لاگ سرورهای دیگر را agent همان سرور از فایل لاگ داکر می‌خواند و هر چند ثانیه می‌فرستد.
  */
 export function DockerLogsTab() {
+  const { lang, tx } = useLang();
   const flash = useToast();
   // null = سرویس‌های خود پنل؛ عدد = سرور پایش‌شده
   const [source, setSourceRaw] = useState<number | null>(null);
@@ -87,7 +93,7 @@ export function DockerLogsTab() {
   }, [lines]);
 
   const sourceBar = sourceList.length > 1 && (
-    <div className={s.people} role="tablist" aria-label="سرور">
+    <div className={s.people} role="tablist" aria-label={tx("سرور", "Server")}>
       {sourceList.map((x) => (
         <button key={x.id ?? "panel"} role="tab" className={s.person} aria-selected={source === x.id} onClick={() => setSource(x.id)}>
           <span className="dot" style={{ background: x.online ? "var(--ok)" : "var(--off)" }} />
@@ -114,9 +120,20 @@ export function DockerLogsTab() {
       <div className="card" style={{ overflow: "visible" }}>
         {sourceBar}
         {source ? (
-          <Empty icon={I.terminal} title="این سرور هنوز لاگی نفرستاده" text="ایجنت نسخهٔ ۲.۲ یا بالاتر لازم است (تنظیمات ← به‌روزرسانی پنل، یا git pull و docker compose up -d --build روی همان سرور). hbbs و hbbr باید داخل داکر با درایور لاگ پیش‌فرض (json-file) اجرا شوند." />
+          <Empty
+            icon={I.terminal}
+            title={tx("این سرور هنوز لاگی نفرستاده", "This server hasn't sent any logs yet")}
+            text={tx(
+              "ایجنت نسخهٔ ۲.۲ یا بالاتر لازم است (تنظیمات ← به‌روزرسانی پنل، یا git pull و docker compose up -d --build روی همان سرور). hbbs و hbbr باید داخل داکر با درایور لاگ پیش‌فرض (json-file) اجرا شوند.",
+              "Agent version 2.2 or higher is required (Settings → Panel Update, or run git pull and docker compose up -d --build on that server). hbbs and hbbr must run inside Docker with the default json-file log driver.",
+            )}
+          />
         ) : (
-          <Empty icon={I.terminal} title="سرویسی پیدا نشد" text="سرویس control کانتینرهای این پروژه را پیدا نکرد. مطمئن شوید پنل با docker compose بالا آمده است." />
+          <Empty
+            icon={I.terminal}
+            title={tx("سرویسی پیدا نشد", "No services found")}
+            text={tx("سرویس control کانتینرهای این پروژه را پیدا نکرد. مطمئن شوید پنل با docker compose بالا آمده است.", "The control service could not find this project's containers. Make sure the panel is running with docker compose.")}
+          />
         )}
       </div>
     );
@@ -135,15 +152,15 @@ export function DockerLogsTab() {
   return (
     <div className="card" style={{ overflow: "visible" }}>
       {sourceBar}
-      <div className={s.people} role="tablist" aria-label="سرویس‌ها">
-        <button role="tab" className={s.person} aria-selected={all} onClick={() => setService(ALL)} title="لاگ همهٔ سرویس‌ها با هم، به ترتیب زمان">
+      <div className={s.people} role="tablist" aria-label={tx("سرویس‌ها", "Services")}>
+        <button role="tab" className={s.person} aria-selected={all} onClick={() => setService(ALL)} title={tx("لاگ همهٔ سرویس‌ها با هم، به ترتیب زمان", "Logs from all services combined in chronological order")}>
           <Icon d={I.layers} size={15} />
-          <span>همهٔ سرویس‌ها</span>
+          <span>{tx("همهٔ سرویس‌ها", "All services")}</span>
         </button>
         {list.map((x) => (
           <button key={x.service} role="tab" className={s.person} aria-selected={!all && current?.service === x.service} onClick={() => setService(x.service)} title={`${x.container} — ${x.status}`}>
             <span className="dot" style={{ background: stateColor(x.state) }} />
-            <span>{SERVICE_LABEL[x.service] ?? x.service}</span>
+            <span>{(lang === "en" ? SERVICE_LABEL_EN[x.service] : SERVICE_LABEL[x.service]) ?? x.service}</span>
           </button>
         ))}
       </div>
@@ -151,29 +168,29 @@ export function DockerLogsTab() {
       <div className={s.toolbar}>
         <label className={s.search}>
           <Icon d={I.search} size={15} />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="جست‌وجو در لاگ…" aria-label="جست‌وجو در لاگ" dir="ltr" />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tx("جست‌وجو در لاگ…", "Search logs…")} aria-label={tx("جست‌وجو در لاگ", "Search logs")} dir="ltr" />
         </label>
-        <select className={s.select} value={tail} onChange={(e) => setTail(Number(e.target.value))} aria-label="تعداد خط">
-          {TAILS.map((n) => <option key={n} value={n}>{toFa(n)} خط آخر</option>)}
+        <select className={s.select} value={tail} onChange={(e) => setTail(Number(e.target.value))} aria-label={tx("تعداد خط", "Line count")}>
+          {TAILS.map((n) => <option key={n} value={n}>{tx(`${toFa(n)} خط آخر`, `Last ${n} lines`)}</option>)}
         </select>
-        <select className={s.select} value={since} onChange={(e) => setSince(e.target.value)} aria-label="بازهٔ زمانی">
-          {SINCES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+        <select className={s.select} value={since} onChange={(e) => setSince(e.target.value)} aria-label={tx("بازهٔ زمانی", "Time range")}>
+          {SINCES.map(([v, label, labelEn]) => <option key={v} value={v}>{lang === "en" ? labelEn : label}</option>)}
         </select>
-        <button className={s.btnGhost} aria-pressed={onlyProblems} data-active={onlyProblems} onClick={() => setOnlyProblems(!onlyProblems)} title="فقط خطاها و هشدارها">
-          <Icon d={I.alert} size={15} /> خطا و هشدار
+        <button className={s.btnGhost} aria-pressed={onlyProblems} data-active={onlyProblems} onClick={() => setOnlyProblems(!onlyProblems)} title={tx("فقط خطاها و هشدارها", "Errors and warnings only")}>
+          <Icon d={I.alert} size={15} /> {tx("خطا و هشدار", "Errors & warnings")}
         </button>
         <span className={s.liveSwitch}>
-          <Switch on={live} onChange={setLive} label="نمایش زنده" />
-          <span>زنده</span>
+          <Switch on={live} onChange={setLive} label={tx("نمایش زنده", "Live tail")} />
+          <span>{tx("زنده", "Live")}</span>
         </span>
         <span className={s.spacer} />
-        <button className={s.iconBtn} onClick={() => logs.mutate()} title="تازه‌سازی" aria-label="تازه‌سازی"><Icon d={I.refresh} size={16} /></button>
-        <button className={s.iconBtn} onClick={async () => flash((await copyText(plain)) ? "لاگ کپی شد" : "کپی نشد")} title="کپی" aria-label="کپی" disabled={!lines.length}><Icon d={I.copy} size={16} /></button>
-        <button className={s.iconBtn} onClick={download} title="دانلود" aria-label="دانلود" disabled={!lines.length}><Icon d={I.download} size={16} /></button>
+        <button className={s.iconBtn} onClick={() => logs.mutate()} title={tx("تازه‌سازی", "Refresh")} aria-label={tx("تازه‌سازی", "Refresh")}><Icon d={I.refresh} size={16} /></button>
+        <button className={s.iconBtn} onClick={async () => flash((await copyText(plain)) ? tx("لاگ کپی شد", "Log copied") : tx("کپی نشد", "Copy failed"))} title={tx("کپی", "Copy")} aria-label={tx("کپی", "Copy")} disabled={!lines.length}><Icon d={I.copy} size={16} /></button>
+        <button className={s.iconBtn} onClick={download} title={tx("دانلود", "Download")} aria-label={tx("دانلود", "Download")} disabled={!lines.length}><Icon d={I.download} size={16} /></button>
       </div>
 
       {all && (
-        <div className={s.svcFilter} role="group" aria-label="سرویس‌های نمایش داده‌شده">
+        <div className={s.svcFilter} role="group" aria-label={tx("سرویس‌های نمایش داده‌شده", "Visible services")}>
           {list.filter((x) => x.service !== "update-job").map((x) => {
             const on = !hidden.includes(x.service);
             return (
@@ -183,17 +200,17 @@ export function DockerLogsTab() {
               </button>
             );
           })}
-          {logs.data?.failed && logs.data.failed.length > 0 && <span className={s.err}>خوانده نشد: {logs.data.failed.join("، ")}</span>}
+          {logs.data?.failed && logs.data.failed.length > 0 && <span className={s.err}>{tx("خوانده نشد:", "Failed to read:")} {logs.data.failed.join(lang === "en" ? ", " : "، ")}</span>}
         </div>
       )}
       {logs.data?.error && (
         <div style={{ padding: "12px 18px 0" }}>
-          <div className={s.note} data-tone="warn"><Icon d={I.alert} size={18} /><span><b>agent لاگ این سرویس را نخواند</b>{logs.data.error}</span></div>
+          <div className={s.note} data-tone="warn"><Icon d={I.alert} size={18} /><span><b>{tx("agent لاگ این سرویس را نخواند", "Agent could not read this service's logs")}</b>{logs.data.error}</span></div>
         </div>
       )}
       {logs.error && !logs.data ? (
         <div style={{ padding: 18 }}>
-          <div className={s.note} data-tone="danger"><Icon d={I.alert} size={18} /><span><b>لاگ خوانده نشد</b>{errText(logs.error)}</span></div>
+          <div className={s.note} data-tone="danger"><Icon d={I.alert} size={18} /><span><b>{tx("لاگ خوانده نشد", "Failed to load logs")}</b>{errText(logs.error)}</span></div>
         </div>
       ) : (
         <div
@@ -201,13 +218,13 @@ export function DockerLogsTab() {
           ref={box}
           dir="ltr"
           role="log"
-          aria-label={`لاگ ${all ? "همهٔ سرویس‌ها" : current?.service}`}
+          aria-label={tx(`لاگ ${all ? "همهٔ سرویس‌ها" : current?.service}`, `Logs for ${all ? "all services" : current?.service}`)}
           onScroll={(e) => {
             const el = e.currentTarget;
             stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
           }}
         >
-          {lines.length === 0 && <div className={s.dlogEmpty}>{logs.isLoading ? "در حال خواندن…" : "خطی برای نمایش نیست."}</div>}
+          {lines.length === 0 && <div className={s.dlogEmpty}>{logs.isLoading ? tx("در حال خواندن…", "Loading…") : tx("خطی برای نمایش نیست.", "No log lines to display.")}</div>}
           {lines.map((l, i) => (
             <div key={i} className={s.dline} data-lvl={ERROR_RE.test(l.text) ? "err" : WARN_RE.test(l.text) ? "warn" : l.stream === "err" ? "stderr" : undefined}>
               <span>{clock(l.ts)}</span>
@@ -218,7 +235,11 @@ export function DockerLogsTab() {
         </div>
       )}
       <div className={s.dfoot}>
-        <span>{toFa(lines.length)} خط{lines.length !== (logs.data?.lines.length ?? 0) && ` از ${toFa(logs.data?.lines.length ?? 0)}`}</span>
+        <span>
+          {lang === "en"
+            ? `${lines.length} line${lines.length === 1 ? "" : "s"}${lines.length !== (logs.data?.lines.length ?? 0) ? ` of ${logs.data?.lines.length ?? 0}` : ""}`
+            : `${toFa(lines.length)} خط${lines.length !== (logs.data?.lines.length ?? 0) ? ` از ${toFa(logs.data?.lines.length ?? 0)}` : ""}`}
+        </span>
         <span dir="ltr" className="mono">{logs.data?.container}</span>
       </div>
     </div>

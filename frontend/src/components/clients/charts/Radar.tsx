@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { polar, type Pt } from "@/lib/chart";
 import { fmt, pctText } from "@/lib/fa";
+import { useLang } from "@/lib/i18n";
 
 import s from "./charts.module.css";
 
@@ -24,6 +25,7 @@ const LEVELS = [0.25, 0.5, 0.75, 1];
 
 /** رادار چندضلعی: هر محور یک شاخص و هر چندضلعی یک مجموعه (مثلاً یک پلتفرم). */
 export function Radar({ axes, series, caption }: { axes: string[]; series: RadarSeries[]; caption: string }) {
+  useLang();
   const [hot, setHot] = useState<string | null>(null);
   const n = axes.length;
   const angle = (i: number) => -90 + (i * 360) / n;

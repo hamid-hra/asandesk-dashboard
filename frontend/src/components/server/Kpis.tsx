@@ -1,4 +1,7 @@
+"use client";
+
 import { deltaText, fmt, pctText } from "@/lib/fa";
+import { useLang } from "@/lib/i18n";
 import type { Overview } from "@/lib/types";
 
 import s from "./server.module.css";
@@ -28,6 +31,7 @@ function bars(series: (number | null)[], good: string) {
 }
 
 export function Kpis({ data, connNow }: { data: Overview | undefined; connNow: number | null }) {
+  const { tx } = useLang();
   const pts = data?.points ?? [];
   const conn = pts.map((p) => p.conn);
   const connMax = pts.map((p) => p.conn_max);
@@ -39,31 +43,31 @@ export function Kpis({ data, connNow }: { data: Overview | undefined; connNow: n
 
   const kpis: Kpi[] = [
     {
-      label: "کانکشن‌های فعال",
+      label: tx("کانکشن‌های فعال", "Active Connections"),
       value: current == null ? "—" : fmt(current),
-      unit: "اتصال",
+      unit: tx("اتصال", "connections"),
       delta: pctChange(last, first),
       goodUp: true,
       series: conn,
     },
     {
-      label: "اوج همزمان",
+      label: tx("اوج همزمان", "Peak Concurrent"),
       value: peak < 0 ? "—" : fmt(peak),
-      unit: "اتصال",
+      unit: tx("اتصال", "connections"),
       delta: peakFirstHalf < 0 ? null : pctChange(peak, peakFirstHalf),
       goodUp: true,
       series: connMax,
     },
     {
-      label: "نشست‌های موفق",
+      label: tx("نشست‌های موفق", "Successful Sessions"),
       value: data?.sessions_total == null ? "—" : fmt(data.sessions_total),
-      unit: "نشست",
+      unit: tx("نشست", "sessions"),
       delta: null,
       goodUp: true,
       series: [],
     },
     {
-      label: "نرخ اتصال ناموفق",
+      label: tx("نرخ اتصال ناموفق", "Failed Connection Rate"),
       value: data?.fail_rate == null ? "—" : pctText(data.fail_rate, 2),
       unit: "",
       delta: null,
@@ -93,7 +97,7 @@ export function Kpis({ data, connNow }: { data: Overview | undefined; connNow: n
                     <span>{deltaText(k.delta)}</span>
                   </>
                 ) : k.value === "—" ? (
-                  <span style={{ color: "var(--faint)", fontWeight: 500 }}>بدون داده</span>
+                  <span style={{ color: "var(--faint)", fontWeight: 500 }}>{tx("بدون داده", "No data")}</span>
                 ) : null}
               </div>
               <div dir="ltr" className={s.spark}>

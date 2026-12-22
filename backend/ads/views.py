@@ -1,8 +1,12 @@
 """API مدیریت تبلیغات پنل (/api/ads/...) و تحویل/ثبت رویداد واقعی کلاینت وب (/api/web/ads...)."""
 
+import base64
+import binascii
 import hashlib
 import json
+import re
 from datetime import date, datetime, time, timedelta
+from urllib.parse import urlparse
 
 from django.db.models import Avg, Count, Q
 from django.http import JsonResponse
@@ -24,18 +28,84 @@ from .jalali import (
 )
 from .models import AdCampaign, AdEvent, AdSlot, LANGUAGES, PLATFORMS, SLOT_IDS, SLOT_META, TONES
 
-MAX_IMAGE_DATA_URL_LEN = 4 * 1024 * 1024  # ~3MB image base64
+MAX_IMAGE_BYTES = 5 * 1024 * 1024  # 5 MB decoded binary (supports animated GIFs)
+MAX_IMAGE_DATA_URL_LEN = 7 * 1024 * 1024  # ~5 MB binary in base64
 VALID_EVENTS = ("impression", "click", "dismiss")
 WEB_CSRF_HEADER = "HTTP_X_ASAN_WEB"
+_DATA_URL_RE = re.compile(r"^data:image/(png|jpeg|jpg|webp|gif);base64,([A-Za-z0-9+/=\s]+)$", re.IGNORECASE)
+_BAD_IMG_EXTS = (
+    ".bat", ".cmd", ".exe", ".msi", ".ps1", ".sh", ".bash", ".js", ".mjs",
+    ".html", ".htm", ".xhtml", ".svg", ".svgz", ".php", ".phtml", ".asp",
+    ".aspx", ".jsp", ".vbs", ".vbe", ".scr", ".com", ".dll", ".jar", ".py",
+)
 
 HOUR_LABELS = tuple(f"{h:02d}-{h + 2:02d}" for h in range(0, 24, 2))
+EN_DAYS = ("Sat", "Sun", "Mon", "Tue", "Wed", "Thu", "Fri")
+SLOT_META_EN = {
+    "slot-1": {"order": "Slot 1", "name": "Main Banner"},
+    "slot-2": {"order": "Slot 2", "name": "Hero Side Card"},
+    "slot-3": {"order": "Slot 3", "name": "Side Panel"},
+    "slot-4": {"order": "Slot 4", "name": "Bottom Sticky Bar"},
+    "slot-5": {"order": "Slot 5", "name": "Popup Modal"},
+}
 PLATFORM_LABELS = {
-    "web": ("نسخه وب", "web.asandesk.ir", "#00C888"),
-    "windows": ("ویندوز", "Windows Desktop", "#38BDF8"),
-    "linux": ("لینوکس", "Linux Desktop", "#F59E0B"),
-    "macos": ("مک", "macOS Desktop", "#A78BFA"),
+    "web": ("نسخه وب", "Web Client", "web.asandesk.ir", "#00C888"),
+    "windows": ("ویندوز", "Windows", "Windows Desktop", "#38BDF8"),
+    "linux": ("لینوکس", "Linux", "Linux Desktop", "#F59E0B"),
+    "macos": ("مک", "macOS", "macOS Desktop", "#A78BFA"),
 }
 VERSION_COLORS = ("#00C888", "#38BDF8", "#F59E0B", "#A78BFA", "#94A3B8")
+
+
+def _detect_image_mime(raw: bytes) -> str | None:
+    """تشخیص نوع واقعی تصویر صرفاً از روی Magic Bytes (PNG, JPEG, WebP, GIF)."""
+    n = len(raw)
+    if n < 16:
+        return None
+    if n >= 24 and raw[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if raw[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    if raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+        return "image/webp"
+    if raw[:6] in (b"GIF87a", b"GIF89a"):
+        return "image/gif"
+    return None
+
+
+def validate_image_data_url(raw: str) -> tuple[str | None, str | None]:
+    """اعتبارسنجی سخت‌گیرانهٔ تصویر آپلودشده (فقط PNG/JPG/WebP/GIF واقعی با Magic Bytes)."""
+    val = (raw or "").strip()
+    if not val:
+        return "", None
+    if len(val) > MAX_IMAGE_DATA_URL_LEN:
+        return None, "حجم تصویر بیش از حد مجاز است (حداکثر ۵ مگابایت)."
+    m = _DATA_URL_RE.match(val)
+    if not m:
+        return None, "فرمت فایل مجاز نیست. فقط تصاویر PNG، JPG، WebP و GIF قابل آپلود هستند."
+    b64_payload = re.sub(r"\s+", "", m.group(2))
+    try:
+        decoded = base64.b64decode(b64_payload, validate=True)
+    except (binascii.Error, ValueError):
+        return None, "دادهٔ تصویر خراب یا نامعتبر است."
+    if not decoded or len(decoded) > MAX_IMAGE_BYTES:
+        return None, "حجم تصویر بیش از حد مجاز است (حداکثر ۵ مگابایت)."
+    detected = _detect_image_mime(decoded)
+    if not detected:
+        return None, "محتوای فایل تصویر معتبر نیست. فقط فایل‌های واقعی PNG، JPG، WebP و GIF پذیرفته می‌شوند."
+    canonical_b64 = base64.b64encode(decoded).decode("ascii")
+    return f"data:{detected};base64,{canonical_b64}", None
+
+
+def _safe_web_image(slot: AdSlot) -> str:
+    """لایهٔ دفاعی اضافه هنگام تحویل تصویر به کلاینت وب تا دادهٔ غیرمجاز هرگز ارسال نشود."""
+    if slot.image_data_url:
+        cleaned, err = validate_image_data_url(slot.image_data_url)
+        if not err and cleaned:
+            return cleaned
+    if slot.image_url:
+        return _clean_url(slot.image_url, for_image=True)
+    return ""
 
 
 def empty_slot_dict(slot_id: str) -> dict:
@@ -89,9 +159,9 @@ def serialize_web_ad(slot: AdSlot) -> dict:
         "title": slot.title,
         "subtitle": slot.subtitle,
         "ctaText": slot.cta_text,
-        "targetUrl": slot.target_url,
+        "targetUrl": _clean_url(slot.target_url),
         "openInNewTab": slot.open_in_new_tab,
-        "image": slot.image_data_url or slot.image_url,
+        "image": _safe_web_image(slot),
         "tone": slot.tone if slot.tone in TONES else "emerald",
         "dismissible": slot.dismissible,
         "updatedAt": slot.updated_at.isoformat() if slot.updated_at else "",
@@ -108,13 +178,20 @@ def _slot_is_live_today(slot: AdSlot, today: date) -> bool:
     return True
 
 
-def _clean_url(raw: str) -> str:
+def _clean_url(raw: str, *, for_image: bool = False) -> str:
     val = (raw or "").strip()[:500]
     if not val:
         return ""
-    if val.startswith(("https://", "http://")):
-        return val
-    return ""
+    if any(ch in val for ch in ("\r", "\n", "\x00", " ", "<", ">", '"', "'")):
+        return ""
+    parsed = urlparse(val)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        return ""
+    if for_image:
+        path_low = (parsed.path or "").lower()
+        if any(path_low.endswith(ext) for ext in _BAD_IMG_EXTS):
+            return ""
+    return val
 
 
 def _parse_iso_date(raw: str | None) -> date | None:
@@ -177,18 +254,19 @@ class AdSlotDetailView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        image_data_url = str(d.get("imageDataUrl", "")).strip()
-        if image_data_url:
-            if not image_data_url.startswith("data:image/"):
-                return Response({"error": "فرمت تصویر آپلودشده معتبر نیست."}, status=status.HTTP_400_BAD_REQUEST)
-            if len(image_data_url) > MAX_IMAGE_DATA_URL_LEN:
-                return Response({"error": "حجم تصویر بیش از حد مجاز است (حداکثر ۳ مگابایت)."}, status=status.HTTP_400_BAD_REQUEST)
+        raw_image_data_url = str(d.get("imageDataUrl", "")).strip()
+        image_data_url = ""
+        if raw_image_data_url:
+            validated_img, img_err = validate_image_data_url(raw_image_data_url)
+            if img_err or not validated_img:
+                return Response({"error": img_err or "فرمت تصویر آپلودشده معتبر نیست."}, status=status.HTTP_400_BAD_REQUEST)
+            image_data_url = validated_img
 
         raw_img_url = str(d.get("imageUrl", "")).strip()
-        image_url = _clean_url(raw_img_url)
+        image_url = _clean_url(raw_img_url, for_image=True)
         if raw_img_url and not image_url:
             return Response(
-                {"error": "لینک تصویر باید با https:// یا http:// شروع شود."},
+                {"error": "لینک تصویر نامعتبر است؛ باید با https:// یا http:// شروع شود و به فایل غیرتصویری اشاره نکند."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -330,6 +408,9 @@ class AdAnalyticsView(APIView):
         if preset not in ("today", "7d", "30d", "custom"):
             preset = "7d"
 
+        ui_lang = (p.get("lang") or "fa").strip().lower()
+        is_en = ui_lang == "en"
+
         tz = timezone.get_current_timezone()
         today = timezone.localdate()
 
@@ -426,7 +507,7 @@ class AdAnalyticsView(APIView):
                 trend.append({
                     "key": f"h-{h}",
                     "label": lbl,
-                    "fullLabel": f"ساعت {lbl} تا {h:02d}:59",
+                    "fullLabel": f"{lbl} – {h:02d}:59" if is_en else f"ساعت {lbl} تا {h:02d}:59",
                     "impressions": imp_h,
                     "clicks": clk_h,
                     "ctr": _round2((clk_h / imp_h) * 100.0) if imp_h else 0.0,
@@ -452,8 +533,8 @@ class AdAnalyticsView(APIView):
                 imp_d, clk_d, _, _, _ = buckets[d]
                 trend.append({
                     "key": d.isoformat(),
-                    "label": format_jalali_short(d),
-                    "fullLabel": format_jalali_full(d),
+                    "label": d.strftime("%b %d") if is_en else format_jalali_short(d),
+                    "fullLabel": d.strftime("%b %d, %Y") if is_en else format_jalali_full(d),
                     "impressions": imp_d,
                     "clicks": clk_d,
                     "ctr": _round2((clk_d / imp_d) * 100.0) if imp_d else 0.0,
@@ -496,6 +577,7 @@ class AdAnalyticsView(APIView):
         slot_comparison = []
         for sid in SLOT_IDS:
             meta = SLOT_META[sid]
+            meta_en = SLOT_META_EN[sid]
             s_obj = slots_map.get(sid)
             is_active = bool(s_obj and _slot_is_live_today(s_obj, today))
             c = slot_counts.get(sid) or {}
@@ -504,8 +586,8 @@ class AdAnalyticsView(APIView):
             sd = c.get("dis", 0) or 0
             slot_comparison.append({
                 "slotId": sid,
-                "orderFa": meta["order_fa"],
-                "name": meta["name"],
+                "orderFa": meta_en["order"] if is_en else meta["order_fa"],
+                "name": meta_en["name"] if is_en else meta["name"],
                 "size": meta["size"],
                 "status": "active" if is_active else "inactive",
                 "impressions": si,
@@ -535,7 +617,7 @@ class AdAnalyticsView(APIView):
                 hi, hc = hm_grid[(d_idx, b_idx)]
                 cell_obj = {
                     "dayIndex": d_idx,
-                    "dayName": FA_DAYS[d_idx],
+                    "dayName": EN_DAYS[d_idx] if is_en else FA_DAYS[d_idx],
                     "bucketIndex": b_idx,
                     "hourLabel": HOUR_LABELS[b_idx],
                     "clicks": hc,
@@ -560,11 +642,11 @@ class AdAnalyticsView(APIView):
 
         plat_c = _count_by("platform")
         platforms_slices = []
-        for key, (lbl, sub, color) in PLATFORM_LABELS.items():
+        for key, (lbl_fa, lbl_en, sub, color) in PLATFORM_LABELS.items():
             val = plat_c.get(key, 0)
             platforms_slices.append({
                 "key": key,
-                "label": lbl,
+                "label": lbl_en if is_en else lbl_fa,
                 "sublabel": sub,
                 "value": val,
                 "pct": _round1((val / imp_total_aud) * 100.0) if imp_total_aud else 0.0,
@@ -575,14 +657,14 @@ class AdAnalyticsView(APIView):
         languages_slices = [
             {
                 "key": "fa",
-                "label": "فارسی (FA)",
+                "label": "Persian (FA)" if is_en else "فارسی (FA)",
                 "value": lang_c.get("fa", 0),
                 "pct": _round1((lang_c.get("fa", 0) / imp_total_aud) * 100.0) if imp_total_aud else 0.0,
                 "color": "#00C888",
             },
             {
                 "key": "en",
-                "label": "انگلیسی (EN)",
+                "label": "English (EN)" if is_en else "انگلیسی (EN)",
                 "value": lang_c.get("en", 0),
                 "pct": _round1((lang_c.get("en", 0) / imp_total_aud) * 100.0) if imp_total_aud else 0.0,
                 "color": "#38BDF8",
@@ -593,14 +675,14 @@ class AdAnalyticsView(APIView):
         themes_slices = [
             {
                 "key": "dark",
-                "label": "تم تاریک (Dark)",
+                "label": "Dark Theme" if is_en else "تم تاریک (Dark)",
                 "value": theme_c.get("dark", 0),
                 "pct": _round1((theme_c.get("dark", 0) / imp_total_aud) * 100.0) if imp_total_aud else 0.0,
                 "color": "#00C888",
             },
             {
                 "key": "light",
-                "label": "تم روشن (Light)",
+                "label": "Light Theme" if is_en else "تم روشن (Light)",
                 "value": theme_c.get("light", 0),
                 "pct": _round1((theme_c.get("light", 0) / imp_total_aud) * 100.0) if imp_total_aud else 0.0,
                 "color": "#F59E0B",
@@ -611,7 +693,7 @@ class AdAnalyticsView(APIView):
         sorted_vers = sorted(ver_c.items(), key=lambda kv: kv[1], reverse=True)
         versions_slices = []
         for idx, (ver, cnt) in enumerate(sorted_vers[:5]):
-            lbl = "نامشخص" if ver == "unknown" else f"نسخه {ver}"
+            lbl = ("Unknown" if is_en else "نامشخص") if ver == "unknown" else (f"v{ver}" if is_en else f"نسخه {ver}")
             versions_slices.append({
                 "key": ver,
                 "label": lbl,
@@ -631,52 +713,68 @@ class AdAnalyticsView(APIView):
         campaigns = []
         for camp in camp_qs:
             meta = SLOT_META.get(camp.slot_id, {"order_fa": camp.slot_id, "name": "", "size": ""})
+            meta_en = SLOT_META_EN.get(camp.slot_id, {"order": camp.slot_id, "name": ""})
             ci = camp.imp or 0
             cc = camp.clk or 0
             cd = camp.dis or 0
+            start_disp = (
+                (camp.start_date or timezone.localtime(camp.created_at, tz).date()).isoformat()
+                if is_en
+                else (camp.start_jalali or format_jalali_ymd(timezone.localtime(camp.created_at, tz).date()))
+            )
+            end_disp = (
+                (camp.end_date.isoformat() if camp.end_date else ("Running" if camp.status == "active" else "—"))
+                if is_en
+                else (camp.end_jalali or ("در حال اجرا" if camp.status == "active" else "—"))
+            )
             campaigns.append({
                 "id": f"cmp-{camp.pk}",
                 "slotId": camp.slot_id,
-                "slotLabel": f"{meta['order_fa']} · {meta['name']}",
-                "title": camp.title or f"کمپین {meta['name']}",
+                "slotLabel": f"{meta_en['order']} · {meta_en['name']}" if is_en else f"{meta['order_fa']} · {meta['name']}",
+                "title": camp.title or (f"{meta_en['name']} Campaign" if is_en else f"کمپین {meta['name']}"),
                 "subtitle": camp.subtitle,
                 "thumbTone": camp.tone if camp.tone in TONES else "emerald",
-                "thumbTag": meta["order_fa"],
+                "thumbTag": meta_en["order"] if is_en else meta["order_fa"],
                 "status": camp.status if camp.status in ("active", "scheduled", "ended") else "ended",
-                "startJalali": camp.start_jalali or format_jalali_ymd(timezone.localtime(camp.created_at, tz).date()),
-                "endJalali": camp.end_jalali or ("در حال اجرا" if camp.status == "active" else "—"),
+                "startJalali": start_disp,
+                "endJalali": end_disp,
                 "impressions": ci,
                 "clicks": cc,
                 "ctr": _round2((cc / ci) * 100.0) if ci else 0.0,
                 "dismissRate": _round2((cd / ci) * 100.0) if ci else 0.0,
-                "targetUrl": camp.target_url,
+                "targetUrl": _clean_url(camp.target_url),
             })
 
         # برچسب بازه و وضعیت جایگاه
         if preset == "today":
-            range_label = f"امروز ({format_jalali_full(today)})"
+            range_label = f"Today ({today.strftime('%b %d, %Y')})" if is_en else f"امروز ({format_jalali_full(today)})"
         elif preset == "7d":
-            range_label = "۷ روز اخیر"
+            range_label = "Last 7 days" if is_en else "۷ روز اخیر"
         elif preset == "30d":
-            range_label = "۳۰ روز اخیر"
+            range_label = "Last 30 days" if is_en else "۳۰ روز اخیر"
         else:
-            range_label = f"{format_jalali_short(from_d)} تا {format_jalali_short(to_d)} ({to_fa_digits(span_days)} روز)"
+            range_label = (
+                f"{from_d.strftime('%b %d, %Y')} – {to_d.strftime('%b %d, %Y')} ({span_days}d)"
+                if is_en
+                else f"{format_jalali_short(from_d)} تا {format_jalali_short(to_d)} ({to_fa_digits(span_days)} روز)"
+            )
 
         if scope == "all":
-            scope_title = "همهٔ جایگاه‌های تبلیغاتی (۱ تا ۵)"
+            scope_title = "All Ad Slots (1 to 5)" if is_en else "همهٔ جایگاه‌های تبلیغاتی (۱ تا ۵)"
             scope_status = "active" if any(_slot_is_live_today(s, today) for s in slots_map.values()) else "inactive"
             slot_meta_out = None
         else:
             m = SLOT_META[scope]
-            scope_title = f"{m['order_fa']}: {m['name']} ({m['size']})"
+            m_en = SLOT_META_EN[scope]
+            scope_title = f"{m_en['order']}: {m_en['name']} ({m['size']})" if is_en else f"{m['order_fa']}: {m['name']} ({m['size']})"
             s_obj = slots_map.get(scope)
             scope_status = "active" if (s_obj and _slot_is_live_today(s_obj, today)) else "inactive"
             slot_meta_out = {
                 "id": scope,
-                "orderFa": m["order_fa"],
-                "name": m["name"],
+                "orderFa": m_en["order"] if is_en else m["order_fa"],
+                "name": m_en["name"] if is_en else m["name"],
                 "size": m["size"],
-                "badgeText": f"{m['order_fa']} · {m['name']} · {m['size']}",
+                "badgeText": f"{m_en['order']} · {m_en['name']} · {m['size']}" if is_en else f"{m['order_fa']} · {m['name']} · {m['size']}",
                 "editHref": f"/ads/{scope}/edit",
                 "analyticsHref": f"/ads/{scope}/analytics",
             }
@@ -709,7 +807,11 @@ class AdAnalyticsView(APIView):
                 "avgViewSeconds": avg_view,
                 "avgViewDelta": _pct_delta(avg_view, prev_view),
                 "avgViewSpark": sp_view,
-                "popupFocusNote": "زمان واقعی ماندگاری پاپ‌آپ تا کلیک یا بستن" if scope == "slot-5" else None,
+                "popupFocusNote": (
+                    ("Actual popup view duration until click or close" if is_en else "زمان واقعی ماندگاری پاپ‌آپ تا کلیک یا بستن")
+                    if scope == "slot-5"
+                    else None
+                ),
             },
             "trend": trend,
             "slotComparison": slot_comparison,
@@ -752,7 +854,9 @@ def web_active_ads(request):
             continue
         ads[slot.slot_id] = serialize_web_ad(slot)
 
-    return JsonResponse({"ads": ads})
+    resp = JsonResponse({"ads": ads})
+    resp["Cache-Control"] = "no-store"
+    return resp
 
 
 @csrf_exempt
@@ -762,9 +866,11 @@ def web_ad_event(request):
         return JsonResponse({"error": "روش درخواست مجاز نیست."}, status=405)
     if request.META.get(WEB_CSRF_HEADER) != "1":
         return JsonResponse({"error": "درخواست نامعتبر است."}, status=403)
-    ip = request_ip(request)
-    if not within_limit(f"web_ad_ev:{ip}", 240, 60):
+    if not within_limit("web_ad_ev", request, 240, 60):
         return JsonResponse({"error": "تعداد درخواست‌ها بیش از حد مجاز است."}, status=429)
+    if request.body and len(request.body) > 4096:
+        return JsonResponse({"error": "بدنهٔ درخواست بیش از حد بزرگ است."}, status=413)
+    ip = request_ip(request)
 
     try:
         data = json.loads(request.body or b"{}")

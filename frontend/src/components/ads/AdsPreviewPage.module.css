@@ -572,10 +572,10 @@
 
 /* جایگاه ۲ داخل کادر سبز */
 .wHeroAdWrap {
-  width: 245px;
+  width: 290px;
   flex: none;
   display: flex;
-  align-items: center;
+  align-items: stretch;
 }
 
 /* ---------- ردیف پایین: کارت اتصال و دستگاه‌ها ---------- */
@@ -1336,27 +1336,41 @@
   cursor: pointer;
 }
 
+.slotHasImg {
+  padding: 0 !important;
+  border-style: solid;
+}
+
 .slotImgWide {
   width: 100%;
-  max-height: 54px;
+  height: 76px;
   object-fit: cover;
-  border-radius: 7px;
+  border-radius: 10px;
   display: block;
 }
 
 .slotImgFill {
   width: 100%;
-  height: 56px;
+  height: 100%;
+  min-height: 112px;
   object-fit: cover;
-  border-radius: 7px;
+  border-radius: 10px;
+  display: block;
+}
+
+.slotImgSide {
+  width: 100%;
+  height: 116px;
+  object-fit: cover;
+  border-radius: 10px;
   display: block;
 }
 
 .slotImgSticky {
-  height: 28px;
-  max-width: 72%;
+  width: 100%;
+  height: 44px;
   object-fit: cover;
-  border-radius: 5px;
+  border-radius: 10px;
   display: block;
 }
 

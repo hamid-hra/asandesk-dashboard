@@ -9,8 +9,10 @@ import { KpiStrip } from "@/components/clients/KpiStrip";
 import { SearchBox, Seg } from "@/components/clients/SearchBox";
 import { DateRangeBar } from "@/components/DateRangeBar";
 import { ApiError, api, fetcher } from "@/lib/api";
-import { dfDay, fmt, toFa } from "@/lib/fa";
+import { dfDay, dfDayEn, fmt, toFa } from "@/lib/fa";
+import { useLang } from "@/lib/i18n";
 import { type DateRange, defaultDateRange, rangeLabel } from "@/lib/jalali";
+import { getLang } from "@/lib/langState";
 import { agoText, formatId } from "@/lib/people";
 import { useToast } from "@/lib/toast";
 
@@ -60,15 +62,11 @@ interface WebUserDetail extends WebUserRow {
 }
 
 type Filter = "all" | "online" | "blocked";
-const FILTERS: [Filter, string][] = [
-  ["all", "همه"],
-  ["online", "آنلاین"],
-  ["blocked", "مسدود"],
-];
 
-const day = (iso: string | null) => (iso ? dfDay.format(new Date(iso)) : "—");
+const day = (iso: string | null) => (iso ? (getLang() === "en" ? dfDayEn : dfDay).format(new Date(iso)) : "—");
 
 export function WebUsers() {
+  const { lang, tx } = useLang();
   const [filter, setFilter] = useState<Filter>("all");
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
@@ -79,18 +77,24 @@ export function WebUsers() {
   const { data, mutate } = useSWR<WebUserList>(`/api/webusers?${query}`, fetcher, { refreshInterval: 30000, keepPreviousData: true });
   const sum = data?.summary;
 
+  const filters: [Filter, string][] = [
+    ["all", tx("همه", "All")],
+    ["online", tx("آنلاین", "Online")],
+    ["blocked", tx("مسدود", "Blocked")],
+  ];
+
   const kpis = [
-    { label: "کاربران وب", value: sum ? fmt(sum.total) : "—", sub: sum ? `+${toFa(sum.new_in_range ?? sum.new_7d)} در ${rLabel}` : "" },
-    { label: "احراز هویت‌شده (بله)", value: sum ? fmt(sum.verified ?? 0) : "—", sub: sum && sum.total ? `${toFa(Math.round(((sum.verified ?? 0) / sum.total) * 100))}٪ از کل کاربران وب` : "" },
-    { label: "آنلاین هم‌اکنون", value: sum ? fmt(sum.online) : "—", sub: "صفحهٔ آسان دسک وب باز است" },
-    { label: "مسدود", value: sum ? fmt(sum.blocked) : "—", sub: "ورود و اشتراک صفحه بسته است" },
+    { label: tx("کاربران وب", "Web Users"), value: sum ? fmt(sum.total) : "—", sub: sum ? tx(`+${toFa(sum.new_in_range ?? sum.new_7d)} در ${rLabel}`, `+${sum.new_in_range ?? sum.new_7d} in ${rLabel}`) : "" },
+    { label: tx("احراز هویت‌شده (بله)", "Verified (Bale)"), value: sum ? fmt(sum.verified ?? 0) : "—", sub: sum && sum.total ? tx(`${toFa(Math.round(((sum.verified ?? 0) / sum.total) * 100))}٪ از کل کاربران وب`, `${Math.round(((sum.verified ?? 0) / sum.total) * 100)}% of all web users`) : "" },
+    { label: tx("آنلاین هم‌اکنون", "Online now"), value: sum ? fmt(sum.online) : "—", sub: tx("صفحهٔ آسان دسک وب باز است", "AsanDesk Web tab is open") },
+    { label: tx("مسدود", "Blocked"), value: sum ? fmt(sum.blocked) : "—", sub: tx("ورود و اشتراک صفحه بسته است", "Sign-in and screen sharing blocked") },
   ];
 
   return (
     <div className={s.page}>
       <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-        <div className={s.title}>کاربران وب</div>
-        <div className={s.subtitle}>حساب‌هایی که در آسان دسک وب (web.asandesk.ir) ساخته شده‌اند؛ رمزها فقط به‌صورت هش ذخیره می‌شوند</div>
+        <div className={s.title}>{tx("کاربران وب", "Web Users")}</div>
+        <div className={s.subtitle}>{tx("حساب‌هایی که در آسان دسک وب (web.asandesk.ir) ساخته شده‌اند؛ رمزها فقط به‌صورت هش ذخیره می‌شوند", "Accounts created on AsanDesk Web (web.asandesk.ir); passwords are stored only as hashes")}</div>
       </div>
       <DateRangeBar value={range} onChange={setRange} />
       <KpiStrip items={kpis} />
@@ -103,10 +107,10 @@ export function WebUsers() {
                 setQ(v);
                 setPage(1);
               }}
-              placeholder="نام نمایشی، ایمیل، موبایل یا کد…"
+              placeholder={tx("نام نمایشی، ایمیل، موبایل یا کد…", "Display name, email, phone, or ID…")}
             />
             <Seg
-              options={FILTERS}
+              options={filters}
               value={filter}
               onChange={(f) => {
                 setFilter(f);
@@ -117,11 +121,11 @@ export function WebUsers() {
           <div className={s.tableScroll}>
             <div className={w.table}>
               <div className={`${w.tr} ${s.th}`}>
-                <span>کاربر</span>
-                <span>وضعیت</span>
-                <span>تماس</span>
-                <span>کد اتصال</span>
-                <span>ثبت‌نام</span>
+                <span>{tx("کاربر", "User")}</span>
+                <span>{tx("وضعیت", "Status")}</span>
+                <span>{tx("تماس", "Contact")}</span>
+                <span>{tx("کد اتصال", "Connect ID")}</span>
+                <span>{tx("ثبت‌نام", "Signed up")}</span>
               </div>
               {data?.rows.map((u) => (
                 <button key={u.id} className={`${w.tr} ${s.row}`} aria-current={selected === u.id} onClick={() => setSelected(selected === u.id ? null : u.id)}>
@@ -132,12 +136,12 @@ export function WebUsers() {
                         <span className={s.name}>{u.name}</span>
                         {u.bale_verified && (
                           <span className={s.tag} style={{ background: "var(--accent-soft)", color: "var(--accent-strong)" }}>
-                            تایید بله
+                            {tx("تایید بله", "Bale verified")}
                           </span>
                         )}
                         {u.blocked && (
                           <span className={s.tag} style={{ background: "var(--danger-soft)", color: "var(--danger-strong)" }}>
-                            مسدود
+                            {tx("مسدود", "Blocked")}
                           </span>
                         )}
                       </div>
@@ -148,36 +152,36 @@ export function WebUsers() {
                   </div>
                   <div style={{ display: "flex", alignItems: "center", gap: 7, whiteSpace: "nowrap" }}>
                     <span className="dot" style={{ background: u.online ? "var(--ok)" : "var(--off)" }} />
-                    <span style={{ color: u.online ? "var(--accent-strong)" : "var(--muted)" }}>{u.online ? "آنلاین" : agoText(u.last_seen_at)}</span>
+                    <span style={{ color: u.online ? "var(--accent-strong)" : "var(--muted)" }}>{u.online ? tx("آنلاین", "Online") : agoText(u.last_seen_at)}</span>
                   </div>
                   <div className={s.stack}>
-                    <span dir="ltr" style={{ textAlign: "right" }}>{u.phone}</span>
-                    <span dir="ltr" style={{ textAlign: "right" }}>{u.email}</span>
+                    <span dir="ltr" style={{ textAlign: lang === "en" ? "left" : "right" }}>{u.phone}</span>
+                    <span dir="ltr" style={{ textAlign: lang === "en" ? "left" : "right" }}>{u.email}</span>
                   </div>
-                  <span dir="ltr" className="mono" style={{ textAlign: "right" }}>{formatId(u.web_id)}</span>
+                  <span dir="ltr" className="mono" style={{ textAlign: lang === "en" ? "left" : "right" }}>{formatId(u.web_id)}</span>
                   <span>{day(u.created_at)}</span>
                 </button>
               ))}
               {data && data.rows.length === 0 && (
                 <div className={s.footer} style={{ padding: 30, textAlign: "center" }}>
-                  {sum?.total === 0 ? "هنوز کسی در آسان دسک وب ثبت‌نام نکرده است." : "کاربری با این فیلتر پیدا نشد"}
+                  {sum?.total === 0 ? tx("هنوز کسی در آسان دسک وب ثبت‌نام نکرده است.", "No one has signed up on AsanDesk Web yet.") : tx("کاربری با این فیلتر پیدا نشد", "No users match this filter")}
                 </div>
               )}
             </div>
           </div>
           <div className={s.footer} style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <span>{data ? `${toFa(data.total)} کاربر` : "…"}</span>
+            <span>{data ? tx(`${toFa(data.total)} کاربر`, `${data.total} users`) : "…"}</span>
             <span style={{ flex: 1 }} />
             {data && data.pages > 1 && (
               <>
                 <button className={s.btnGhost} disabled={page <= 1} onClick={() => setPage(page - 1)}>
-                  قبلی
+                  {tx("قبلی", "Prev")}
                 </button>
                 <span>
-                  {toFa(page)} از {toFa(data.pages)}
+                  {tx(`${toFa(page)} از ${toFa(data.pages)}`, `${page} of ${data.pages}`)}
                 </span>
                 <button className={s.btnGhost} disabled={page >= data.pages} onClick={() => setPage(page + 1)}>
-                  بعدی
+                  {tx("بعدی", "Next")}
                 </button>
               </>
             )}
@@ -190,6 +194,7 @@ export function WebUsers() {
 }
 
 function WebUserPanel({ id, onClose, onChanged }: { id: number; onClose: () => void; onChanged: () => void }) {
+  const { lang, tx } = useLang();
   const flash = useToast();
   const { data: u, mutate } = useSWR<WebUserDetail>(`/api/webusers/${id}`, fetcher);
   const [busy, setBusy] = useState(false);
@@ -204,7 +209,7 @@ function WebUserPanel({ id, onClose, onChanged }: { id: number; onClose: () => v
       mutate();
       onChanged();
     } catch (e) {
-      flash(e instanceof ApiError ? e.message : "انجام نشد");
+      flash(e instanceof ApiError ? e.message : tx("انجام نشد", "Action failed"));
     } finally {
       setBusy(false);
       setConfirm(null);
@@ -215,18 +220,18 @@ function WebUserPanel({ id, onClose, onChanged }: { id: number; onClose: () => v
     return <div className={`card ${s.panel}`} style={{ padding: 24 }}>…</div>;
   }
   const info: [string, string, boolean?][] = [
-    ["نام نمایشی", u.display_name || "—"],
-    ["ایمیل", u.email || "—", true],
-    ["موبایل", u.phone || "—", true],
-    ["کد اتصال", formatId(u.web_id), true],
-    ["احراز هویت بله", u.bale_verified ? "تایید شده" : "تایید نشده"],
-    ["ثبت‌نام", `${day(u.created_at)} · IP ${u.signup_ip || "—"}`],
-    ["آخرین ورود", u.last_login_at ? agoText(u.last_login_at) : "هرگز"],
-    ["آخرین IP", u.last_ip || "—", true],
-    ["ورودهای باز", toFa(u.sessions)],
-    ["دستگاه‌های ذخیره‌شده", toFa(u.devices)],
-    ["کنترل دستگاه دیگر", `${toFa(u.out_count)} بار`],
-    ["نمایش صفحهٔ خود", `${toFa(u.in_count)} بار`],
+    [tx("نام نمایشی", "Display name"), u.display_name || "—"],
+    [tx("ایمیل", "Email"), u.email || "—", true],
+    [tx("موبایل", "Phone"), u.phone || "—", true],
+    [tx("کد اتصال", "Connect ID"), formatId(u.web_id), true],
+    [tx("احراز هویت بله", "Bale verification"), u.bale_verified ? tx("تایید شده", "Verified") : tx("تایید نشده", "Not verified")],
+    [tx("ثبت‌نام", "Signed up"), `${day(u.created_at)} · IP ${u.signup_ip || "—"}`],
+    [tx("آخرین ورود", "Last sign-in"), u.last_login_at ? agoText(u.last_login_at) : tx("هرگز", "Never")],
+    [tx("آخرین IP", "Last IP"), u.last_ip || "—", true],
+    [tx("ورودهای باز", "Active sessions"), toFa(u.sessions)],
+    [tx("دستگاه‌های ذخیره‌شده", "Saved devices"), toFa(u.devices)],
+    [tx("کنترل دستگاه دیگر", "Controlled others"), tx(`${toFa(u.out_count)} بار`, `${u.out_count} times`)],
+    [tx("نمایش صفحهٔ خود", "Shared own screen"), tx(`${toFa(u.in_count)} بار`, `${u.in_count} times`)],
   ];
   return (
     <div className={`card ${s.panel}`}>
@@ -234,18 +239,18 @@ function WebUserPanel({ id, onClose, onChanged }: { id: number; onClose: () => v
         <Avatar id={u.web_id} name={u.name} />
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontWeight: 700 }}>{u.name}</div>
-          <div dir="ltr" style={{ color: "var(--muted)", fontSize: 12.5, textAlign: "right" }}>
+          <div dir="ltr" style={{ color: "var(--muted)", fontSize: 12.5, textAlign: lang === "en" ? "left" : "right" }}>
             {formatId(u.web_id)}
           </div>
         </div>
-        <button className={s.iconBtn} onClick={onClose} aria-label="بستن">
+        <button className={s.iconBtn} onClick={onClose} aria-label={tx("بستن", "Close")}>
           ✕
         </button>
       </div>
       {u.blocked && (
         <div className={s.blockedNote}>
-          <b>این حساب مسدود است</b>
-          نمی‌تواند وارد شود و کدش در سرور شناسه ثبت نمی‌شود.
+          <b>{tx("این حساب مسدود است", "This account is blocked")}</b>
+          {tx("نمی‌تواند وارد شود و کدش در سرور شناسه ثبت نمی‌شود.", "Cannot sign in and its ID is not registered on the ID server.")}
         </div>
       )}
       <div className={s.section}>
@@ -258,15 +263,15 @@ function WebUserPanel({ id, onClose, onChanged }: { id: number; onClose: () => v
       </div>
       <div className={s.section}>
         <div className={s.sectionHead}>
-          <span>اتصال‌های اخیر</span>
+          <span>{tx("اتصال‌های اخیر", "Recent connections")}</span>
           <span>{toFa(u.connections.length)}</span>
         </div>
-        {u.connections.length === 0 && <div style={{ color: "var(--muted)", fontSize: 12.5 }}>هنوز اتصالی نداشته است.</div>}
+        {u.connections.length === 0 && <div style={{ color: "var(--muted)", fontSize: 12.5 }}>{tx("هنوز اتصالی نداشته است.", "No connections yet.")}</div>}
         {u.connections.map((c, i) => (
           <div key={i} className={s.sess}>
             <span className={s.sessIcon}>{c.direction === "out" ? "↗" : "↙"}</span>
             <span style={{ flex: 1, minWidth: 0 }}>
-              {c.direction === "out" ? "کنترل " : "نمایش صفحه به "}
+              {c.direction === "out" ? tx("کنترل ", "Controlled ") : tx("نمایش صفحه به ", "Shared screen to ")}
               <b>{c.peer_name || formatId(c.peer_id)}</b> <span dir="ltr">({formatId(c.peer_id)})</span>
             </span>
             <span style={{ color: "var(--muted)", whiteSpace: "nowrap" }}>{agoText(c.started_at)}</span>
@@ -275,18 +280,18 @@ function WebUserPanel({ id, onClose, onChanged }: { id: number; onClose: () => v
       </div>
       {password && (
         <div className={s.blockedNote} style={{ background: "var(--accent-soft)", color: "var(--accent-strong)" }}>
-          <b>رمز تازه (فقط همین یک بار نمایش داده می‌شود)</b>
+          <b>{tx("رمز تازه (فقط همین یک بار نمایش داده می‌شود)", "New password (shown only once)")}</b>
           <span dir="ltr" className="mono" style={{ fontSize: 16, userSelect: "all" }}>
             {password}
           </span>
-          این رمز را به کاربر بگویید؛ ورودهای قبلی او بسته شد.
+          {tx("این رمز را به کاربر بگویید؛ ورودهای قبلی او بسته شد.", "Share this password with the user; previous sessions were signed out.")}
         </div>
       )}
       <div className={s.actions}>
         {confirm === null && (
           <>
             <button className={s.btnGhost} disabled={busy} onClick={() => setConfirm("block")}>
-              {u.blocked ? "رفع مسدودیت" : "مسدودسازی"}
+              {u.blocked ? tx("رفع مسدودیت", "Unblock") : tx("مسدودسازی", "Block")}
             </button>
             <button
               className={s.btnGhost}
@@ -295,36 +300,45 @@ function WebUserPanel({ id, onClose, onChanged }: { id: number; onClose: () => v
                 act(async () => {
                   const r = await api<{ password: string }>(`/api/webusers/${id}/password`, { method: "POST" });
                   setPassword(r.password);
-                }, "رمز تازه ساخته شد")
+                }, tx("رمز تازه ساخته شد", "New password generated"))
               }
             >
-              رمز تازه
+              {tx("رمز تازه", "Reset password")}
             </button>
             <button className={`${s.btnGhost} ${s.btnDanger}`} disabled={busy} onClick={() => setConfirm("delete")}>
-              حذف حساب
+              {tx("حذف حساب", "Delete account")}
             </button>
           </>
         )}
         {confirm === "block" && (
           <div className={s.confirmBlock}>
-            <span>{u.blocked ? "این حساب دوباره بتواند وارد شود؟" : "ورودهای باز بسته می‌شود و کاربر دیگر نمی‌تواند وارد شود یا صفحه‌اش را به کسی نشان دهد. ادامه؟"}</span>
+            <span>
+              {u.blocked
+                ? tx("این حساب دوباره بتواند وارد شود؟", "Allow this account to sign in again?")
+                : tx("ورودهای باز بسته می‌شود و کاربر دیگر نمی‌تواند وارد شود یا صفحه‌اش را به کسی نشان دهد. ادامه؟", "Active sessions will be closed and the user will no longer be able to sign in or share their screen. Continue?")}
+            </span>
             <div style={{ display: "flex", gap: 8 }}>
               <button
                 className={s.btnPrimary}
                 disabled={busy}
-                onClick={() => act(() => api(`/api/webusers/${id}/block`, { method: "POST", body: { blocked: !u.blocked } }), u.blocked ? "مسدودیت برداشته شد" : "حساب مسدود شد")}
+                onClick={() =>
+                  act(
+                    () => api(`/api/webusers/${id}/block`, { method: "POST", body: { blocked: !u.blocked } }),
+                    u.blocked ? tx("مسدودیت برداشته شد", "Account unblocked") : tx("حساب مسدود شد", "Account blocked")
+                  )
+                }
               >
-                بله
+                {tx("بله", "Yes")}
               </button>
               <button className={s.btnGhost} onClick={() => setConfirm(null)}>
-                انصراف
+                {tx("انصراف", "Cancel")}
               </button>
             </div>
           </div>
         )}
         {confirm === "delete" && (
           <div className={s.confirmBlock}>
-            <span>حساب و همهٔ گزارش‌های آن برای همیشه پاک می‌شود. ادامه؟</span>
+            <span>{tx("حساب و همهٔ گزارش‌های آن برای همیشه پاک می‌شود. ادامه؟", "The account and all its logs will be permanently deleted. Continue?")}</span>
             <div style={{ display: "flex", gap: 8 }}>
               <button
                 className={`${s.btnPrimary}`}
@@ -334,13 +348,13 @@ function WebUserPanel({ id, onClose, onChanged }: { id: number; onClose: () => v
                   act(async () => {
                     await api(`/api/webusers/${id}`, { method: "DELETE" });
                     onClose();
-                  }, "حساب حذف شد")
+                  }, tx("حساب حذف شد", "Account deleted"))
                 }
               >
-                حذف
+                {tx("حذف", "Delete")}
               </button>
               <button className={s.btnGhost} onClick={() => setConfirm(null)}>
-                انصراف
+                {tx("انصراف", "Cancel")}
               </button>
             </div>
           </div>

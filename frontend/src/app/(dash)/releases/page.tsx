@@ -12,6 +12,7 @@ import { UpdateJsonCard } from "@/components/releases/UpdateJsonCard";
 import { fetcher } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { fmt, pctText, toFa } from "@/lib/fa";
+import { useLang } from "@/lib/i18n";
 import { type DateRange, defaultDateRange, rangeLabel, rangeQuery } from "@/lib/jalali";
 import { useToast } from "@/lib/toast";
 import type { Release, ReleaseStats } from "@/lib/types";
@@ -23,6 +24,7 @@ const pctShare = (v: number) => pctText(v, v < 10 ? 1 : 0);
 
 export default function ReleasesPage() {
   const { user } = useAuth();
+  const { tx } = useLang();
   const flash = useToast();
   const [range, setRange] = useState<DateRange>(() => defaultDateRange(7));
   const rLabel = rangeLabel(range);
@@ -30,29 +32,35 @@ export default function ReleasesPage() {
   const { data: stats, mutate: mutateStats } = useSWR<ReleaseStats>(`/api/releases/stats?${rangeQuery(range)}`, fetcher, { keepPreviousData: true });
 
   const statItems: { label: string; value: string; mono: boolean; tip?: string }[] = [
-    { label: "آخرین نسخه پایدار", value: stats?.latest_stable ?? "—", mono: true },
-    { label: "آخرین نسخه بتا", value: stats?.latest_beta ?? "—", mono: true },
+    { label: tx("آخرین نسخه پایدار", "Latest stable"), value: stats?.latest_stable ?? "—", mono: true },
+    { label: tx("آخرین نسخه بتا", "Latest beta"), value: stats?.latest_beta ?? "—", mono: true },
     {
-      label: `نصب تازه · ${rLabel}`,
+      label: tx(`نصب تازه · ${rLabel}`, `New installs · ${rLabel}`),
       value: stats ? fmt(stats.installs_in_range ?? stats.installs_30d) : "—",
       mono: false,
-      tip: "هر دستگاهی که تازه نصب کرده و اولین درخواستش در بازهٔ انتخابی به API رسیده. از خود دانلود نمی‌شمارد، پس با فایل روی CDN هم درست است.",
+      tip: tx(
+        "هر دستگاهی که تازه نصب کرده و اولین درخواستش در بازهٔ انتخابی به API رسیده. از خود دانلود نمی‌شمارد، پس با فایل روی CDN هم درست است.",
+        "Devices freshly installed whose first API request arrived in the selected range. Counted from API check-ins rather than downloads, so CDN files are tracked accurately."
+      ),
     },
     {
-      label: `آپدیت شده · ${rLabel}`,
+      label: tx(`آپدیت شده · ${rLabel}`, `Updated · ${rLabel}`),
       value: stats ? fmt(stats.updates_in_range ?? 0) : "—",
       mono: false,
-      tip: "تعداد دستگاه‌هایی که در بازهٔ انتخابی از نسخهٔ قبلی به نسخهٔ جدیدتر به‌روزرسانی کرده‌اند.",
+      tip: tx(
+        "تعداد دستگاه‌هایی که در بازهٔ انتخابی از نسخهٔ قبلی به نسخهٔ جدیدتر به‌روزرسانی کرده‌اند.",
+        "Number of devices that upgraded from an older version to a newer one in the selected range."
+      ),
     },
-    { label: "کاربران روی نسخه فعلی", value: stats?.users_on_current == null ? "—" : pctText(stats.users_on_current), mono: false },
+    { label: tx("کاربران روی نسخه فعلی", "Users on current version"), value: stats?.users_on_current == null ? "—" : pctText(stats.users_on_current), mono: false },
   ];
   const dist = stats?.distribution;
 
   return (
     <div className={s.page}>
       <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-        <div style={{ fontSize: 20, fontWeight: 700 }}>نسخه‌ها</div>
-        <div style={{ fontSize: 13, color: "var(--muted)" }}>انتشار نسخه جدید و تاریخچه انتشارها</div>
+        <div style={{ fontSize: 20, fontWeight: 700 }}>{tx("نسخه‌ها", "Releases")}</div>
+        <div style={{ fontSize: 13, color: "var(--muted)" }}>{tx("انتشار نسخه جدید و تاریخچه انتشارها", "Publish new releases and view release history")}</div>
       </div>
 
       <DateRangeBar value={range} onChange={setRange} />
@@ -73,18 +81,21 @@ export default function ReleasesPage() {
 
       <div className={`card ${s.dist}`}>
         <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-          <span className="card-title">توزیع نسخه‌ها بین کاربران</span>
+          <span className="card-title">{tx("توزیع نسخه‌ها بین کاربران", "Version distribution")}</span>
           <span style={{ flex: 1 }} />
           <span style={{ fontSize: 12.5, color: "var(--muted)", whiteSpace: "nowrap" }}>
             {dist
-              ? `از ${fmt(stats?.active_devices ?? 0)} دستگاه${stats?.legacy_devices ? ` (${fmt(stats.legacy_devices)} قدیمی بدون API + بقیه فعال در ${rLabel})` : ` فعال در ${rLabel}`}`
-              : "بدون داده"}
+              ? tx(
+                  `از ${fmt(stats?.active_devices ?? 0)} دستگاه${stats?.legacy_devices ? ` (${fmt(stats.legacy_devices)} قدیمی بدون API + بقیه فعال در ${rLabel})` : ` فعال در ${rLabel}`}`,
+                  `Out of ${fmt(stats?.active_devices ?? 0)} devices${stats?.legacy_devices ? ` (${fmt(stats.legacy_devices)} legacy without API + rest active in ${rLabel})` : ` active in ${rLabel}`}`
+                )
+              : tx("بدون داده", "No data")}
           </span>
         </div>
         {/* بدون dir=ltr: اولین نسخه سمت راست است، همان جایی که اولین ردیف راهنما */}
         <div className={s.distBar}>
           {dist?.map((d, i) => (
-            <span key={d.version} title={`${d.version}: ${fmt(d.count)} دستگاه (${pctShare(d.share)})`} style={{ width: `${d.share}%`, background: d.legacy ? "var(--off)" : DIST_COLORS[Math.min(i, 3)] }} />
+            <span key={d.version} title={tx(`${d.version}: ${fmt(d.count)} دستگاه (${pctShare(d.share)})`, `${d.version}: ${fmt(d.count)} devices (${pctShare(d.share)})`)} style={{ width: `${d.share}%`, background: d.legacy ? "var(--off)" : DIST_COLORS[Math.min(i, 3)] }} />
           ))}
         </div>
         {dist ? (
@@ -94,7 +105,7 @@ export default function ReleasesPage() {
                 <span className={s.distSwatch} style={{ background: d.legacy ? "var(--off)" : DIST_COLORS[Math.min(i, 3)] }} />
                 <span className={s.distName}>
                   {d.versions ? (
-                    `${d.version} (${toFa(d.versions)} نسخه)`
+                    tx(`${d.version} (${toFa(d.versions)} نسخه)`, `${d.version} (${d.versions} versions)`)
                   ) : d.legacy ? (
                     d.version
                   ) : (
@@ -102,15 +113,20 @@ export default function ReleasesPage() {
                       {d.version}
                     </bdi>
                   )}
-                  {d.version === stats?.latest_stable && <em>نسخهٔ فعلی</em>}
+                  {d.version === stats?.latest_stable && <em>{tx("نسخهٔ فعلی", "Current")}</em>}
                 </span>
                 <b>{pctShare(d.share)}</b>
-                <small>{fmt(d.count)} دستگاه</small>
+                <small>{tx(`${fmt(d.count)} دستگاه`, `${fmt(d.count)} devices`)}</small>
               </div>
             ))}
           </div>
         ) : (
-          <div style={{ fontSize: 12.5, color: "var(--muted)" }}>پس از اتصال کلاینت‌ها به API آسان‌دسک، سهم هر نسخه از دستگاه‌های فعال اینجا نمایش داده می‌شود.</div>
+          <div style={{ fontSize: 12.5, color: "var(--muted)" }}>
+            {tx(
+              "پس از اتصال کلاینت‌ها به API آسان‌دسک، سهم هر نسخه از دستگاه‌های فعال اینجا نمایش داده می‌شود.",
+              "Once clients connect to the AsanDesk API, each version's share of active devices will appear here."
+            )}
+          </div>
         )}
       </div>
 
@@ -121,11 +137,11 @@ export default function ReleasesPage() {
             onPublished={(r) => {
               mutate((cur) => [r, ...(cur ?? [])], { revalidate: true });
               mutateStats();
-              flash(`نسخه ${r.version} منتشر شد`);
+              flash(tx(`نسخه ${r.version} منتشر شد`, `Release ${r.version} published`));
             }}
           />
         ) : (
-          <div className="card empty">برای انتشار نسخه جدید به نقش «مدیر» یا «مالک» نیاز دارید.</div>
+          <div className="card empty">{tx("برای انتشار نسخه جدید به نقش «مدیر» یا «مالک» نیاز دارید.", "You need the Admin or Owner role to publish a new release.")}</div>
         )}
         <ReleaseHistory
           releases={releases}
@@ -134,7 +150,7 @@ export default function ReleasesPage() {
           onDeleted={(version) => {
             mutate((cur) => (cur ?? []).filter((r) => r.version !== version), { revalidate: true });
             mutateStats();
-            flash(`نسخه ${version} حذف شد`);
+            flash(tx(`نسخه ${version} حذف شد`, `Release ${version} deleted`));
           }}
         />
       </div>

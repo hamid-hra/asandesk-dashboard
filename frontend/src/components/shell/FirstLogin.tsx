@@ -7,6 +7,7 @@ import { PasswordPair } from "@/components/settings/PasswordTools";
 import st from "@/components/settings/settings.module.css";
 import { errText, fieldErrors } from "@/components/settings/ui";
 import { api } from "@/lib/api";
+import { useLang } from "@/lib/i18n";
 
 import { Brand, Title } from "./AuthBits";
 import { RecoveryCodes } from "./RecoveryCodes";
@@ -16,6 +17,7 @@ import { RecoveryCodes } from "./RecoveryCodes";
  * recovery codes once. Nothing else in the panel works until this is done (the server refuses it too).
  */
 export function FirstLogin({ username, displayName, logout, onDone }: { username: string; displayName: string; logout: () => void; onDone: () => void }) {
+  const { tx } = useLang();
   const [current, setCurrent] = useState("");
   const [pw, setPw] = useState("");
   const [pw2, setPw2] = useState("");
@@ -28,10 +30,10 @@ export function FirstLogin({ username, displayName, logout, onDone }: { username
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const next: typeof errs = {};
-    if (!current) next.current = "رمز موقتی که به شما داده‌اند را وارد کنید.";
-    if (pw.length < 8) next.pw = "رمز تازه باید حداقل ۸ نویسه باشد.";
-    else if (pw === current) next.pw = "رمز تازه باید با رمز موقت فرق داشته باشد.";
-    if (pw !== pw2) next.pw2 = "تکرار رمز با رمز تازه یکسان نیست.";
+    if (!current) next.current = tx("رمز موقتی که به شما داده‌اند را وارد کنید.", "Enter the temporary password provided to you.");
+    if (pw.length < 8) next.pw = tx("رمز تازه باید حداقل ۸ نویسه باشد.", "New password must be at least 8 characters.");
+    else if (pw === current) next.pw = tx("رمز تازه باید با رمز موقت فرق داشته باشد.", "New password must differ from the temporary password.");
+    if (pw !== pw2) next.pw2 = tx("تکرار رمز با رمز تازه یکسان نیست.", "Passwords do not match.");
     setErrs(next);
     setError("");
     if (Object.keys(next).length) return;
@@ -42,7 +44,7 @@ export function FirstLogin({ username, displayName, logout, onDone }: { username
     } catch (err) {
       const fe = fieldErrors(err);
       if (fe.current_password || fe.new_password) setErrs({ current: fe.current_password, pw: fe.new_password });
-      else setError(errText(err, "رمز عوض نشد."));
+      else setError(errText(err, tx("رمز عوض نشد.", "Could not change password.")));
     } finally {
       setBusy(false);
     }
@@ -55,14 +57,16 @@ export function FirstLogin({ username, displayName, logout, onDone }: { username
       <div className={s.page}>
         <div className={s.card} style={{ maxWidth: 460 }}>
           {brand}
-          <Title tip="این‌ها «کدهای بازیابی» شما هستند. اگر روزی رمز را فراموش کردید، فقط با یکی از این کدها می‌توانید رمز تازه بگذارید. همین حالا ذخیره‌شان کنید.">رمز شما عوض شد؛ کدهای بازیابی را ذخیره کنید</Title>
+          <Title tip={tx("این‌ها «کدهای بازیابی» شما هستند. اگر روزی رمز را فراموش کردید، فقط با یکی از این کدها می‌توانید رمز تازه بگذارید. همین حالا ذخیره‌شان کنید.", "These are your recovery codes. If you ever forget your password, you can only reset it with one of these codes. Save them right now.")}>
+            {tx("رمز شما عوض شد؛ کدهای بازیابی را ذخیره کنید", "Password updated; save your recovery codes")}
+          </Title>
           <RecoveryCodes codes={codes} username={username} />
           <label className={s.remember}>
             <input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} />
-            <span>کدها را ذخیره کردم</span>
+            <span>{tx("کدها را ذخیره کردم", "I have saved these codes")}</span>
           </label>
           <button className={s.submit} disabled={!saved} onClick={onDone} style={saved ? undefined : { opacity: 0.5, cursor: "not-allowed" }}>
-            ورود به پنل
+            {tx("ورود به پنل", "Enter panel")}
           </button>
         </div>
       </div>
@@ -73,21 +77,23 @@ export function FirstLogin({ username, displayName, logout, onDone }: { username
     <div className={s.page}>
       <form className={s.card} onSubmit={submit} method="post" style={{ maxWidth: 460 }}>
         {brand}
-        <Title tip={`${displayName}، رمزی که برایتان ساخته‌اند موقت است. برای ادامه یک رمز تازه انتخاب کنید؛ بعد از آن کدهای بازیابی‌تان را می‌بینید.`}>رمز عبور خودتان را بگذارید</Title>
+        <Title tip={tx(`${displayName}، رمزی که برایتان ساخته‌اند موقت است. برای ادامه یک رمز تازه انتخاب کنید؛ بعد از آن کدهای بازیابی‌تان را می‌بینید.`, `${displayName}, the password created for you is temporary. Choose a new password to continue; next, you will see your recovery codes.`)}>
+          {tx("رمز عبور خودتان را بگذارید", "Set your own password")}
+        </Title>
         {/* برای اینکه مدیر رمز مرورگر رمز تازه را برای همین نام کاربری ذخیره کند */}
         <input type="text" name="username" autoComplete="username" value={username} readOnly hidden />
         <label className={st.field}>
-          <span>رمز موقت</span>
+          <span>{tx("رمز موقت", "Temporary password")}</span>
           <input className={st.input} name="current-password" dir="ltr" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} autoFocus />
           {errs.current && <span className={st.err}>{errs.current}</span>}
         </label>
         <PasswordPair pw={pw} setPw={setPw} pw2={pw2} setPw2={setPw2} errs={{ pw: errs.pw, pw2: errs.pw2 }} />
         {error && <div className={s.error}>{error}</div>}
         <button className={s.submit} disabled={busy}>
-          {busy ? "در حال ذخیره…" : "ذخیرهٔ رمز تازه"}
+          {busy ? tx("در حال ذخیره…", "Saving…") : tx("ذخیرهٔ رمز تازه", "Save new password")}
         </button>
         <button type="button" className={s.link} onClick={logout}>
-          خروج
+          {tx("خروج", "Sign out")}
         </button>
       </form>
     </div>

@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 
 import { faDate, fmt, pctText } from "@/lib/fa";
+import { useLang } from "@/lib/i18n";
 
 import s from "./AdsAnalyticsPage.module.css";
 import { ANALYTICS_COLORS } from "./analyticsService";
@@ -10,12 +11,6 @@ import type { CampaignHistoryItem, CampaignStatus } from "./types";
 
 type StatusFilter = "all" | CampaignStatus;
 type SortKey = "ctr" | "clicks" | "impressions" | "recent";
-
-const STATUS_META: Record<CampaignStatus, { label: string; cls: string }> = {
-  active: { label: "فعال", cls: s.badgeActive },
-  scheduled: { label: "زمان‌بندی‌شده", cls: s.badgeScheduled },
-  ended: { label: "پایان‌یافته", cls: s.badgeEnded },
-};
 
 const TONE_CLASS: Record<CampaignHistoryItem["thumbTone"], string> = {
   emerald: s.thumbEmerald,
@@ -25,6 +20,8 @@ const TONE_CLASS: Record<CampaignHistoryItem["thumbTone"], string> = {
   rose: s.thumbRose,
 };
 
+const isSafeHttpUrl = (u: string) => /^https?:\/\//i.test((u || "").trim());
+
 export function CampaignHistoryTable({
   campaigns,
   showSlotColumn,
@@ -32,8 +29,15 @@ export function CampaignHistoryTable({
   campaigns: CampaignHistoryItem[];
   showSlotColumn: boolean;
 }) {
+  const { tx } = useLang();
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [sortBy, setSortBy] = useState<SortKey>("ctr");
+
+  const statusMeta: Record<CampaignStatus, { label: string; cls: string }> = {
+    active: { label: tx("فعال", "Active"), cls: s.badgeActive },
+    scheduled: { label: tx("زمان‌بندی‌شده", "Scheduled"), cls: s.badgeScheduled },
+    ended: { label: tx("پایان‌یافته", "Ended"), cls: s.badgeEnded },
+  };
 
   const rows = useMemo(() => {
     const filtered = statusFilter === "all" ? campaigns : campaigns.filter((c) => c.status === statusFilter);
@@ -49,18 +53,23 @@ export function CampaignHistoryTable({
     <section className={`card ${s.tableCard}`}>
       <div className={s.tableHeadBar}>
         <div>
-          <h2 className={s.cardHeading}>تاریخچه و مقایسه کمپین‌های اجراشده</h2>
-          <p className={s.cardSub}>مقایسه عملکرد کمپین‌های فعال، زمان‌بندی‌شده و پایان‌یافته روی این جایگاه</p>
+          <h2 className={s.cardHeading}>{tx("تاریخچه و مقایسه کمپین‌های اجراشده", "Campaign History & Comparison")}</h2>
+          <p className={s.cardSub}>
+            {tx(
+              "مقایسه عملکرد کمپین‌های فعال، زمان‌بندی‌شده و پایان‌یافته روی این جایگاه",
+              "Compare active, scheduled, and ended campaigns on this slot",
+            )}
+          </p>
         </div>
 
         <div className={s.tableControls}>
-          <div className="seg" role="group" aria-label="فیلتر وضعیت کمپین">
+          <div className="seg" role="group" aria-label={tx("فیلتر وضعیت کمپین", "Filter campaign status")}>
             {(
               [
-                ["all", "همه"],
-                ["active", "فعال"],
-                ["scheduled", "زمان‌بندی‌شده"],
-                ["ended", "پایان‌یافته"],
+                ["all", tx("همه", "All")],
+                ["active", tx("فعال", "Active")],
+                ["scheduled", tx("زمان‌بندی‌شده", "Scheduled")],
+                ["ended", tx("پایان‌یافته", "Ended")],
               ] as [StatusFilter, string][]
             ).map(([val, label]) => (
               <button key={val} type="button" aria-pressed={statusFilter === val} onClick={() => setStatusFilter(val)}>
@@ -70,17 +79,17 @@ export function CampaignHistoryTable({
           </div>
 
           <label className={s.sortWrap}>
-            <span>مرتب‌سازی:</span>
+            <span>{tx("مرتب‌سازی:", "Sort by:")}</span>
             <select
               className={s.selectInput}
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as SortKey)}
-              aria-label="مرتب‌سازی کمپین‌ها"
+              aria-label={tx("مرتب‌سازی کمپین‌ها", "Sort campaigns")}
             >
-              <option value="ctr">بیشترین CTR</option>
-              <option value="clicks">بیشترین کلیک</option>
-              <option value="impressions">بیشترین نمایش</option>
-              <option value="recent">جدیدترین تاریخ شروع</option>
+              <option value="ctr">{tx("بیشترین CTR", "Highest CTR")}</option>
+              <option value="clicks">{tx("بیشترین کلیک", "Most Clicks")}</option>
+              <option value="impressions">{tx("بیشترین نمایش", "Most Impressions")}</option>
+              <option value="recent">{tx("جدیدترین تاریخ شروع", "Newest First")}</option>
             </select>
           </label>
         </div>
@@ -90,27 +99,27 @@ export function CampaignHistoryTable({
         <table className={s.table}>
           <thead>
             <tr>
-              <th>کمپین و بنر</th>
-              {showSlotColumn && <th>جایگاه</th>}
-              <th>وضعیت</th>
-              <th>بازه اجرا (شمسی)</th>
-              <th>نمایش</th>
-              <th>کلیک</th>
+              <th>{tx("کمپین و بنر", "Campaign & Banner")}</th>
+              {showSlotColumn && <th>{tx("جایگاه", "Slot")}</th>}
+              <th>{tx("وضعیت", "Status")}</th>
+              <th>{tx("بازه اجرا (شمسی)", "Run Period")}</th>
+              <th>{tx("نمایش", "Impressions")}</th>
+              <th>{tx("کلیک", "Clicks")}</th>
               <th>CTR</th>
-              <th>نرخ بستن (×)</th>
-              <th>لینک مقصد</th>
+              <th>{tx("نرخ بستن (×)", "Dismiss Rate")}</th>
+              <th>{tx("لینک مقصد", "Target URL")}</th>
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 ? (
               <tr>
                 <td colSpan={showSlotColumn ? 9 : 8} className="empty">
-                  کمپینی با این فیلتر وضعیت یافت نشد.
+                  {tx("کمپینی با این فیلتر وضعیت یافت نشد.", "No campaigns match this filter.")}
                 </td>
               </tr>
             ) : (
               rows.map((c) => {
-                const st = STATUS_META[c.status];
+                const st = statusMeta[c.status];
                 return (
                   <tr key={c.id}>
                     <td>
@@ -130,7 +139,7 @@ export function CampaignHistoryTable({
                     </td>
                     <td className={s.dateCol}>
                       <span>{faDate(c.startJalali)}</span>
-                      <span className={s.dateArrow}>تا</span>
+                      <span className={s.dateArrow}>{tx("تا", "–")}</span>
                       <span>{faDate(c.endJalali)}</span>
                     </td>
                     <td className={s.numCol}>{c.impressions > 0 ? fmt(c.impressions) : "—"}</td>
@@ -144,7 +153,7 @@ export function CampaignHistoryTable({
                       {c.dismissRate > 0 ? pctText(c.dismissRate, 1) : "—"}
                     </td>
                     <td>
-                      {c.targetUrl ? (
+                      {isSafeHttpUrl(c.targetUrl) ? (
                         <a href={c.targetUrl} target="_blank" rel="noopener noreferrer" className={`mono ${s.targetLink}`} dir="ltr">
                           {c.targetUrl.replace(/^https?:\/\//, "")}
                         </a>

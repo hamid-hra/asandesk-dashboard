@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { fmt, pctText, toFa } from "@/lib/fa";
+import { useLang } from "@/lib/i18n";
 
 import s from "./AdsAnalyticsPage.module.css";
 import { ANALYTICS_COLORS } from "./analyticsService";
@@ -11,7 +12,7 @@ import type { AnalyticsScope, SlotComparisonItem, TrendPoint } from "./types";
 type ChartMode = "trend" | "compare";
 type CompareMetric = "impressions" | "clicks" | "ctr";
 
-function compactFa(n: number): string {
+function compactNum(n: number): string {
   if (n >= 1_000_000) return `${toFa((n / 1_000_000).toFixed(1))}M`;
   if (n >= 1000) return `${toFa((n / 1000).toFixed(n >= 10_000 ? 0 : 1))}K`;
   return toFa(Math.round(n));
@@ -43,6 +44,7 @@ export function TrendChartCard({
   slotComparison: SlotComparisonItem[];
   onSelectSlot: (slotId: SlotComparisonItem["slotId"]) => void;
 }) {
+  const { tx } = useLang();
   const [mode, setMode] = useState<ChartMode>("trend");
   const [compareMetric, setCompareMetric] = useState<CompareMetric>("impressions");
   const [showImp, setShowImp] = useState(true);
@@ -68,7 +70,7 @@ export function TrendChartCard({
 
   const xAt = (i: number) => (trend.length <= 1 ? padL + plotW / 2 : padL + (i / (trend.length - 1)) * plotW);
   const yLeft = (v: number) => padT + plotH - (v / (maxLeft * 1.12)) * plotH;
-  const yClicks = (v: number) => padT + plotH - (v / ((showImp ? maxClicks * 1.25 : maxLeft * 1.12))) * plotH;
+  const yClicks = (v: number) => padT + plotH - (v / (showImp ? maxClicks * 1.25 : maxLeft * 1.12)) * plotH;
   const yRight = (v: number) => padT + plotH - (v / maxCtr) * plotH;
 
   const impPts = trend.map((p, i) => ({ x: xAt(i), y: yLeft(p.impressions) }));
@@ -103,17 +105,17 @@ export function TrendChartCard({
           <h2 className={s.cardHeading}>
             {effectiveMode === "trend"
               ? isHourly
-                ? "روند ساعتی نمایش، کلیک و نرخ کلیک"
-                : "روند زمانی نمایش، کلیک و نرخ کلیک"
-              : "مقایسه عملکرد جایگاه‌های ۱ تا ۵"}
+                ? tx("روند ساعتی نمایش، کلیک و نرخ کلیک", "Hourly Impressions, Clicks & CTR Trend")
+                : tx("روند زمانی نمایش، کلیک و نرخ کلیک", "Impressions, Clicks & CTR Over Time")
+              : tx("مقایسه عملکرد جایگاه‌های ۱ تا ۵", "Performance Comparison (Slots 1–5)")}
           </h2>
           {scope === "all" && (
-            <div className="seg" role="tablist" aria-label="نمای نمودار">
+            <div className="seg" role="tablist" aria-label={tx("نمای نمودار", "Chart view")}>
               <button type="button" role="tab" aria-pressed={effectiveMode === "trend"} onClick={() => setMode("trend")}>
-                روند زمانی
+                {tx("روند زمانی", "Timeline")}
               </button>
               <button type="button" role="tab" aria-pressed={effectiveMode === "compare"} onClick={() => setMode("compare")}>
-                مقایسه جایگاه‌های ۱ تا ۵
+                {tx("مقایسه جایگاه‌های ۱ تا ۵", "Compare Slots 1–5")}
               </button>
             </div>
           )}
@@ -128,7 +130,7 @@ export function TrendChartCard({
               aria-pressed={showImp}
             >
               <span className={s.legendDot} style={{ background: ANALYTICS_COLORS.impressions }} />
-              نمایش (Impressions)
+              {tx("نمایش (Impressions)", "Impressions")}
             </button>
             <button
               type="button"
@@ -137,7 +139,7 @@ export function TrendChartCard({
               aria-pressed={showClicks}
             >
               <span className={s.legendDot} style={{ background: ANALYTICS_COLORS.clicks }} />
-              کلیک (Clicks)
+              {tx("کلیک (Clicks)", "Clicks")}
             </button>
             <button
               type="button"
@@ -146,16 +148,16 @@ export function TrendChartCard({
               aria-pressed={showCtr}
             >
               <span className={s.legendDot} style={{ background: ANALYTICS_COLORS.ctr }} />
-              نرخ کلیک (CTR %)
+              {tx("نرخ کلیک (CTR %)", "CTR %")}
             </button>
           </div>
         ) : (
-          <div className="seg" role="group" aria-label="معیار مقایسه">
+          <div className="seg" role="group" aria-label={tx("معیار مقایسه", "Comparison metric")}>
             <button type="button" aria-pressed={compareMetric === "impressions"} onClick={() => setCompareMetric("impressions")}>
-              نمایش
+              {tx("نمایش", "Impressions")}
             </button>
             <button type="button" aria-pressed={compareMetric === "clicks"} onClick={() => setCompareMetric("clicks")}>
-              کلیک
+              {tx("کلیک", "Clicks")}
             </button>
             <button type="button" aria-pressed={compareMetric === "ctr"} onClick={() => setCompareMetric("ctr")}>
               CTR %
@@ -166,7 +168,13 @@ export function TrendChartCard({
 
       {effectiveMode === "trend" ? (
         <div className={s.chartBody} onMouseLeave={() => setHoverIdx(null)}>
-          <svg viewBox={`0 0 ${W} ${H}`} className={s.trendSvg} role="img" aria-label="نمودار روند نمایش، کلیک و نرخ کلیک">
+          <svg
+            viewBox={`0 0 ${W} ${H}`}
+            className={s.trendSvg}
+            style={{ direction: "ltr" }}
+            role="img"
+            aria-label={tx("نمودار روند نمایش، کلیک و نرخ کلیک", "Impressions, clicks and CTR trend chart")}
+          >
             <defs>
               <linearGradient id="adsImpFill" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor={ANALYTICS_COLORS.impressions} stopOpacity="0.28" />
@@ -178,7 +186,6 @@ export function TrendChartCard({
               </linearGradient>
             </defs>
 
-            {/* خطوط افقی شبکه و مقیاس دو محور */}
             {[0, 0.25, 0.5, 0.75, 1].map((t) => {
               const y = padT + plotH * (1 - t);
               const leftVal = maxLeft * 1.12 * t;
@@ -187,18 +194,17 @@ export function TrendChartCard({
                 <g key={t}>
                   <line x1={padL} y1={y} x2={W - padR} y2={y} stroke="var(--grid)" strokeDasharray={t === 0 ? undefined : "4 4"} strokeWidth="1" />
                   <text x={padL - 10} y={y + 4} textAnchor="end" fontSize="11" fill="var(--faint)">
-                    {compactFa(leftVal)}
+                    {compactNum(leftVal)}
                   </text>
                   {showCtr && (
                     <text x={W - padR + 10} y={y + 4} textAnchor="start" fontSize="11" fill={ANALYTICS_COLORS.ctr} opacity="0.88">
-                      {toFa(rightVal.toFixed(1))}٪
+                      {pctText(rightVal, 1)}
                     </text>
                   )}
                 </g>
               );
             })}
 
-            {/* محور افقی (تاریخ شمسی یا ساعت) */}
             {trend.map((p, i) => {
               if (i % tickStep !== 0 && i !== trend.length - 1) return null;
               return (
@@ -208,7 +214,6 @@ export function TrendChartCard({
               );
             })}
 
-            {/* نواحی و خطوط سری‌ها */}
             {showImp && impArea && <path d={impArea} fill="url(#adsImpFill)" />}
             {showClicks && clickArea && <path d={clickArea} fill="url(#adsClickFill)" />}
             {showImp && impLine && <path d={impLine} fill="none" stroke={ANALYTICS_COLORS.impressions} strokeWidth="2.4" strokeLinecap="round" />}
@@ -217,7 +222,6 @@ export function TrendChartCard({
               <path d={ctrLine} fill="none" stroke={ANALYTICS_COLORS.ctr} strokeWidth="2" strokeDasharray="5 4" strokeLinecap="round" />
             )}
 
-            {/* خط راهنما و نقاط فعال هنگام هاور */}
             {hoverIdx !== null && trend[hoverIdx] && (
               <g>
                 <line
@@ -242,7 +246,6 @@ export function TrendChartCard({
               </g>
             )}
 
-            {/* نواحی نامرئی برای تشخیص سریع هاور روی هر نقطه */}
             {trend.map((p, i) => {
               const step = trend.length <= 1 ? plotW : plotW / (trend.length - 1);
               const rx = Math.max(padL, xAt(i) - step / 2);
@@ -274,7 +277,7 @@ export function TrendChartCard({
                 <div className={s.tooltipRow}>
                   <span>
                     <i className={s.legendDot} style={{ background: ANALYTICS_COLORS.impressions }} />
-                    نمایش
+                    {tx("نمایش", "Impressions")}
                   </span>
                   <b>{fmt(hovered.impressions)}</b>
                 </div>
@@ -283,7 +286,7 @@ export function TrendChartCard({
                 <div className={s.tooltipRow}>
                   <span>
                     <i className={s.legendDot} style={{ background: ANALYTICS_COLORS.clicks }} />
-                    کلیک
+                    {tx("کلیک", "Clicks")}
                   </span>
                   <b>{fmt(hovered.clicks)}</b>
                 </div>
@@ -292,7 +295,7 @@ export function TrendChartCard({
                 <div className={s.tooltipRow}>
                   <span>
                     <i className={s.legendDot} style={{ background: ANALYTICS_COLORS.ctr }} />
-                    نرخ کلیک (CTR)
+                    {tx("نرخ کلیک (CTR)", "CTR")}
                   </span>
                   <b style={{ color: ANALYTICS_COLORS.ctr }}>{pctText(hovered.ctr, 2)}</b>
                 </div>
@@ -317,7 +320,7 @@ export function TrendChartCard({
                 type="button"
                 className={s.compareRow}
                 onClick={() => onSelectSlot(item.slotId)}
-                title={`مشاهده آنالیز اختصاصی ${item.orderFa}`}
+                title={tx(`مشاهده آنالیز اختصاصی ${item.orderFa}`, `View analytics for ${item.orderFa}`)}
               >
                 <div className={s.compareMeta}>
                   <div className={s.compareTitle}>
@@ -327,10 +330,16 @@ export function TrendChartCard({
                     <span className={`mono ${s.compareSize}`}>{item.size}</span>
                   </div>
                   <div className={s.compareStats}>
-                    <span>نمایش: {fmt(item.impressions)}</span>
-                    <span>کلیک: {fmt(item.clicks)}</span>
+                    <span>
+                      {tx("نمایش:", "Impressions:")} {fmt(item.impressions)}
+                    </span>
+                    <span>
+                      {tx("کلیک:", "Clicks:")} {fmt(item.clicks)}
+                    </span>
                     <span style={{ color: ANALYTICS_COLORS.ctr }}>CTR: {pctText(item.ctr, 2)}</span>
-                    <span style={{ color: ANALYTICS_COLORS.dismiss }}>بستن: {pctText(item.dismissRate, 1)}</span>
+                    <span style={{ color: ANALYTICS_COLORS.dismiss }}>
+                      {tx("بستن:", "Dismiss:")} {pctText(item.dismissRate, 1)}
+                    </span>
                   </div>
                 </div>
                 <div className={s.compareTrack}>

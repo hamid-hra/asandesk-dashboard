@@ -9,6 +9,8 @@ import { api, fetcher } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { contactErrors, normalizePhone } from "@/lib/contact";
 import { toFa } from "@/lib/fa";
+import { useLang } from "@/lib/i18n";
+import { localizeContactErrors } from "@/lib/settings";
 import type { RecoveryStatus, User } from "@/lib/types";
 import { useToast } from "@/lib/toast";
 
@@ -19,6 +21,7 @@ import { errText, fieldErrors, I } from "./ui";
 /** موبایل و ایمیل خود کاربر (هر دو لازم‌اند؛ سرور قالب و تکراری‌نبودن را بررسی می‌کند) */
 function ContactCard() {
   const { user } = useAuth();
+  const { tx } = useLang();
   const flash = useToast();
   const [email, setEmail] = useState(user.email ?? "");
   const [phone, setPhone] = useState(user.phone ?? "");
@@ -28,7 +31,7 @@ function ContactCard() {
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
-    const next = contactErrors(email, phone, true);
+    const next = localizeContactErrors(contactErrors(email, phone, true));
     setErrs(next);
     if (next.email || next.phone) return;
     setBusy(true);
@@ -37,11 +40,11 @@ function ContactCard() {
       await globalMutate("/api/auth/me", me, { revalidate: false });
       setPhone(me.phone);
       setEmail(me.email);
-      flash("اطلاعات تماس ذخیره شد");
+      flash(tx("اطلاعات تماس ذخیره شد", "Contact details saved"));
     } catch (err) {
       const fe = fieldErrors(err);
       if (fe.email || fe.phone) setErrs({ email: fe.email, phone: fe.phone });
-      else flash(errText(err, "ذخیره نشد."));
+      else flash(errText(err, tx("ذخیره نشد.", "Failed to save.")));
     } finally {
       setBusy(false);
     }
@@ -51,25 +54,25 @@ function ContactCard() {
     <form className={`card ${s.cardPad}`} onSubmit={save} method="post" noValidate>
       <div className={s.cardHead}>
         <div>
-          <b>اطلاعات تماس</b>
-          <small>شمارهٔ موبایل و ایمیل شما برای پیگیری و اطلاع‌رسانی؛ هر دو لازم‌اند.</small>
+          <b>{tx("اطلاعات تماس", "Contact information")}</b>
+          <small>{tx("شمارهٔ موبایل و ایمیل شما برای پیگیری و اطلاع‌رسانی؛ هر دو لازم‌اند.", "Your phone number and email for follow-ups and notifications; both are required.")}</small>
         </div>
       </div>
       <div className={s.grid2}>
         <label className={s.field}>
-          <span>شمارهٔ موبایل</span>
+          <span>{tx("شمارهٔ موبایل", "Phone number")}</span>
           <input className={s.input} dir="ltr" type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} onBlur={() => phone.trim() && setPhone(normalizePhone(phone))} placeholder="0912 345 6789" />
           {errs.phone && <span className={s.err}>{errs.phone}</span>}
         </label>
         <label className={s.field}>
-          <span>ایمیل</span>
+          <span>{tx("ایمیل", "Email")}</span>
           <input className={s.input} dir="ltr" type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.com" />
           {errs.email && <span className={s.err}>{errs.email}</span>}
         </label>
       </div>
       <div>
         <button className={`${s.btnPrimary} primary`} disabled={busy || !dirty}>
-          {busy ? "در حال ذخیره…" : "ذخیرهٔ اطلاعات تماس"}
+          {busy ? tx("در حال ذخیره…", "Saving…") : tx("ذخیرهٔ اطلاعات تماس", "Save contact info")}
         </button>
       </div>
     </form>
@@ -78,6 +81,7 @@ function ContactCard() {
 
 /** Settings → «حساب من»: every signed-in user changes their own password and manages recovery codes here. */
 export function AccountTab() {
+  const { tx } = useLang();
   const flash = useToast();
   const { data: recovery, mutate } = useSWR<RecoveryStatus>(RECOVERY_KEY, fetcher);
   const [current, setCurrent] = useState("");
@@ -90,10 +94,10 @@ export function AccountTab() {
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     const next: typeof errs = {};
-    if (!current) next.current = "رمز عبور فعلی را وارد کنید.";
-    if (pw.length < 8) next.pw = "رمز تازه باید حداقل ۸ نویسه باشد.";
-    else if (pw === current) next.pw = "رمز تازه باید با رمز فعلی فرق داشته باشد.";
-    if (pw !== pw2) next.pw2 = "تکرار رمز با رمز تازه یکسان نیست.";
+    if (!current) next.current = tx("رمز عبور فعلی را وارد کنید.", "Enter your current password.");
+    if (pw.length < 8) next.pw = tx("رمز تازه باید حداقل ۸ نویسه باشد.", "New password must be at least 8 characters.");
+    else if (pw === current) next.pw = tx("رمز تازه باید با رمز فعلی فرق داشته باشد.", "New password must be different from your current password.");
+    if (pw !== pw2) next.pw2 = tx("تکرار رمز با رمز تازه یکسان نیست.", "Passwords do not match.");
     setErrs(next);
     if (Object.keys(next).length) return;
     setBusy(true);
@@ -102,11 +106,11 @@ export function AccountTab() {
       setCurrent("");
       setPw("");
       setPw2("");
-      flash("رمز عبور عوض شد");
+      flash(tx("رمز عبور عوض شد", "Password changed"));
     } catch (err) {
       const fe = fieldErrors(err);
       if (fe.current_password || fe.new_password) setErrs({ current: fe.current_password, pw: fe.new_password });
-      else flash(errText(err, "رمز عوض نشد."));
+      else flash(errText(err, tx("رمز عوض نشد.", "Could not change password.")));
     } finally {
       setBusy(false);
     }
@@ -119,19 +123,19 @@ export function AccountTab() {
       <form className={`card ${s.cardPad}`} onSubmit={save} method="post">
         <div className={s.cardHead}>
           <div>
-            <b>رمز عبور</b>
-            <small>با عوض‌کردن رمز، ورودهای دیگر همین حساب (مرورگرها و دستگاه‌های دیگر) بسته می‌شوند.</small>
+            <b>{tx("رمز عبور", "Password")}</b>
+            <small>{tx("با عوض‌کردن رمز، ورودهای دیگر همین حساب (مرورگرها و دستگاه‌های دیگر) بسته می‌شوند.", "Changing your password signs out all other active sessions on other browsers and devices.")}</small>
           </div>
         </div>
         <label className={s.field}>
-          <span>رمز عبور فعلی</span>
+          <span>{tx("رمز عبور فعلی", "Current password")}</span>
           <input className={s.input} name="current-password" dir="ltr" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />
           {errs.current && <span className={s.err}>{errs.current}</span>}
         </label>
         <PasswordPair pw={pw} setPw={setPw} pw2={pw2} setPw2={setPw2} errs={{ pw: errs.pw, pw2: errs.pw2 }} />
         <div>
           <button className={`${s.btnPrimary} primary`} disabled={busy}>
-            {busy ? "در حال ذخیره…" : "ذخیرهٔ رمز تازه"}
+            {busy ? tx("در حال ذخیره…", "Saving…") : tx("ذخیرهٔ رمز تازه", "Save new password")}
           </button>
         </div>
       </form>
@@ -139,17 +143,21 @@ export function AccountTab() {
       <div className={`card ${s.cardPad}`}>
         <div className={s.cardHead}>
           <div>
-            <b>کدهای بازیابی رمز</b>
-            <small>اگر رمز را فراموش کردید، از صفحهٔ ورود با نام کاربری و یکی از این کدها رمز تازه می‌گذارید. نیازی به ایمیل نیست.</small>
+            <b>{tx("کدهای بازیابی رمز", "Recovery codes")}</b>
+            <small>{tx("اگر رمز را فراموش کردید، از صفحهٔ ورود با نام کاربری و یکی از این کدها رمز تازه می‌گذارید. نیازی به ایمیل نیست.", "If you forget your password, you can reset it from the login page with your username and one of these codes. No email needed.")}</small>
           </div>
           <button className={s.btnGhost} onClick={() => setCodesOpen(true)} disabled={!recovery}>
-            <Icon d={I.key} size={16} /> ساخت کدهای تازه
+            <Icon d={I.key} size={16} /> {tx("ساخت کدهای تازه", "Generate new codes")}
           </button>
         </div>
         {recovery && (
           <div className={s.note} data-tone={left === 0 ? "warn" : "info"}>
             <Icon d={left === 0 ? I.alert : I.info} size={18} />
-            <span>{left === 0 ? "کد بازیابی ندارید یا همهٔ کدها مصرف شده‌اند. همین حالا کدهای تازه بسازید و جای امن نگه دارید." : `${toFa(left)} کد از ${toFa(recovery.total)} کد باقی مانده است.`}</span>
+            <span>
+              {left === 0
+                ? tx("کد بازیابی ندارید یا همهٔ کدها مصرف شده‌اند. همین حالا کدهای تازه بسازید و جای امن نگه دارید.", "You have no recovery codes left or all codes have been used. Generate new codes now and store them safely.")
+                : tx(`${toFa(left)} کد از ${toFa(recovery.total)} کد باقی مانده است.`, `${left} of ${recovery.total} codes remaining.`)}
+            </span>
           </div>
         )}
       </div>

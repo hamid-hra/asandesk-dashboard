@@ -5,12 +5,14 @@ import { useState } from "react";
 import { Icon } from "@/components/Icon";
 import { I } from "@/components/settings/ui";
 import st from "@/components/settings/settings.module.css";
+import { useLang } from "@/lib/i18n";
 import { copyText, downloadTextFile } from "@/lib/settings";
 
 import s from "./Recovery.module.css";
 
 /** The ten one-time codes with copy and download; used by the profile dialog and by the first-login screen. */
 export function RecoveryCodes({ codes, username }: { codes: string[]; username: string }) {
+  const { tx } = useLang();
   const [copied, setCopied] = useState(false);
 
   const copyAll = async () => {
@@ -38,8 +40,8 @@ export function RecoveryCodes({ codes, username }: { codes: string[]; username: 
     <>
       <div className={st.note} data-tone="warn">
         <span>
-          <b>این کدها فقط همین یک بار نشان داده می‌شوند.</b>
-          آن‌ها را جای امن نگه دارید، مثلاً در مدیر رمز یا روی کاغذ. هر کد فقط یک بار کار می‌کند.
+          <b>{tx("این کدها فقط همین یک بار نشان داده می‌شوند.", "These codes are shown only once.")}</b>
+          {tx("آن‌ها را جای امن نگه دارید، مثلاً در مدیر رمز یا روی کاغذ. هر کد فقط یک بار کار می‌کند.", "Store them somewhere safe, such as a password manager or printed on paper. Each code works only once.")}
         </span>
       </div>
       <div className={s.codes}>
@@ -51,10 +53,10 @@ export function RecoveryCodes({ codes, username }: { codes: string[]; username: 
       </div>
       <div className={s.tools}>
         <button type="button" className={st.btnGhost} onClick={copyAll}>
-          <Icon d={copied ? I.check : I.copy} size={16} /> {copied ? "کپی شد" : "کپی همه"}
+          <Icon d={copied ? I.check : I.copy} size={16} /> {copied ? tx("کپی شد", "Copied") : tx("کپی همه", "Copy all")}
         </button>
         <button type="button" className={st.btnGhost} onClick={download}>
-          <Icon d={I.download} size={16} /> دانلود فایل متنی
+          <Icon d={I.download} size={16} /> {tx("دانلود فایل متنی", "Download text file")}
         </button>
       </div>
     </>

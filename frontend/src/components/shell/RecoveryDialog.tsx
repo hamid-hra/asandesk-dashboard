@@ -8,6 +8,7 @@ import st from "@/components/settings/settings.module.css";
 import { api, fetcher } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { toFa } from "@/lib/fa";
+import { useLang } from "@/lib/i18n";
 import type { RecoveryStatus } from "@/lib/types";
 
 import s from "./Recovery.module.css";
@@ -17,6 +18,7 @@ export const RECOVERY_KEY = "/api/auth/recovery";
 
 /** One-time recovery codes: lets the user set a new password from the login page without email. */
 export function RecoveryDialog({ onClose }: { onClose: () => void }) {
+  const { tx } = useLang();
   const { user } = useAuth();
   const { data } = useSWR<RecoveryStatus>(RECOVERY_KEY, fetcher);
   const [password, setPassword] = useState("");
@@ -25,7 +27,7 @@ export function RecoveryDialog({ onClose }: { onClose: () => void }) {
   const [codes, setCodes] = useState<string[] | null>(null);
 
   const generate = async () => {
-    if (!password) return setError("رمز عبور فعلی را وارد کنید.");
+    if (!password) return setError(tx("رمز عبور فعلی را وارد کنید.", "Enter your current password."));
     setBusy(true);
     setError("");
     try {
@@ -34,7 +36,7 @@ export function RecoveryDialog({ onClose }: { onClose: () => void }) {
       setPassword("");
       await mutate(RECOVERY_KEY);
     } catch (e) {
-      setError(errText(e, "ساخت کدها انجام نشد."));
+      setError(errText(e, tx("ساخت کدها انجام نشد.", "Could not generate codes.")));
     } finally {
       setBusy(false);
     }
@@ -43,12 +45,12 @@ export function RecoveryDialog({ onClose }: { onClose: () => void }) {
   if (codes) {
     return (
       <Modal
-        title="کدهای بازیابی رمز"
+        title={tx("کدهای بازیابی رمز", "Recovery codes")}
         onClose={onClose}
         width={520}
         footer={
           <button className={`${st.btnPrimary} primary`} onClick={onClose}>
-            ذخیره کردم
+            {tx("ذخیره کردم", "I saved them")}
           </button>
         }
       >
@@ -60,33 +62,35 @@ export function RecoveryDialog({ onClose }: { onClose: () => void }) {
   const left = data?.remaining ?? 0;
   return (
     <Modal
-      title="کدهای بازیابی رمز"
+      title={tx("کدهای بازیابی رمز", "Recovery codes")}
       onClose={onClose}
       busy={busy}
       width={520}
       footer={
         <>
           <button className={st.btnGhost} onClick={onClose} disabled={busy}>
-            انصراف
+            {tx("انصراف", "Cancel")}
           </button>
           <button className={`${st.btnPrimary} primary`} onClick={generate} disabled={busy || !data}>
-            {busy ? "در حال ساخت…" : "ساخت کدهای تازه"}
+            {busy ? tx("در حال ساخت…", "Generating…") : tx("ساخت کدهای تازه", "Generate new codes")}
           </button>
         </>
       }
     >
       <div className={st.note} data-tone="info">
         <span>
-          اگر رمز عبورتان را فراموش کردید، از صفحهٔ ورود با نام کاربری و یکی از این کدها رمز تازه می‌گذارید. نیازی به ایمیل نیست.
+          {tx("اگر رمز عبورتان را فراموش کردید، از صفحهٔ ورود با نام کاربری و یکی از این کدها رمز تازه می‌گذارید. نیازی به ایمیل نیست.", "If you forget your password, you can reset it from the login page using your username and one of these codes. No email required.")}
         </span>
       </div>
       {data && (
         <div className={s.status} data-empty={left === 0}>
-          {left === 0 ? "کد بازیابی ندارید یا همهٔ کدها مصرف شده‌اند." : `${toFa(left)} کد از ${toFa(data.total)} کد باقی مانده است.`}
+          {left === 0
+            ? tx("کد بازیابی ندارید یا همهٔ کدها مصرف شده‌اند.", "You have no recovery codes or all codes have been used.")
+            : tx(`${toFa(left)} کد از ${toFa(data.total)} کد باقی مانده است.`, `${left} of ${data.total} codes remaining.`)}
         </div>
       )}
       <label className={st.field}>
-        <span>رمز عبور فعلی</span>
+        <span>{tx("رمز عبور فعلی", "Current password")}</span>
         <input
           className={st.input}
           dir="ltr"
@@ -96,7 +100,7 @@ export function RecoveryDialog({ onClose }: { onClose: () => void }) {
           onChange={(e) => setPassword(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && !busy && generate()}
         />
-        <small>با ساخت کدهای تازه، کدهای قبلی از کار می‌افتند.</small>
+        <small>{tx("با ساخت کدهای تازه، کدهای قبلی از کار می‌افتند.", "Generating new codes invalidates all previous ones.")}</small>
         {error && <span className={st.err}>{error}</span>}
       </label>
     </Modal>

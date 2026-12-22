@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { Icon } from "@/components/Icon";
 import { toFa } from "@/lib/fa";
+import { getLang, useLang } from "@/lib/i18n";
 import { copyText, jStamp, type JobActivity, type UpdateJob } from "@/lib/settings";
 import { useToast } from "@/lib/toast";
 
@@ -14,41 +15,44 @@ import { UpdateBottle } from "./UpdateBottle";
 /** پنل، کلاینت وب و ایجنت هر کدام کار به‌روزرسانی جدای خودشان را در control دارند (control/control.py) */
 export type JobKind = "panel" | "web" | "agent";
 
-// [کف درصد، سقف درصد، متن مرحله، نشانهٔ رسیدن به مرحله در لاگ]
-type Step = [number, number, string, RegExp | null];
+// [کف درصد، سقف درصد، متن مرحله، متن انگلیسی مرحله، نشانهٔ رسیدن به مرحله در لاگ]
+type Step = [number, number, string, string, RegExp | null];
 
 // panel_job_script: [1/4] git pull، [2/4] build پنل، [3/4] up -d پنل، [4/4] reload nginx
 const PANEL_STEPS: Step[] = [
-  [2, 8, "آماده‌سازی…", null],
-  [8, 16, "گرفتن کد جدید از GitHub…", /\[1\/[24]\]/],
-  [16, 74, "ساختن ایمیج‌های پنل (build)…", /\[2\/[24]\]/],
-  [74, 90, "جایگزینی سرویس‌های پنل…", /\[3\/4\]|Recreating |Creating /],
-  [90, 97, "بارگذاری مجدد Nginx و بررسی سلامت…", /\[4\/4\]|Starting |Started /],
+  [2, 8, "آماده‌سازی…", "Preparing…", null],
+  [8, 16, "گرفتن کد جدید از GitHub…", "Pulling latest code from GitHub…", /\[1\/[24]\]/],
+  [16, 74, "ساختن ایمیج‌های پنل (build)…", "Building panel images…", /\[2\/[24]\]/],
+  [74, 90, "جایگزینی سرویس‌های پنل…", "Replacing panel services…", /\[3\/4\]|Recreating |Creating /],
+  [90, 97, "بارگذاری مجدد Nginx و بررسی سلامت…", "Reloading Nginx and verifying health…", /\[4\/4\]|Starting |Started /],
 ];
 // web_job_script: [1/3] git pull، [2/3] build web+webgw، [3/3] up -d web+webgw
 const WEB_STEPS: Step[] = [
-  [2, 8, "آماده‌سازی…", null],
-  [8, 18, "گرفتن کد جدید کلاینت وب از GitHub…", /\[1\/3\]/],
-  [18, 82, "ساختن ایمیج‌های web و webgw (build)…", /\[2\/3\]/],
-  [82, 97, "جایگزینی سرویس‌های web و webgw…", /\[3\/3\]|Recreating |Starting /],
+  [2, 8, "آماده‌سازی…", "Preparing…", null],
+  [8, 18, "گرفتن کد جدید کلاینت وب از GitHub…", "Pulling web client code from GitHub…", /\[1\/3\]/],
+  [18, 82, "ساختن ایمیج‌های web و webgw (build)…", "Building web and webgw images…", /\[2\/3\]/],
+  [82, 97, "جایگزینی سرویس‌های web و webgw…", "Replacing web and webgw services…", /\[3\/3\]|Recreating |Starting /],
 ];
 // agent job_script: [1/2] git pull، [2/2] docker compose up -d --build
 const AGENT_STEPS: Step[] = [
-  [2, 10, "آماده‌سازی…", null],
-  [10, 22, "گرفتن کد جدید ایجنت از GitHub…", /\[1\/2\]/],
-  [22, 84, "ساختن ایمیج ایجنت (build)…", /\[2\/2\]/],
-  [84, 97, "راه‌اندازی دوبارهٔ ایجنت…", /Recreating |Creating |Starting /],
+  [2, 10, "آماده‌سازی…", "Preparing…", null],
+  [10, 22, "گرفتن کد جدید ایجنت از GitHub…", "Pulling agent code from GitHub…", /\[1\/2\]/],
+  [22, 84, "ساختن ایمیج ایجنت (build)…", "Building agent image…", /\[2\/2\]/],
+  [84, 97, "راه‌اندازی دوبارهٔ ایجنت…", "Restarting agent…", /Recreating |Creating |Starting /],
 ];
 
-const KINDS: Record<JobKind, { steps: Step[]; tau: number; running: string; ok: string; failed: string }> = {
-  panel: { steps: PANEL_STEPS, tau: 140, running: "در حال به‌روزرسانی پنل…", ok: "پنل به‌روز شد", failed: "به‌روزرسانی پنل ناموفق بود" },
-  web: { steps: WEB_STEPS, tau: 60, running: "در حال به‌روزرسانی کلاینت وب…", ok: "کلاینت وب به‌روز شد", failed: "به‌روزرسانی کلاینت وب ناموفق بود" },
-  agent: { steps: AGENT_STEPS, tau: 50, running: "در حال به‌روزرسانی ایجنت…", ok: "ایجنت به‌روز شد", failed: "به‌روزرسانی ایجنت ناموفق بود" },
+const KINDS: Record<JobKind, { steps: Step[]; tau: number; running: string; runningEn: string; ok: string; okEn: string; failed: string; failedEn: string }> = {
+  panel: { steps: PANEL_STEPS, tau: 140, running: "در حال به‌روزرسانی پنل…", runningEn: "Updating panel…", ok: "پنل به‌روز شد", okEn: "Panel updated", failed: "به‌روزرسانی پنل ناموفق بود", failedEn: "Panel update failed" },
+  web: { steps: WEB_STEPS, tau: 60, running: "در حال به‌روزرسانی کلاینت وب…", runningEn: "Updating web client…", ok: "کلاینت وب به‌روز شد", okEn: "Web client updated", failed: "به‌روزرسانی کلاینت وب ناموفق بود", failedEn: "Web client update failed" },
+  agent: { steps: AGENT_STEPS, tau: 50, running: "در حال به‌روزرسانی ایجنت…", runningEn: "Updating agent…", ok: "ایجنت به‌روز شد", okEn: "Agent updated", failed: "به‌روزرسانی ایجنت ناموفق بود", failedEn: "Agent update failed" },
 };
 
 export function jobText(kind: JobKind, job: UpdateJob): string {
   const k = KINDS[kind];
-  return job.state === "running" ? k.running : job.state === "ok" ? k.ok : k.failed;
+  const en = getLang() === "en";
+  if (job.state === "running") return en ? k.runningEn : k.running;
+  if (job.state === "ok") return en ? k.okEn : k.ok;
+  return en ? k.failedEn : k.failed;
 }
 
 /**
@@ -56,19 +60,20 @@ export function jobText(kind: JobKind, job: UpdateJob): string {
  * برای یک سرویس، کل درصد را به‌اشتباه روی ۸۶٪ قفل نمی‌کند.
  */
 export function jobProgress(kind: JobKind, job: UpdateJob, restarting = false): { pct: number; stage: string } {
-  if (job.state === "ok") return { pct: 100, stage: "به‌روزرسانی تمام شد" };
+  const en = getLang() === "en";
+  if (job.state === "ok") return { pct: 100, stage: en ? "Update completed" : "به‌روزرسانی تمام شد" };
   const { steps, tau } = KINDS[kind];
   const log = job.log ?? "";
   let i = 0;
-  steps.forEach(([, , , re], n) => {
+  steps.forEach(([, , , , re], n) => {
     if (re && re.test(log)) i = n;
   });
   if (restarting) i = steps.length - 1;
-  const [floor, ceil, defaultStage] = steps[i];
+  const [floor, ceil, defaultStageFa, defaultStageEn] = steps[i];
   const sec = job.started_at ? Math.max(0, (Date.now() - new Date(job.started_at).getTime()) / 1000) : 0;
   const pct = Math.max(floor, Math.min(ceil, 100 * (1 - Math.exp(-sec / tau))));
-  const stage = job.activity?.active_steps?.length ? job.activity.summary : defaultStage;
-  return job.state === "failed" ? { pct: Math.max(pct, 30), stage: "به‌روزرسانی ناموفق بود" } : { pct, stage };
+  const stage = job.activity?.active_steps?.length ? job.activity.summary : (en ? defaultStageEn : defaultStageFa);
+  return job.state === "failed" ? { pct: Math.max(pct, 30), stage: en ? "Update failed" : "به‌روزرسانی ناموفق بود" } : { pct, stage };
 }
 
 function formatDuration(sec: number): string {
@@ -97,6 +102,7 @@ function useTick(active: boolean) {
 const tone = (job: UpdateJob) => (job.state === "running" ? "running" : job.state === "ok" ? "ok" : "failed");
 
 function LiveDiagnostics({ activity }: { activity: JobActivity }) {
+  const { tx } = useLang();
   const idle = activity.idle_seconds;
   return (
     <div
@@ -107,11 +113,11 @@ function LiveDiagnostics({ activity }: { activity: JobActivity }) {
       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
         <Icon d={activity.stalled ? I.alert : I.info} size={18} />
         <b style={{ flex: 1 }}>
-          {activity.stalled ? "این مرحله بیش از حد معمول طول کشیده است" : "پردازش در حال انجام"}
+          {activity.stalled ? tx("این مرحله بیش از حد معمول طول کشیده است", "This step is taking longer than usual") : tx("پردازش در حال انجام", "Build in progress")}
         </b>
         {idle != null && (
           <span style={{ fontSize: 11.5, color: "var(--muted)", whiteSpace: "nowrap" }}>
-            آخرین خروجی: {idle < 5 ? "همین الان" : `${formatDuration(idle)} پیش`}
+            {tx("آخرین خروجی:", "Last output:")} {idle < 5 ? tx("همین الان", "just now") : tx(`${formatDuration(idle)} پیش`, `${formatDuration(idle)} ago`)}
           </span>
         )}
       </div>
@@ -189,6 +195,7 @@ export function UpdateProgressDialog({
   children?: React.ReactNode;
   actions?: React.ReactNode;
 }) {
+  const { tx } = useLang();
   const flash = useToast();
   const running = job.state === "running";
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -221,22 +228,22 @@ export function UpdateProgressDialog({
         <>
           {running && !confirmCancel && (
             <span className={s.sub} style={{ marginInlineEnd: "auto" }}>
-              با بستن این پنجره به‌روزرسانی ادامه پیدا می‌کند.
+              {tx("با بستن این پنجره به‌روزرسانی ادامه پیدا می‌کند.", "The update continues running if you close this window.")}
             </span>
           )}
           {running && onCancel && !confirmCancel && (
             <button className={s.btnGhost} style={{ color: "var(--danger-strong)" }} onClick={() => setConfirmCancel(true)}>
-              توقف به‌روزرسانی
+              {tx("توقف به‌روزرسانی", "Stop update")}
             </button>
           )}
           {running && confirmCancel && (
             <>
               <span className={s.sub} style={{ marginInlineEnd: "auto", color: "var(--danger-strong)" }}>
-                بیلد فعلی متوقف شود؟ سرویس‌های در حال اجرا قطع نمی‌شوند.
+                {tx("بیلد فعلی متوقف شود؟ سرویس‌های در حال اجرا قطع نمی‌شوند.", "Stop the current build? Running services will not be interrupted.")}
               </span>
-              <button className={s.btnGhost} onClick={() => setConfirmCancel(false)} disabled={cancelling}>انصراف</button>
+              <button className={s.btnGhost} onClick={() => setConfirmCancel(false)} disabled={cancelling}>{tx("انصراف", "Cancel")}</button>
               <button className={s.btnPrimary} style={{ background: "var(--danger-strong)" }} onClick={doCancel} disabled={cancelling}>
-                {cancelling ? "در حال توقف…" : "بله، متوقف کن"}
+                {cancelling ? tx("در حال توقف…", "Stopping…") : tx("بله، متوقف کن", "Yes, stop it")}
               </button>
             </>
           )}
@@ -245,13 +252,13 @@ export function UpdateProgressDialog({
               {job.log && (
                 <button
                   className={s.btnGhost}
-                  onClick={async () => flash((await copyText(job.log || "")) ? "لاگ کپی شد" : "کپی نشد")}
+                  onClick={async () => flash((await copyText(job.log || "")) ? tx("لاگ کپی شد", "Log copied") : tx("کپی نشد", "Copy failed"))}
                 >
-                  کپی لاگ
+                  {tx("کپی لاگ", "Copy log")}
                 </button>
               )}
               {actions}
-              <button className={s.btnGhost} onClick={onClose}>{running ? "پنهان کردن" : "بستن"}</button>
+              <button className={s.btnGhost} onClick={onClose}>{running ? tx("پنهان کردن", "Hide") : tx("بستن", "Close")}</button>
             </>
           )}
         </>
@@ -261,19 +268,19 @@ export function UpdateProgressDialog({
         <UpdateBottle pct={pct} tone={tone(job)} size={running ? 168 : 132} />
         <span className={s.status}>
           <span className="dot" style={{ background: job.state === "ok" ? "var(--ok)" : job.state === "failed" ? "var(--danger)" : "var(--warn)" }} />
-          {running ? "در جریان" : job.state === "ok" ? "موفق" : "ناموفق"}
+          {running ? tx("در جریان", "In progress") : job.state === "ok" ? tx("موفق", "Succeeded") : tx("ناموفق", "Failed")}
         </span>
         <b className={s.jobTitle}>{jobText(kind, job)}</b>
-        {running && <span className={s.jobPct}>{toFa(Math.round(pct))}٪</span>}
+        {running && <span className={s.jobPct}>{toFa(Math.round(pct))}{tx("٪", "%")}</span>}
         <span className={s.jobStage}>{stage}</span>
         <small className={s.sub}>
-          {job.started_at && <>شروع: {jStamp(job.started_at)} · </>}
-          مدت: {elapsed(job)}
+          {job.started_at && <>{tx("شروع:", "Started:")} {jStamp(job.started_at)} · </>}
+          {tx("مدت:", "Duration:")} {elapsed(job)}
         </small>
       </div>
       {running && job.activity && <LiveDiagnostics activity={job.activity} />}
       {children}
-      <div className={s.jobLog} dir="ltr" role="log" aria-label="لاگ به‌روزرسانی" ref={logRef}>
+      <div className={s.jobLog} dir="ltr" role="log" aria-label={tx("لاگ به‌روزرسانی", "Update log")} ref={logRef}>
         <pre>{job.log || "…"}</pre>
       </div>
     </Modal>
@@ -282,6 +289,7 @@ export function UpdateProgressDialog({
 
 /** وضعیت کوتاه کار داخل کارت همان بخش، با دکمه‌ای که پنجرهٔ پیشرفت را دوباره باز می‌کند */
 export function JobStatusRow({ kind, job, restarting = false, onOpen }: { kind: JobKind; job: UpdateJob; restarting?: boolean; onOpen: () => void }) {
+  const { tx } = useLang();
   const running = job.state === "running";
   useTick(running);
   const { pct, stage } = jobProgress(kind, job, restarting);
@@ -290,10 +298,10 @@ export function JobStatusRow({ kind, job, restarting = false, onOpen }: { kind: 
       <UpdateBottle pct={pct} tone={tone(job)} size={36} />
       <span style={{ flex: 1, minWidth: 0 }}>
         <b>{jobText(kind, job)}</b>
-        {running ? <>{toFa(Math.round(pct))}٪ · {stage}</> : job.started_at && <>شروع: {jStamp(job.started_at)} · مدت: {elapsed(job)}</>}
+        {running ? <>{toFa(Math.round(pct))}{tx("٪", "%")} · {stage}</> : job.started_at && <>{tx("شروع:", "Started:")} {jStamp(job.started_at)} · {tx("مدت:", "Duration:")} {elapsed(job)}</>}
       </span>
       <button className={s.btnGhost} onClick={onOpen}>
-        <Icon d={I.terminal} size={15} /> {running ? "نمایش پیشرفت" : "جزئیات و لاگ"}
+        <Icon d={I.terminal} size={15} /> {running ? tx("نمایش پیشرفت", "Show progress") : tx("جزئیات و لاگ", "Details & log")}
       </button>
     </div>
   );

@@ -7,6 +7,7 @@ import useSWR from "swr";
 
 import { ApiError, fetcher } from "@/lib/api";
 import { faDate } from "@/lib/fa";
+import { useLang } from "@/lib/i18n";
 import { jalaliToIso } from "@/lib/jalali";
 import { useToast } from "@/lib/toast";
 
@@ -28,36 +29,84 @@ import { AD_SLOTS, type AdSlotId, type PreviewTheme } from "../webPreviewData";
 import s from "./AdEditPage.module.css";
 
 const SLOT_ORDER: AdSlotId[] = ["slot-1", "slot-2", "slot-3", "slot-4", "slot-5"];
+const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB (supports animated GIFs)
+const ALLOWED_EXT_RE = /\.(png|jpe?g|webp|gif)$/i;
+const ALLOWED_MIMES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+const BAD_URL_EXT_RE = /\.(bat|cmd|exe|msi|ps1|sh|js|mjs|html?|xhtml|svgz?|php|asp|aspx|jsp|vbs|scr|com|dll|jar|py)$/i;
 
-const PLATFORM_OPTIONS: { id: TargetPlatform; label: string }[] = [
-  { id: "web", label: "نسخه وب" },
-  { id: "windows", label: "ویندوز" },
-  { id: "linux", label: "لینوکس" },
-  { id: "macos", label: "مک" },
-];
+const TONE_LABELS_EN: Record<BannerTone, string> = {
+  emerald: "Emerald",
+  sky: "Sky Blue",
+  amber: "Amber",
+  violet: "Violet",
+};
 
-const LANG_OPTIONS: { id: TargetLang; label: string }[] = [
-  { id: "fa", label: "فارسی (FA)" },
-  { id: "en", label: "انگلیسی (EN)" },
-];
-
-function isValidUrl(raw: string): boolean {
+function isValidUrl(raw: string, forImage = false): boolean {
   const trimmed = raw.trim();
   if (!trimmed) return true;
+  if (/[\s<>"'\x00-\x1f]/.test(trimmed)) return false;
   try {
     const u = new URL(trimmed);
-    return u.protocol === "https:" || u.protocol === "http:";
+    if (u.protocol !== "https:" && u.protocol !== "http:") return false;
+    if (forImage && BAD_URL_EXT_RE.test(u.pathname)) return false;
+    return true;
   } catch {
     return false;
   }
 }
 
+async function detectImageMagicBytes(file: File): Promise<"image/png" | "image/jpeg" | "image/webp" | "image/gif" | null> {
+  if (file.size < 16) return null;
+  const buf = await file.slice(0, 12).arrayBuffer();
+  const b = new Uint8Array(buf);
+  if (b.length < 12) return null;
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47 && b[4] === 0x0d && b[5] === 0x0a && b[6] === 0x1a && b[7] === 0x0a) {
+    return "image/png";
+  }
+  // JPEG: FF D8 FF
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) {
+    return "image/jpeg";
+  }
+  // WebP: RIFF....WEBP
+  if (
+    b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 &&
+    b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50
+  ) {
+    return "image/webp";
+  }
+  // GIF: GIF87a or GIF89a
+  if (
+    b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x38 &&
+    (b[4] === 0x37 || b[4] === 0x39) && b[5] === 0x61
+  ) {
+    return "image/gif";
+  }
+  return null;
+}
+
 export function AdEditPage({ slotId }: { slotId: AdSlotId }) {
   const router = useRouter();
   const flash = useToast();
+  const { lang, tx } = useLang();
   const fileRef = useRef<HTMLInputElement>(null);
 
   const slot = AD_SLOTS[slotId];
+  const slotOrder = lang === "en" ? slot.orderEn : slot.orderFa;
+  const slotName = lang === "en" ? slot.nameEn : slot.name;
+
+  const platformOptions: { id: TargetPlatform; label: string }[] = [
+    { id: "web", label: tx("نسخه وب", "Web Client") },
+    { id: "windows", label: tx("ویندوز", "Windows") },
+    { id: "linux", label: tx("لینوکس", "Linux") },
+    { id: "macos", label: tx("مک", "macOS") },
+  ];
+
+  const langOptions: { id: TargetLang; label: string }[] = [
+    { id: "fa", label: tx("فارسی (FA)", "Persian (FA)") },
+    { id: "en", label: tx("انگلیسی (EN)", "English (EN)") },
+  ];
+
   const { data, mutate } = useSWR<AdSlotSingleResponse>(`/api/ads/slots/${slotId}`, fetcher);
   const [form, setForm] = useState<AdBannerConfig>(() => makeEmptyBanner(slotId));
   const [previewTheme, setPreviewTheme] = useState<PreviewTheme>("light");
@@ -69,7 +118,6 @@ export function AdEditPage({ slotId }: { slotId: AdSlotId }) {
 
   useEffect(() => {
     if (data?.slot) {
-      // هنگام ساخت تبلیغ تازه روی جایگاه خالی، پیش‌فرض نمایش را فعال قرار می‌دهیم
       setForm(data.slot.hasBanner ? data.slot : { ...data.slot, enabled: true });
     } else {
       setForm({ ...makeEmptyBanner(slotId), enabled: true });
@@ -105,20 +153,49 @@ export function AdEditPage({ slotId }: { slotId: AdSlotId }) {
     });
   };
 
-  const readImageFile = (file: File) => {
+  const readImageFile = async (file: File) => {
     setImgErr("");
-    if (!file.type.startsWith("image/")) {
-      setImgErr("فقط فایل تصویری (PNG، JPG، WebP یا SVG) مجاز است.");
+    if (!ALLOWED_EXT_RE.test(file.name) || (file.type && !ALLOWED_MIMES.has(file.type.toLowerCase()))) {
+      setImgErr(
+        tx(
+          "فرمت این فایل مجاز نیست. فقط تصاویر PNG، JPG، WebP و GIF قابل بارگذاری هستند.",
+          "File type not allowed. Only PNG, JPG, WebP, and GIF images are permitted.",
+        ),
+      );
       return;
     }
-    if (file.size > 2 * 1024 * 1024) {
-      setImgErr("حجم تصویر بنر نباید بیشتر از ۲ مگابایت باشد.");
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setImgErr(
+        tx(
+          "حجم تصویر بنر نباید بیشتر از ۵ مگابایت باشد.",
+          "Banner image size must not exceed 5 MB.",
+        ),
+      );
+      return;
+    }
+    const detected = await detectImageMagicBytes(file);
+    if (!detected) {
+      setImgErr(
+        tx(
+          "محتوای فایل تصویر معتبر نیست (فایل‌های اجرایی یا تغییرنام‌یافته مسدود می‌شوند). فقط PNG، JPG، WebP و GIF واقعی مجاز است.",
+          "Invalid image file signature. Only genuine PNG, JPG, WebP, and GIF images are accepted.",
+        ),
+      );
       return;
     }
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === "string") {
-        setForm((prev) => ({ ...prev, imageDataUrl: reader.result as string, imageUrl: "", hasBanner: true }));
+        // بازسازی پیشوند با MIME واقعی تشخیص‌داده‌شده از Magic Bytes
+        const comma = reader.result.indexOf(",");
+        const b64 = comma >= 0 ? reader.result.slice(comma + 1) : "";
+        if (!b64) return;
+        setForm((prev) => ({
+          ...prev,
+          imageDataUrl: `data:${detected};base64,${b64}`,
+          imageUrl: "",
+          hasBanner: true,
+        }));
       }
     };
     reader.readAsDataURL(file);
@@ -126,7 +203,7 @@ export function AdEditPage({ slotId }: { slotId: AdSlotId }) {
 
   const onFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
-    if (f) readImageFile(f);
+    if (f) void readImageFile(f);
     e.target.value = "";
   };
 
@@ -134,7 +211,7 @@ export function AdEditPage({ slotId }: { slotId: AdSlotId }) {
     e.preventDefault();
     setDragging(false);
     const f = e.dataTransfer.files?.[0];
-    if (f) readImageFile(f);
+    if (f) void readImageFile(f);
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -142,23 +219,28 @@ export function AdEditPage({ slotId }: { slotId: AdSlotId }) {
     if (saving) return;
     const img = effectiveBannerImage(form);
     if (!form.title.trim() && !img) {
-      setError("حداقل «عنوان بنر» یا «تصویر بنر» را وارد کنید.");
+      setError(tx("حداقل «عنوان بنر» یا «تصویر بنر» را وارد کنید.", "Enter at least a banner title or upload an image."));
       return;
     }
     if (!isValidUrl(form.targetUrl)) {
-      setError("لینک مقصد باید با https:// یا http:// شروع شود.");
+      setError(tx("لینک مقصد باید با https:// یا http:// شروع شود.", "Target URL must start with https:// or http://."));
       return;
     }
-    if (form.imageUrl.trim() && !isValidUrl(form.imageUrl)) {
-      setError("لینک تصویر باید آدرس معتبر http/https باشد.");
+    if (form.imageUrl.trim() && !isValidUrl(form.imageUrl, true)) {
+      setError(
+        tx(
+          "لینک تصویر نامعتبر است؛ باید آدرس معتبر http/https و فایل تصویری باشد.",
+          "Invalid image URL; must be a valid http/https image link.",
+        ),
+      );
       return;
     }
     if (form.startJalali.trim() && !jalaliToIso(form.startJalali)) {
-      setError("تاریخ شروع شمسی معتبر نیست (مثلاً 1405/09/15).");
+      setError(tx("تاریخ شروع شمسی معتبر نیست (مثلاً 1405/09/15).", "Invalid Jalali start date (e.g. 1405/09/15)."));
       return;
     }
     if (form.endJalali.trim() && !jalaliToIso(form.endJalali)) {
-      setError("تاریخ پایان شمسی معتبر نیست (مثلاً 1405/10/15).");
+      setError(tx("تاریخ پایان شمسی معتبر نیست (مثلاً 1405/10/15).", "Invalid Jalali end date (e.g. 1405/10/15)."));
       return;
     }
     setSaving(true);
@@ -176,9 +258,14 @@ export function AdEditPage({ slotId }: { slotId: AdSlotId }) {
       });
       setForm(saved);
       await mutate({ slot: saved }, { revalidate: false });
-      flash(`تغییرات ${slot.orderFa} (${slot.name}) ذخیره و روی وب منتشر شد.`);
+      flash(
+        tx(
+          `تغییرات ${slot.orderFa} (${slot.name}) ذخیره و روی وب منتشر شد.`,
+          `Changes to ${slot.orderEn} (${slot.nameEn}) saved and published.`,
+        ),
+      );
     } catch (err) {
-      const msg = err instanceof ApiError ? err.message : "خطا در ذخیرهٔ بنر.";
+      const msg = err instanceof ApiError ? err.message : tx("خطا در ذخیرهٔ بنر.", "Failed to save banner.");
       setError(msg);
       flash(msg);
     } finally {
@@ -194,9 +281,14 @@ export function AdEditPage({ slotId }: { slotId: AdSlotId }) {
       setForm({ ...cleared, enabled: true });
       await mutate({ slot: cleared }, { revalidate: false });
       setConfirmDelete(false);
-      flash(`بنر ${slot.orderFa} (${slot.name}) حذف شد و دیگر روی وب نمایش داده نمی‌شود.`);
+      flash(
+        tx(
+          `بنر ${slot.orderFa} (${slot.name}) حذف شد و دیگر روی وب نمایش داده نمی‌شود.`,
+          `Banner removed from ${slot.orderEn} (${slot.nameEn}).`,
+        ),
+      );
     } catch (err) {
-      flash(err instanceof ApiError ? err.message : "خطا در حذف بنر.");
+      flash(err instanceof ApiError ? err.message : tx("خطا در حذف بنر.", "Failed to delete banner."));
     } finally {
       setSaving(false);
     }
@@ -210,23 +302,24 @@ export function AdEditPage({ slotId }: { slotId: AdSlotId }) {
 
   return (
     <div className={s.page}>
-      {/* نوار کنترل بالای صفحه ویرایش */}
       <section className={`card ${s.topBar}`}>
         <div className={s.topRight}>
           <Link href="/ads" className={s.backLink}>
-            <span aria-hidden="true">→</span>
-            <span>بازگشت به پیش‌نمایش تبلیغات</span>
+            <span aria-hidden="true">{lang === "en" ? "←" : "→"}</span>
+            <span>{tx("بازگشت به پیش‌نمایش تبلیغات", "Back to Ads Preview")}</span>
           </Link>
-          <h1 className={s.pageTitle}>ویرایش بنر</h1>
+          <h1 className={s.pageTitle}>{tx("ویرایش بنر", "Edit Banner")}</h1>
           <select
             className={s.slotSelect}
             value={slotId}
             onChange={(e) => router.push(`/ads/${e.target.value}/edit`)}
-            aria-label="انتخاب جایگاه برای ویرایش"
+            aria-label={tx("انتخاب جایگاه برای ویرایش", "Select slot to edit")}
           >
             {SLOT_ORDER.map((id) => (
               <option key={id} value={id}>
-                {AD_SLOTS[id].orderFa}: {AD_SLOTS[id].name} ({AD_SLOTS[id].size})
+                {lang === "en"
+                  ? `${AD_SLOTS[id].orderEn}: ${AD_SLOTS[id].nameEn} (${AD_SLOTS[id].size})`
+                  : `${AD_SLOTS[id].orderFa}: ${AD_SLOTS[id].name} (${AD_SLOTS[id].size})`}
               </option>
             ))}
           </select>
@@ -236,7 +329,7 @@ export function AdEditPage({ slotId }: { slotId: AdSlotId }) {
         <div className={s.topLeft}>
           <Link href={slot.analyticsHref} className={s.btnGhost}>
             <WebIcon name="analytics" size={15} />
-            <span>آمار این جایگاه</span>
+            <span>{tx("آمار این جایگاه", "Slot Analytics")}</span>
           </Link>
           <button
             type="button"
@@ -245,27 +338,33 @@ export function AdEditPage({ slotId }: { slotId: AdSlotId }) {
             onClick={() => setConfirmDelete(true)}
           >
             <WebIcon name="trash" size={15} />
-            <span>حذف بنر</span>
+            <span>{tx("حذف بنر", "Delete Banner")}</span>
           </button>
           <button type="submit" form="ad-edit-form" className={s.btnPrimary} disabled={saving}>
-            <span>{saving ? "در حال ذخیره…" : "ذخیره و انتشار"}</span>
+            <span>{saving ? tx("در حال ذخیره…", "Saving…") : tx("ذخیره و انتشار", "Save & Publish")}</span>
           </button>
         </div>
       </section>
 
       <div className={s.workspace}>
-        {/* ستون راست: فرم تنظیمات و محتوای بنر */}
         <form id="ad-edit-form" className={s.formCol} onSubmit={handleSubmit}>
           <section className={`card ${s.sectionCard}`}>
             <div className={s.secHead}>
-              <h2>وضعیت و تصویر بنر</h2>
-              <span>ابعاد پیشنهادی: <strong className="mono">{slot.size}</strong></span>
+              <h2>{tx("وضعیت و تصویر بنر", "Status & Banner Image")}</h2>
+              <span>
+                {tx("ابعاد پیشنهادی:", "Recommended size:")} <strong className="mono">{slot.size}</strong>
+              </span>
             </div>
 
             <div className={s.toggleRow}>
               <div className={s.toggleInfo}>
-                <b>نمایش فعال در این جایگاه</b>
-                <span>در صورت غیرفعال بودن، این بنر به کاربران نشان داده نمی‌شود</span>
+                <b>{tx("نمایش فعال در این جایگاه", "Active display in this slot")}</b>
+                <span>
+                  {tx(
+                    "در صورت غیرفعال بودن، این بنر به کاربران نشان داده نمی‌شود",
+                    "When disabled, this banner is hidden from users",
+                  )}
+                </span>
               </div>
               <button
                 type="button"
@@ -281,31 +380,44 @@ export function AdEditPage({ slotId }: { slotId: AdSlotId }) {
             {!form.hasBanner && (
               <div className={s.toggleRow}>
                 <div className={s.toggleInfo}>
-                  <b>این جایگاه در حال حاضر خالی است</b>
-                  <span>تا زمانی که بنری ذخیره نکنید، کلاینت وب در حالت عادی نمایش داده می‌شود</span>
+                  <b>{tx("این جایگاه در حال حاضر خالی است", "This slot is currently empty")}</b>
+                  <span>
+                    {tx(
+                      "تا زمانی که بنری ذخیره نکنید، کلاینت وب در حالت عادی نمایش داده می‌شود",
+                      "Until you save a banner, the web client displays normally without this slot",
+                    )}
+                  </span>
                 </div>
               </div>
             )}
 
-            <input ref={fileRef} type="file" accept="image/*" style={{ display: "none" }} onChange={onFileChange} />
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              style={{ display: "none" }}
+              onChange={onFileChange}
+            />
 
             {imgSrc ? (
               <div className={s.uploadedWrap}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={imgSrc} alt={form.title || slot.name} className={s.uploadedThumb} />
+                <img src={imgSrc} alt={form.title || slotName} className={s.uploadedThumb} />
                 <div className={s.uploadedMeta}>
-                  <b>تصویر بنر بارگذاری شد</b>
-                  <span>ابعاد پیشنهادی این جایگاه: {slot.size}</span>
+                  <b>{tx("تصویر بنر بارگذاری شد", "Banner image loaded")}</b>
+                  <span>
+                    {tx("ابعاد پیشنهادی این جایگاه:", "Recommended dimensions:")} {slot.size}
+                  </span>
                 </div>
                 <button type="button" className={s.btnGhost} onClick={() => fileRef.current?.click()}>
-                  تغییر تصویر
+                  {tx("تغییر تصویر", "Change Image")}
                 </button>
                 <button
                   type="button"
                   className={s.btnDanger}
                   onClick={() => setForm((prev) => ({ ...prev, imageDataUrl: "", imageUrl: "" }))}
                 >
-                  حذف تصویر
+                  {tx("حذف تصویر", "Remove Image")}
                 </button>
               </div>
             ) : (
@@ -322,14 +434,24 @@ export function AdEditPage({ slotId }: { slotId: AdSlotId }) {
                 <span className={s.dropIcon}>
                   <WebIcon name="cloudUp" size={22} />
                 </span>
-                <b>تصویر بنر را اینجا رها کنید یا برای انتخاب کلیک کنید</b>
-                <span>فرمت‌های PNG، JPG، WebP یا SVG (حداکثر ۲ مگابایت) · ابعاد دقیق {slot.size}</span>
+                <b>
+                  {tx(
+                    "تصویر بنر را اینجا رها کنید یا برای انتخاب کلیک کنید",
+                    "Drop banner image here or click to browse",
+                  )}
+                </b>
+                <span>
+                  {tx(
+                    `فرمت‌های PNG، JPG، WebP یا GIF (حداکثر ۵ مگابایت) · ابعاد پیشنهادی ${slot.size}`,
+                    `PNG, JPG, WebP, or GIF (max 5 MB) · Recommended ${slot.size}`,
+                  )}
+                </span>
               </div>
             )}
             {imgErr && <div className={s.fieldErr}>{imgErr}</div>}
 
             <div className={s.field}>
-              <label htmlFor="ad-img-url">یا لینک مستقیم تصویر (اختیاری)</label>
+              <label htmlFor="ad-img-url">{tx("یا لینک مستقیم تصویر (اختیاری)", "Or direct image URL (optional)")}</label>
               <input
                 id="ad-img-url"
                 dir="ltr"
@@ -343,51 +465,54 @@ export function AdEditPage({ slotId }: { slotId: AdSlotId }) {
 
           <section className={`card ${s.sectionCard}`}>
             <div className={s.secHead}>
-              <h2>متن، لینک مقصد و ظاهر کارت</h2>
-              <span>در حالت متنی یا همراه تصویر نمایش داده می‌شود</span>
+              <h2>{tx("متن، لینک مقصد و ظاهر کارت", "Content, Target URL & Appearance")}</h2>
+              <span>{tx("در حالت متنی یا همراه تصویر نمایش داده می‌شود", "Shown in text mode or alongside the image")}</span>
             </div>
 
             <div className={s.field}>
-              <label htmlFor="ad-title">عنوان بنر / کمپین</label>
+              <label htmlFor="ad-title">{tx("عنوان بنر / کمپین", "Banner / Campaign Title")}</label>
               <input
                 id="ad-title"
                 className={s.input}
                 value={form.title}
                 onChange={(e) => setField("title", e.target.value)}
                 maxLength={140}
-                placeholder="مثلاً: سرورهای اختصاصی آسان‌دسک با پینگ زیر ۲۰ میلی‌ثانیه"
+                placeholder={tx(
+                  "مثلاً: سرورهای اختصاصی آسان‌دسک با پینگ زیر ۲۰ میلی‌ثانیه",
+                  "e.g. Dedicated AsanDesk servers with ultra-low latency",
+                )}
               />
             </div>
 
             {!isSticky && (
               <div className={s.field}>
-                <label htmlFor="ad-sub">توضیح کوتاه (زیرعنوان)</label>
+                <label htmlFor="ad-sub">{tx("توضیح کوتاه (زیرعنوان)", "Short Description (Subtitle)")}</label>
                 <textarea
                   id="ad-sub"
                   className={s.textarea}
                   value={form.subtitle}
                   onChange={(e) => setField("subtitle", e.target.value)}
                   maxLength={240}
-                  placeholder="توضیح مختصر درباره کمپین یا مزیت سرویس..."
+                  placeholder={tx("توضیح مختصر درباره کمپین یا مزیت سرویس...", "Brief campaign description or offer details...")}
                 />
               </div>
             )}
 
             <div className={s.fieldGrid}>
               <div className={s.field}>
-                <label htmlFor="ad-cta">متن دکمه فراخوان (CTA)</label>
+                <label htmlFor="ad-cta">{tx("متن دکمه فراخوان (CTA)", "Call-to-Action (CTA) Button")}</label>
                 <input
                   id="ad-cta"
                   className={s.input}
                   value={form.ctaText}
                   onChange={(e) => setField("ctaText", e.target.value)}
                   maxLength={40}
-                  placeholder="مشاهده تعرفه‌ها"
+                  placeholder={tx("مشاهده تعرفه‌ها", "Learn more")}
                 />
               </div>
 
               <div className={s.field}>
-                <label htmlFor="ad-url">لینک مقصد (URL)</label>
+                <label htmlFor="ad-url">{tx("لینک مقصد (URL)", "Target URL")}</label>
                 <input
                   id="ad-url"
                   dir="ltr"
@@ -400,7 +525,7 @@ export function AdEditPage({ slotId }: { slotId: AdSlotId }) {
             </div>
 
             <div className={s.field}>
-              <label>رنگ تاکیدی کارت</label>
+              <label>{tx("رنگ تاکیدی کارت", "Accent Color")}</label>
               <div className={s.toneRow}>
                 {(Object.keys(TONE_PALETTE) as BannerTone[]).map((tKey) => (
                   <button
@@ -410,7 +535,7 @@ export function AdEditPage({ slotId }: { slotId: AdSlotId }) {
                     onClick={() => setField("tone", tKey)}
                   >
                     <span className={s.toneDot} style={{ background: TONE_PALETTE[tKey].accent }} />
-                    {TONE_PALETTE[tKey].label}
+                    {lang === "en" ? TONE_LABELS_EN[tKey] : TONE_PALETTE[tKey].label}
                   </button>
                 ))}
               </div>
@@ -419,24 +544,24 @@ export function AdEditPage({ slotId }: { slotId: AdSlotId }) {
             <div style={{ display: "flex", gap: 18, flexWrap: "wrap" }}>
               <label className={s.checkRow}>
                 <input type="checkbox" checked={form.openInNewTab} onChange={(e) => setField("openInNewTab", e.target.checked)} />
-                باز شدن لینک مقصد در تب جدید
+                {tx("باز شدن لینک مقصد در تب جدید", "Open target link in new tab")}
               </label>
               <label className={s.checkRow}>
                 <input type="checkbox" checked={form.dismissible} onChange={(e) => setField("dismissible", e.target.checked)} />
-                امکان بستن تبلیغ توسط کاربر (دکمه ×)
+                {tx("امکان بستن تبلیغ توسط کاربر (دکمه ×)", "Allow user to dismiss ad (× button)")}
               </label>
             </div>
           </section>
 
           <section className={`card ${s.sectionCard}`}>
             <div className={s.secHead}>
-              <h2>زمان‌بندی شمسی و هدف‌گذاری</h2>
-              <span>مشخص کنید چه زمانی و برای کدام کاربران نمایش داده شود</span>
+              <h2>{tx("زمان‌بندی شمسی و هدف‌گذاری", "Schedule & Targeting")}</h2>
+              <span>{tx("مشخص کنید چه زمانی و برای کدام کاربران نمایش داده شود", "Choose when and to whom this ad is shown")}</span>
             </div>
 
             <div className={s.fieldGrid}>
               <div className={s.field}>
-                <label htmlFor="ad-start">تاریخ شروع (شمسی)</label>
+                <label htmlFor="ad-start">{tx("تاریخ شروع (شمسی)", "Start Date (Jalali)")}</label>
                 <input
                   id="ad-start"
                   dir="ltr"
@@ -447,7 +572,7 @@ export function AdEditPage({ slotId }: { slotId: AdSlotId }) {
                 />
               </div>
               <div className={s.field}>
-                <label htmlFor="ad-end">تاریخ پایان (شمسی)</label>
+                <label htmlFor="ad-end">{tx("تاریخ پایان (شمسی)", "End Date (Jalali)")}</label>
                 <input
                   id="ad-end"
                   dir="ltr"
@@ -460,9 +585,9 @@ export function AdEditPage({ slotId }: { slotId: AdSlotId }) {
             </div>
 
             <div className={s.field}>
-              <label>پلتفرم‌های هدف</label>
+              <label>{tx("پلتفرم‌های هدف", "Target Platforms")}</label>
               <div className={s.chipGroup}>
-                {PLATFORM_OPTIONS.map((p) => (
+                {platformOptions.map((p) => (
                   <button
                     key={p.id}
                     type="button"
@@ -476,9 +601,9 @@ export function AdEditPage({ slotId }: { slotId: AdSlotId }) {
             </div>
 
             <div className={s.field}>
-              <label>زبان رابط کاربری</label>
+              <label>{tx("زبان رابط کاربری", "Target Languages")}</label>
               <div className={s.chipGroup}>
-                {LANG_OPTIONS.map((l) => (
+                {langOptions.map((l) => (
                   <button
                     key={l.id}
                     type="button"
@@ -495,30 +620,40 @@ export function AdEditPage({ slotId }: { slotId: AdSlotId }) {
           </section>
         </form>
 
-        {/* ستون چپ: پیش‌نمایش زنده و لحظه‌ای بنر */}
         <aside className={s.previewCol}>
           <section className="card" style={{ overflow: "hidden" }}>
             <div className={s.previewHead}>
-              <b>پیش‌نمایش زنده در web.asandesk.ir</b>
-              <div className="seg" role="group" aria-label="تم پیش‌نمایش بنر">
+              <b>{tx("پیش‌نمایش زنده در web.asandesk.ir", "Live Preview on web.asandesk.ir")}</b>
+              <div className="seg" role="group" aria-label={tx("تم پیش‌نمایش بنر", "Preview theme")}>
                 <button type="button" aria-pressed={previewTheme === "light"} onClick={() => setPreviewTheme("light")}>
-                  لایت
+                  {tx("لایت", "Light")}
                 </button>
                 <button type="button" aria-pressed={previewTheme === "dark"} onClick={() => setPreviewTheme("dark")}>
-                  دارک
+                  {tx("دارک", "Dark")}
                 </button>
               </div>
             </div>
 
             <div className={s.previewCanvas} data-preview-theme={previewTheme}>
-              {!form.enabled && <div className={s.inactiveNote}>این جایگاه در حال حاضر غیرفعال است و به کاربران نشان داده نمی‌شود.</div>}
+              {!form.enabled && (
+                <div className={s.inactiveNote}>
+                  {tx(
+                    "این جایگاه در حال حاضر غیرفعال است و به کاربران نشان داده نمی‌شود.",
+                    "This slot is currently disabled and hidden from users.",
+                  )}
+                </div>
+              )}
 
               <div
                 className={`${s.liveBanner}${isCompact ? ` ${s.liveBannerCompact}` : ""}${isModal ? ` ${s.liveBannerModal}` : ""}${isSticky ? ` ${s.liveBannerSticky}` : ""}`}
-                style={{ borderColor: tone.accent, opacity: form.enabled ? 1 : 0.6 }}
+                style={{
+                  borderColor: tone.accent,
+                  opacity: form.enabled ? 1 : 0.6,
+                  ...(imgSrc ? { padding: 0 } : {}),
+                }}
               >
                 <span className={s.liveBadge}>
-                  {slot.orderFa} · {slot.size}
+                  {slotOrder} · {slot.size}
                 </span>
                 {form.dismissible && (
                   <span className={s.liveDismissBtn} aria-hidden="true">
@@ -527,21 +662,26 @@ export function AdEditPage({ slotId }: { slotId: AdSlotId }) {
                 )}
 
                 {imgSrc ? (
-                  <div style={{ width: "100%", display: "flex", flexDirection: "column", gap: 8, paddingTop: 18 }}>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={imgSrc} alt={form.title || slot.name} className={s.liveBannerImg} />
-                    {form.title && <p className={s.liveTitle}>{form.title}</p>}
-                  </div>
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={imgSrc}
+                    alt={form.title || slotName}
+                    className={s.liveBannerImg}
+                    style={{ borderRadius: 0, maxHeight: isModal ? 260 : isSticky ? 60 : 185 }}
+                  />
                 ) : !form.title && !form.subtitle ? (
                   <div style={{ width: "100%", textAlign: "center", padding: "22px 8px", color: "var(--pv-muted)", fontSize: 12.5 }}>
-                    عنوان یا تصویر بنر را وارد کنید تا پیش‌نمایش زنده نمایش داده شود.
+                    {tx(
+                      "عنوان یا تصویر بنر را وارد کنید تا پیش‌نمایش زنده نمایش داده شود.",
+                      "Enter a title or upload an image to see the live preview.",
+                    )}
                   </div>
                 ) : (
                   <>
                     <div
                       style={{
                         display: "flex",
-                        alignItems: isModal ? "center" : "center",
+                        alignItems: "center",
                         flexDirection: isModal ? "column" : "row",
                         gap: 12,
                         minWidth: 0,
@@ -563,7 +703,7 @@ export function AdEditPage({ slotId }: { slotId: AdSlotId }) {
                         <WebIcon name={isSticky || isModal ? "megaphone" : slotId === "slot-3" ? "download" : "rocket"} size={isSticky ? 16 : 22} />
                       </span>
                       <div style={{ minWidth: 0 }}>
-                        <p className={s.liveTitle}>{form.title || "عنوان بنر"}</p>
+                        <p className={s.liveTitle}>{form.title || tx("عنوان بنر", "Banner title")}</p>
                         {!isSticky && form.subtitle && <p className={s.liveSub}>{form.subtitle}</p>}
                       </div>
                     </div>
@@ -580,21 +720,21 @@ export function AdEditPage({ slotId }: { slotId: AdSlotId }) {
 
             <div className={s.previewMetaBar}>
               <div className={s.previewMetaRow}>
-                <span>جایگاه</span>
+                <span>{tx("جایگاه", "Slot")}</span>
                 <b>
-                  {slot.orderFa} · {slot.name}
+                  {slotOrder} · {slotName}
                 </b>
               </div>
               <div className={s.previewMetaRow}>
-                <span>بازه اجرا</span>
+                <span>{tx("بازه اجرا", "Schedule")}</span>
                 <b>
-                  {form.startJalali ? faDate(form.startJalali) : "—"} تا {form.endJalali ? faDate(form.endJalali) : "—"}
+                  {form.startJalali ? faDate(form.startJalali) : "—"} {tx("تا", "to")} {form.endJalali ? faDate(form.endJalali) : "—"}
                 </b>
               </div>
               <div className={s.previewMetaRow}>
-                <span>لینک مقصد</span>
+                <span>{tx("لینک مقصد", "Target URL")}</span>
                 <b className="mono" dir="ltr" style={{ overflow: "hidden", textOverflow: "ellipsis", maxWidth: 210 }}>
-                  {form.targetUrl ? form.targetUrl.replace(/^https?:\/\//, "") : "تنظیم نشده"}
+                  {form.targetUrl ? form.targetUrl.replace(/^https?:\/\//, "") : tx("تنظیم نشده", "Not set")}
                 </b>
               </div>
             </div>

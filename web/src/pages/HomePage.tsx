@@ -91,7 +91,7 @@ export function HomePage({ cfg, me, onLogout, onMe }: { cfg: WebConfig; me: Me; 
   const [shareRemember, setShareRemember] = useState(shareRemembered);
   // صفحه‌ای انتخاب شده و در دست است (برای «به یاد داشته باش» بعد از پایان اتصال هم می‌ماند)
   const [shareHeld, setShareHeld] = useState(false);
-  const [dialog, setDialog] = useState<null | 'account' | 'install' | 'feedback' | 'verify' | 'delete'>(null);
+  const [dialog, setDialog] = useState<null | 'account' | 'install' | 'feedback' | 'verify' | 'delete' | 'reset'>(null);
   const [peerNotes, setPeerNotes] = useState<Record<string, string>>(loadPeerNotes);
   const [editingNote, setEditingNote] = useState<Device | null>(null);
   const [deviceBlocked, setDeviceBlocked] = useState(false);
@@ -833,12 +833,27 @@ export function HomePage({ cfg, me, onLogout, onMe }: { cfg: WebConfig; me: Me; 
           me={me}
           onMe={onMe}
           onVerify={() => setDialog('verify')}
+          onForgotPassword={() => setDialog('reset')}
           onDelete={() => setDialog('delete')}
           onClose={() => setDialog(null)}
         />
       )}
+      {dialog === 'reset' && (
+        <ResetPasswordDialog
+          cfg={cfg}
+          me={me}
+          onDone={() => {
+            setDialog(null);
+            toast(t('auth_reset_done'));
+            onLogout();
+          }}
+          onClose={() => setDialog('account')}
+        />
+      )}
       {dialog === 'delete' && (
         <DeleteAccountDialog
+          cfg={cfg}
+          me={me}
           cooldownDays={cfg.delete_cooldown_days ?? 14}
           onDeleted={() => {
             setDialog(null);
@@ -1287,23 +1302,197 @@ function BaleVerifyForm({
   );
 }
 
-function DeleteAccountDialog({
-  cooldownDays, onDeleted, onClose,
+function ResetPasswordDialog({
+  cfg, me, onDone, onClose,
 }: {
+  cfg: WebConfig;
+  me: Me;
+  onDone: () => void;
+  onClose: () => void;
+}) {
+  const baleBotUrl = cfg.bale_bot_url || 'https://ble.ir/@verification_code_bot';
+  const identifier = me.phone || me.email;
+  const [sent, setSent] = useState(false);
+  const [masked, setMasked] = useState('');
+  const [code, setCode] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [resendLeft, setResendLeft] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [fields, setFields] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (resendLeft <= 0) return;
+    const id = window.setInterval(() => setResendLeft((s) => Math.max(0, s - 1)), 1000);
+    return () => clearInterval(id);
+  }, [resendLeft]);
+
+  const sendOtp = async () => {
+    setBusy(true);
+    setError('');
+    setFields({});
+    try {
+      const r = await api.sendOtp({ purpose: 'reset', identifier });
+      setSent(true);
+      setMasked(r.masked_phone);
+      setResendLeft(r.resend_after);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setError(err.status ? err.message : t('network_error'));
+        setFields(err.fields);
+      } else {
+        setError(t('network_error'));
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!sent) {
+      await sendOtp();
+      return;
+    }
+    setBusy(true);
+    setError('');
+    setFields({});
+    try {
+      await api.resetPassword(identifier, code, newPassword);
+      onDone();
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setError(err.status ? err.message : t('network_error'));
+        setFields(err.fields);
+      } else {
+        setError(t('network_error'));
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal onClose={onClose} width={440}>
+      <DialogTitle icon="key">{t('auth_forgot_title')}</DialogTitle>
+      <p>{t('account_forgot_pw_hint')}</p>
+      <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div className="ident-chip">
+          <span>{t('auth_phone')}</span>
+          <span className="ltr">{me.phone || me.email}</span>
+        </div>
+
+        {sent && (
+          <>
+            <div className="alert info">
+              {t('auth_bale_sent_to', masked)}{' '}
+              <a className="bale-bot-link" href={baleBotUrl} target="_blank" rel="noopener noreferrer">
+                {t('auth_bale_bot_link')}
+              </a>
+            </div>
+            <div className="field">
+              <label htmlFor="f-reset-otp">{t('auth_bale_code')}</label>
+              <input
+                id="f-reset-otp"
+                className={`input ltr num otp-input${fields.code ? ' bad' : ''}`}
+                dir="ltr"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                value={code}
+                onChange={(e) => setCode(cleanOtp(e.target.value))}
+                autoFocus
+                required
+              />
+              {fields.code && <span className="err">{fields.code}</span>}
+            </div>
+            <div className="field">
+              <label htmlFor="f-reset-pw">{t('auth_new_password')}</label>
+              <PasswordInput
+                id="f-reset-pw"
+                name="new-password"
+                value={newPassword}
+                onChange={setNewPassword}
+                autoComplete="new-password"
+                bad={!!fields.password}
+              />
+              {fields.password && <span className="err">{fields.password}</span>}
+            </div>
+            <div className="auth-row-between">
+              <span />
+              <button type="button" className="link-btn" disabled={busy || resendLeft > 0} onClick={sendOtp}>
+                {resendLeft > 0 ? t('auth_bale_resend_in', resendLeft) : t('auth_bale_resend')}
+              </button>
+            </div>
+          </>
+        )}
+
+        {error && <div className="alert bad">{error}</div>}
+        <div className="row">
+          <button type="button" className="btn" onClick={onClose} disabled={busy}>{t('cancel')}</button>
+          <button
+            className="btn primary"
+            style={{ flex: 1 }}
+            disabled={busy || (sent && (code.length !== 6 || !newPassword))}
+          >
+            {busy ? <AsanSpinner /> : <Icon name={sent ? 'check' : 'send'} size={16} />}
+            {sent ? t('auth_reset_submit') : t('auth_bale_send')}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function DeleteAccountDialog({
+  cfg, me, cooldownDays, onDeleted, onClose,
+}: {
+  cfg: WebConfig;
+  me: Me;
   cooldownDays: number;
   onDeleted: () => void;
   onClose: () => void;
 }) {
+  const baleBotUrl = cfg.bale_bot_url || 'https://ble.ir/@verification_code_bot';
+  const useBaleAuth = Boolean(me.bale_verified && me.phone);
   const [password, setPassword] = useState('');
+  const [otpSent, setOtpSent] = useState(false);
+  const [masked, setMasked] = useState('');
+  const [code, setCode] = useState('');
+  const [resendLeft, setResendLeft] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
+  useEffect(() => {
+    if (resendLeft <= 0) return;
+    const id = window.setInterval(() => setResendLeft((s) => Math.max(0, s - 1)), 1000);
+    return () => clearInterval(id);
+  }, [resendLeft]);
+
+  const sendOtp = async () => {
     setBusy(true);
     setError('');
     try {
-      await api.deleteAccount(password);
+      const r = await api.sendDeleteOtp();
+      setOtpSent(true);
+      setMasked(r.masked_phone);
+      setResendLeft(r.resend_after);
+    } catch (err) {
+      setError(err instanceof ApiError && err.status ? err.message : t('network_error'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (useBaleAuth && !otpSent) {
+      await sendOtp();
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      await api.deleteAccount(useBaleAuth ? { code } : { password });
       onDeleted();
     } catch (err) {
       setError(err instanceof ApiError && err.status ? err.message : t('network_error'));
@@ -1317,16 +1506,57 @@ function DeleteAccountDialog({
       <DialogTitle icon="trash">{t('delete_account_title')}</DialogTitle>
       <div className="alert bad">{t('delete_account_warn', cooldownDays)}</div>
       <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div className="field">
-          <label htmlFor="f-del-pw">{t('delete_account_pw')}</label>
-          <PasswordInput id="f-del-pw" value={password} onChange={setPassword} autoComplete="current-password" autoFocus />
-        </div>
+        {useBaleAuth ? (
+          <>
+            {!otpSent ? (
+              <p>{t('delete_account_otp_hint')}</p>
+            ) : (
+              <>
+                <div className="alert info">
+                  {t('auth_bale_sent_to', masked)}{' '}
+                  <a className="bale-bot-link" href={baleBotUrl} target="_blank" rel="noopener noreferrer">
+                    {t('auth_bale_bot_link')}
+                  </a>
+                </div>
+                <div className="field">
+                  <label htmlFor="f-del-otp">{t('auth_bale_code')}</label>
+                  <input
+                    id="f-del-otp"
+                    className="input ltr num otp-input"
+                    dir="ltr"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    value={code}
+                    onChange={(e) => setCode(cleanOtp(e.target.value))}
+                    autoFocus
+                    required
+                  />
+                </div>
+                <div className="auth-row-between">
+                  <span />
+                  <button type="button" className="link-btn" disabled={busy || resendLeft > 0} onClick={sendOtp}>
+                    {resendLeft > 0 ? t('auth_bale_resend_in', resendLeft) : t('auth_bale_resend')}
+                  </button>
+                </div>
+              </>
+            )}
+          </>
+        ) : (
+          <div className="field">
+            <label htmlFor="f-del-pw">{t('delete_account_pw')}</label>
+            <PasswordInput id="f-del-pw" value={password} onChange={setPassword} autoComplete="current-password" autoFocus />
+          </div>
+        )}
         {error && <div className="alert bad">{error}</div>}
         <div className="row">
           <button type="button" className="btn" onClick={onClose} disabled={busy}>{t('cancel')}</button>
-          <button className="btn danger" style={{ flex: 1 }} disabled={busy || !password}>
-            {busy ? <AsanSpinner /> : <Icon name="trash" size={16} />}
-            {t('delete_account_confirm')}
+          <button
+            className="btn danger"
+            style={{ flex: 1 }}
+            disabled={busy || (useBaleAuth ? otpSent && code.length !== 6 : !password)}
+          >
+            {busy ? <AsanSpinner /> : <Icon name={useBaleAuth && !otpSent ? 'send' : 'trash'} size={16} />}
+            {useBaleAuth && !otpSent ? t('auth_bale_send') : t('delete_account_confirm')}
           </button>
         </div>
       </form>
@@ -1334,7 +1564,16 @@ function DeleteAccountDialog({
   );
 }
 
-function AccountDialog({ me, onMe, onVerify, onDelete, onClose }: { me: Me; onMe: (me: Me) => void; onVerify: () => void; onDelete: () => void; onClose: () => void }) {
+function AccountDialog({
+  me, onMe, onVerify, onForgotPassword, onDelete, onClose,
+}: {
+  me: Me;
+  onMe: (me: Me) => void;
+  onVerify: () => void;
+  onForgotPassword: () => void;
+  onDelete: () => void;
+  onClose: () => void;
+}) {
   const [displayName, setDisplayName] = useState(me.display_name);
   const [nameBusy, setNameBusy] = useState(false);
   const [nameMsg, setNameMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -1351,25 +1590,6 @@ function AccountDialog({ me, onMe, onVerify, onDelete, onClose }: { me: Me; onMe
       setNameMsg({ ok: false, text: err instanceof ApiError && err.status ? err.message : t('network_error') });
     } finally {
       setNameBusy(false);
-    }
-  };
-  const [current, setCurrent] = useState('');
-  const [next, setNext] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const save = async (e: FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    setMsg(null);
-    try {
-      await api.changePassword(current, next);
-      setMsg({ ok: true, text: t('pw_changed') });
-      setCurrent('');
-      setNext('');
-    } catch (err) {
-      setMsg({ ok: false, text: err instanceof ApiError && err.status ? err.message : t('network_error') });
-    } finally {
-      setBusy(false);
     }
   };
   const rows: [string, string, boolean][] = [
@@ -1420,30 +1640,30 @@ function AccountDialog({ me, onMe, onVerify, onDelete, onClose }: { me: Me; onMe
           </button>
         </div>
       </form>
-      <form onSubmit={save} style={{ display: 'flex', flexDirection: 'column', gap: 10, borderTop: '1px solid var(--line)', paddingTop: 14 }}>
-        <b style={{ fontSize: 14 }}>{t('menu_password')}</b>
-        <div className="field">
-          <label>{t('pw_current')}</label>
-          <PasswordInput value={current} onChange={setCurrent} autoComplete="current-password" />
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10, borderTop: '1px solid var(--line)', paddingTop: 14 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+          <b style={{ fontSize: 14 }}>{t('auth_password')}</b>
+          {me.phone ? (
+            <button type="button" className="btn small" onClick={onForgotPassword}>
+              <Icon name="key" size={14} />
+              {t('auth_forgot_link')}
+            </button>
+          ) : (
+            <button type="button" className="btn small" onClick={onVerify}>
+              <Icon name="shield" size={14} />
+              {t('auth_bale_verify_now')}
+            </button>
+          )}
         </div>
-        <div className="field">
-          <label>{t('pw_new')}</label>
-          <PasswordInput value={next} onChange={setNext} autoComplete="new-password" />
-        </div>
-        {msg && <div className={`alert ${msg.ok ? 'ok' : 'bad'}`}>{msg.text}</div>}
-        <div className="row">
-          <button type="button" className="btn" onClick={onClose}>{t('cancel')}</button>
-          <button className="btn primary" disabled={busy || !current || !next}>
-            {busy && <AsanSpinner />}
-            {t('save')}
-          </button>
-        </div>
-      </form>
+        <p style={{ fontSize: 12.5 }}>{me.phone ? t('account_forgot_pw_hint') : t('account_forgot_need_verify')}</p>
+      </div>
       <div style={{ borderTop: '1px solid var(--line)', paddingTop: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-        <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>{t('delete_account_title')}</span>
         <button type="button" className="btn small danger" onClick={onDelete}>
           <Icon name="trash" size={14} />
           {t('delete_account_btn')}
+        </button>
+        <button type="button" className="btn small" onClick={onClose}>
+          {t('cancel')}
         </button>
       </div>
     </Modal>

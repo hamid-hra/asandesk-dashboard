@@ -1,3 +1,5 @@
+import { getLang } from "@/lib/langState";
+
 /** ترتیب جدول کلاینت‌ها؛ هر ستون با کلیک روی عنوانش یکی از این‌ها را می‌گذارد */
 export type SortKey = "recent" | "mins" | "sessions" | "tickets" | "name" | "version";
 export type SortDir = "asc" | "desc";
@@ -17,7 +19,16 @@ export const SORT_LABEL: Record<SortKey, [asc: string, desc: string]> = {
   version: ["قدیمی‌ترین نسخه", "جدیدترین نسخه"],
 };
 
-export const sortText = (s: SortState) => SORT_LABEL[s.key][s.dir === "asc" ? 0 : 1];
+export const SORT_LABEL_EN: Record<SortKey, [asc: string, desc: string]> = {
+  name: ["Name (A → Z)", "Name (Z → A)"],
+  recent: ["Oldest activity", "Most recent activity"],
+  mins: ["Least connection time", "Most connection time"],
+  sessions: ["Fewest sessions", "Most sessions"],
+  tickets: ["Fewest new feedback", "Most new feedback"],
+  version: ["Oldest version", "Newest version"],
+};
+
+export const sortText = (s: SortState) => (getLang() === "en" ? SORT_LABEL_EN : SORT_LABEL)[s.key][s.dir === "asc" ? 0 : 1];
 export const isDefaultSort = (s: SortState) => s.key === DEFAULT_SORT.key && s.dir === DEFAULT_SORT.dir;
 
 export interface ClientFilters {
@@ -40,8 +51,11 @@ export interface ClientFilters {
 export const NO_FILTERS: ClientFilters = { status: "", account: "", tickets: false, blocked: false, legacy: "", os: "", version: "", seen: "", old: false, updated: false, newOnly: false };
 
 export const STATUS_LABEL = { online: "آنلاین", offline: "آفلاین" } as const;
+export const STATUS_LABEL_EN = { online: "Online", offline: "Offline" } as const;
 export const ACCOUNT_LABEL = { logged: "وارد شده", guest: "مهمان" } as const;
+export const ACCOUNT_LABEL_EN = { logged: "Signed in", guest: "Guest" } as const;
 export const LEGACY_LABEL = { only: "قدیمی (بدون API)", exclude: "فقط دارای API" } as const;
+export const LEGACY_LABEL_EN = { only: "Legacy (no API)", exclude: "API-enabled only" } as const;
 
 export const SEEN: [string, string][] = [
   ["", "هر زمان"],
@@ -50,6 +64,16 @@ export const SEEN: [string, string][] = [
   ["30d", "۳۰ روز اخیر"],
   ["inactive", "غیرفعال بیش از ۳۰ روز"],
 ];
+
+export const SEEN_EN: [string, string][] = [
+  ["", "Any time"],
+  ["24h", "Last 24 hours"],
+  ["7d", "Last 7 days"],
+  ["30d", "Last 30 days"],
+  ["inactive", "Inactive > 30 days"],
+];
+
+export const seenOptions = (): [string, string][] => (getLang() === "en" ? SEEN_EN : SEEN);
 
 /** پارامترهای API از روی ترتیب و فیلترها */
 export function queryParams(sort: SortState, f: ClientFilters, q: string, page: number, pageSize: number): URLSearchParams {
@@ -82,18 +106,23 @@ export interface Chip {
 
 /** هر فیلتر روشن یک چیپ؛ برای نوار «فیلترهای فعال» */
 export function chips(f: ClientFilters): Chip[] {
+  const en = getLang() === "en";
+  const statusMap = en ? STATUS_LABEL_EN : STATUS_LABEL;
+  const accountMap = en ? ACCOUNT_LABEL_EN : ACCOUNT_LABEL;
+  const legacyMap = en ? LEGACY_LABEL_EN : LEGACY_LABEL;
+  const seenList = en ? SEEN_EN : SEEN;
   const out: Chip[] = [];
-  if (f.status) out.push({ key: "status", label: `وضعیت: ${STATUS_LABEL[f.status]}`, clear: { status: "" } });
-  if (f.seen) out.push({ key: "seen", label: `آخرین فعالیت: ${SEEN.find(([v]) => v === f.seen)?.[1] ?? f.seen}`, clear: { seen: "" } });
-  if (f.account) out.push({ key: "account", label: `حساب: ${ACCOUNT_LABEL[f.account]}`, clear: { account: "" } });
-  if (f.os) out.push({ key: "os", label: `سیستم‌عامل: ${f.os.slice(2)}`, clear: { os: "" } });
-  if (f.version) out.push({ key: "version", label: `نسخه: ${f.version}`, clear: { version: "" } });
-  if (f.old) out.push({ key: "old", label: "فقط نسخهٔ قدیمی", clear: { old: false } });
-  if (f.updated) out.push({ key: "updated", label: "آپدیت‌شده به نسخه جدید", clear: { updated: false } });
-  if (f.newOnly) out.push({ key: "new", label: "نصب تازه · ۷ روز", clear: { newOnly: false } });
-  if (f.legacy) out.push({ key: "legacy", label: `نوع: ${LEGACY_LABEL[f.legacy]}`, clear: { legacy: "" } });
-  if (f.tickets) out.push({ key: "tickets", label: "دارای بازخورد جدید", clear: { tickets: false } });
-  if (f.blocked) out.push({ key: "blocked", label: "مسدود", clear: { blocked: false } });
+  if (f.status) out.push({ key: "status", label: `${en ? "Status" : "وضعیت"}: ${statusMap[f.status]}`, clear: { status: "" } });
+  if (f.seen) out.push({ key: "seen", label: `${en ? "Last activity" : "آخرین فعالیت"}: ${seenList.find(([v]) => v === f.seen)?.[1] ?? f.seen}`, clear: { seen: "" } });
+  if (f.account) out.push({ key: "account", label: `${en ? "Account" : "حساب"}: ${accountMap[f.account]}`, clear: { account: "" } });
+  if (f.os) out.push({ key: "os", label: `${en ? "OS" : "سیستم‌عامل"}: ${f.os.slice(2)}`, clear: { os: "" } });
+  if (f.version) out.push({ key: "version", label: `${en ? "Version" : "نسخه"}: ${f.version}`, clear: { version: "" } });
+  if (f.old) out.push({ key: "old", label: en ? "Outdated version only" : "فقط نسخهٔ قدیمی", clear: { old: false } });
+  if (f.updated) out.push({ key: "updated", label: en ? "Updated to latest" : "آپدیت‌شده به نسخه جدید", clear: { updated: false } });
+  if (f.newOnly) out.push({ key: "new", label: en ? "New install · 7d" : "نصب تازه · ۷ روز", clear: { newOnly: false } });
+  if (f.legacy) out.push({ key: "legacy", label: `${en ? "Type" : "نوع"}: ${legacyMap[f.legacy]}`, clear: { legacy: "" } });
+  if (f.tickets) out.push({ key: "tickets", label: en ? "Has new feedback" : "دارای بازخورد جدید", clear: { tickets: false } });
+  if (f.blocked) out.push({ key: "blocked", label: en ? "Blocked" : "مسدود", clear: { blocked: false } });
   return out;
 }
 

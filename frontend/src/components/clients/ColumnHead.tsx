@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { toFa } from "@/lib/fa";
+import { useLang } from "@/lib/i18n";
 
 import s from "./clients.module.css";
 import type { SortDir } from "./query";
@@ -14,6 +15,7 @@ import type { SortDir } from "./query";
  * scrolling table can not clip it; it sits under the header (right edges together, as the page is RTL).
  */
 export function ColumnHead({ label, sort, filtered, children }: { label: string; sort?: SortDir | null; filtered?: boolean; children: React.ReactNode }) {
+  const { lang, tx } = useLang();
   const button = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
@@ -26,8 +28,12 @@ export function ColumnHead({ label, sort, filtered, children }: { label: string;
     const w = box.offsetWidth;
     const h = box.offsetHeight;
     const pad = 8;
-    let left = r.right - w;
-    if (left < pad) left = r.left;
+    let left = lang === "en" ? r.left : r.right - w;
+    if (lang === "en") {
+      if (left + w > window.innerWidth - pad) left = r.right - w;
+    } else if (left < pad) {
+      left = r.left;
+    }
     left = Math.max(pad, Math.min(left, window.innerWidth - w - pad));
     // under the header if it fits, else above it; if it fits on neither side it takes the roomier side and scrolls
     const gap = 6;
@@ -45,7 +51,7 @@ export function ColumnHead({ label, sort, filtered, children }: { label: string;
     box.style.left = `${left}px`;
     box.style.top = `${top}px`;
     box.style.visibility = "visible";
-  }, [open]);
+  }, [open, lang]);
 
   useEffect(() => {
     if (!open) return;
@@ -84,16 +90,16 @@ export function ColumnHead({ label, sort, filtered, children }: { label: string;
         data-on={!!sort || !!filtered}
         aria-haspopup="menu"
         aria-expanded={open}
-        title="فیلتر و مرتب‌سازی"
+        title={tx("فیلتر و مرتب‌سازی", "Filter & sort")}
         onClick={() => setOpen(!open)}
       >
         <span>{label}</span>
         {sort && (
-          <svg className={s.colSort} width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-label={sort === "asc" ? "صعودی" : "نزولی"}>
+          <svg className={s.colSort} width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-label={sort === "asc" ? tx("صعودی", "Ascending") : tx("نزولی", "Descending")}>
             <path d={sort === "asc" ? "M12 19V5M6 11l6-6 6 6" : "M12 5v14M6 13l6 6 6-6"} />
           </svg>
         )}
-        {filtered && <span className={s.colDot} aria-label="فیلتر روشن" />}
+        {filtered && <span className={s.colDot} aria-label={tx("فیلتر روشن", "Filter active")} />}
         <svg className={s.colChevron} width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M6 9l6 6 6-6" />
         </svg>

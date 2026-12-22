@@ -16,6 +16,7 @@ urlpatterns = [
     path("verify/bale/send", views.verify_bale_send),
     path("verify/bale/confirm", views.verify_bale_confirm),
     path("me", views.me),
+    path("me/delete/otp", views.delete_account_otp),
     path("me/delete", views.delete_account),
     path("me/password", views.change_password),
     path("me/peer", views.peer),

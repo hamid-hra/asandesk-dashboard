@@ -1,6 +1,7 @@
 "use client";
 
 import { toFa } from "@/lib/fa";
+import { useLang } from "@/lib/i18n";
 
 import s from "./clients.module.css";
 
@@ -43,17 +44,18 @@ export function Pager({
   onPage: (p: number) => void;
   onPageSize: (n: number) => void;
 }) {
+  const { lang, tx } = useLang();
   const from = count ? (page - 1) * pageSize + 1 : 0;
   const to = (page - 1) * pageSize + shown;
   return (
     <div className={s.footer}>
       <span className={s.footerText}>
-        {loading ? "…" : count ? `نمایش ${toFa(from)} تا ${toFa(to)} از ${toFa(count)} کلاینت` : "کلاینتی نیست"}
+        {loading ? "…" : count ? tx(`نمایش ${toFa(from)} تا ${toFa(to)} از ${toFa(count)} کلاینت`, `Showing ${toFa(from)}–${toFa(to)} of ${toFa(count)} clients`) : tx("کلاینتی نیست", "No clients")}
         {note ? ` · ${note}` : ""}
       </span>
       <label className={s.pageSize}>
-        <span>تعداد در صفحه</span>
-        <select value={pageSize} onChange={(e) => onPageSize(Number(e.target.value))} aria-label="تعداد کلاینت در هر صفحه">
+        <span>{tx("تعداد در صفحه", "Per page")}</span>
+        <select value={pageSize} onChange={(e) => onPageSize(Number(e.target.value))} aria-label={tx("تعداد کلاینت در هر صفحه", "Clients per page")}>
           {PAGE_SIZES.map((n) => (
             <option key={n} value={n}>
               {toFa(n)}
@@ -62,10 +64,10 @@ export function Pager({
         </select>
       </label>
       {pages > 1 && (
-        <nav className={s.pager} aria-label="صفحه‌بندی">
-          <button type="button" onClick={() => onPage(page - 1)} disabled={page <= 1} aria-label="صفحهٔ قبل">
+        <nav className={s.pager} aria-label={tx("صفحه‌بندی", "Pagination")}>
+          <button type="button" onClick={() => onPage(page - 1)} disabled={page <= 1} aria-label={tx("صفحهٔ قبل", "Previous page")}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M9 6l6 6-6 6" />
+              <path d={lang === "en" ? "M15 6l-6 6 6 6" : "M9 6l6 6-6 6"} />
             </svg>
           </button>
           {pageItems(page, pages).map((p, i) =>
@@ -74,14 +76,14 @@ export function Pager({
                 …
               </span>
             ) : (
-              <button key={p} type="button" onClick={() => onPage(p)} aria-current={p === page ? "page" : undefined} aria-label={`صفحهٔ ${toFa(p)}`}>
+              <button key={p} type="button" onClick={() => onPage(p)} aria-current={p === page ? "page" : undefined} aria-label={tx(`صفحهٔ ${toFa(p)}`, `Page ${toFa(p)}`)}>
                 {toFa(p)}
               </button>
             ),
           )}
-          <button type="button" onClick={() => onPage(page + 1)} disabled={page >= pages} aria-label="صفحهٔ بعد">
+          <button type="button" onClick={() => onPage(page + 1)} disabled={page >= pages} aria-label={tx("صفحهٔ بعد", "Next page")}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M15 6l-6 6 6 6" />
+              <path d={lang === "en" ? "M9 6l6 6-6 6" : "M15 6l-6 6 6 6"} />
             </svg>
           </button>
         </nav>

@@ -7,6 +7,7 @@ import useSWR from "swr";
 import { Icon } from "@/components/Icon";
 import { api, fetcher } from "@/lib/api";
 import { toFa } from "@/lib/fa";
+import { useLang } from "@/lib/i18n";
 import { whenText } from "@/lib/people";
 import { type UpdateInfo } from "@/lib/settings";
 import { useToast } from "@/lib/toast";
@@ -18,6 +19,7 @@ import { WebClientUpdates } from "./WebClientUpdates";
 import { JobStatusRow, UpdateProgressDialog } from "./UpdateProgress";
 
 const KIND: Record<string, string> = { new: "جدید", change: "تغییر", fix: "رفع اشکال" };
+const KIND_EN: Record<string, string> = { new: "New", change: "Changed", fix: "Fixed" };
 
 /** شمارهٔ نسخه همیشه لاتین و چپ‌به‌راست (ارقام فارسی «۱٫۷٫۰» خوانا نیست) */
 function Ver({ v }: { v: string }) {
@@ -26,6 +28,7 @@ function Ver({ v }: { v: string }) {
 
 /** تنظیمات ← به‌روزرسانی پنل (فقط مالک): نسخهٔ جدید را در GitHub می‌بیند و با یک دکمه نصب می‌کند. */
 export function UpdateTab() {
+  const { lang, tx } = useLang();
   const flash = useToast();
   const [checking, setChecking] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -95,7 +98,7 @@ export function UpdateTab() {
       const r = await api<UpdateInfo>("/api/settings/system/update/cancel", { method: "POST" });
       setStartedFrom(null);
       await mutate(r, { revalidate: false });
-      flash("به‌روزرسانی متوقف شد");
+      flash(tx("به‌روزرسانی متوقف شد", "Update cancelled"));
     } catch (e) {
       flash(errText(e));
     }
@@ -107,11 +110,11 @@ export function UpdateTab() {
         <div className={s.note} data-tone="warn">
           <Icon d={I.alert} size={18} />
           <span>
-            <b>سرویس control روی سرور بالا نیست</b>
+            <b>{tx("سرویس control روی سرور بالا نیست", "The control service is not running on the server")}</b>
             {data.control.error}
           </span>
         </div>
-        <div className={s.sub}>این سرویس تازه اضافه شده است. یک بار روی سرور، داخل پوشهٔ پروژه، این دستور را بزنید؛ از آن به بعد همهٔ به‌روزرسانی‌ها از همین صفحه انجام می‌شود:</div>
+        <div className={s.sub}>{tx("این سرویس تازه اضافه شده است. یک بار روی سرور، داخل پوشهٔ پروژه، این دستور را بزنید؛ از آن به بعد همهٔ به‌روزرسانی‌ها از همین صفحه انجام می‌شود:", "This service was recently added. Run this command once in the project directory on your server; all future updates can be done from this page:")}</div>
         <div className={s.cmd}>
           <code>git pull && docker compose up -d --build</code>
         </div>
@@ -124,28 +127,35 @@ export function UpdateTab() {
       <div className={`card ${s.cardPad}`}>
         <div className={s.cardHead}>
           <div>
-            <b>نسخهٔ پنل</b>
+            <b>{tx("نسخهٔ پنل", "Panel version")}</b>
             <small>
-              در حال اجرا: <span dir="ltr" className="mono">{data.version}</span>
-              {check && <> · آخرین بررسی: {whenText(check.checked_at)}</>}
+              {tx("در حال اجرا:", "Running:")} <span dir="ltr" className="mono">{data.version}</span>
+              {check && <> · {tx("آخرین بررسی:", "Last checked:")} {whenText(check.checked_at)}</>}
             </small>
           </div>
           <button className={s.btnGhost} onClick={runCheck} disabled={checking || running}>
-            <Icon d={I.refresh} size={15} /> {checking ? "در حال بررسی…" : "بررسی نسخهٔ جدید"}
+            <Icon d={I.refresh} size={15} /> {checking ? tx("در حال بررسی…", "Checking…") : tx("بررسی نسخهٔ جدید", "Check for updates")}
           </button>
         </div>
 
         {data.check_error && (
           <div className={s.note} data-tone="danger">
             <Icon d={I.alert} size={18} />
-            <span><b>بررسی انجام نشد</b>{data.check_error}</span>
+            <span><b>{tx("بررسی انجام نشد", "Check failed")}</b>{data.check_error}</span>
           </div>
         )}
 
         {check && !check.available && !data.check_error && (
           <div className={s.note} data-tone="ok">
             <Icon d={I.check} size={18} />
-            <span><b>پنل به‌روز است</b>نسخهٔ <Ver v={data.version} /> آخرین نسخهٔ شاخهٔ <span dir="ltr" className="mono">{check.branch}</span> است.</span>
+            <span>
+              <b>{tx("پنل به‌روز است", "Panel is up to date")}</b>
+              {lang === "en" ? (
+                <>Version <Ver v={data.version} /> is the latest on branch <span dir="ltr" className="mono">{check.branch}</span>.</>
+              ) : (
+                <>نسخهٔ <Ver v={data.version} /> آخرین نسخهٔ شاخهٔ <span dir="ltr" className="mono">{check.branch}</span> است.</>
+              )}
+            </span>
           </div>
         )}
 
@@ -154,8 +164,15 @@ export function UpdateTab() {
             <div className={s.note} data-tone="info">
               <Icon d={I.cloud} size={18} />
               <span>
-                <b>{check.pending_build && check.behind === 0 ? "کد نسخهٔ جدید روی سرور هست ولی هنوز بیلد نشده" : "نسخهٔ جدید آماده است"}{check.remote_version && check.remote_version !== data.version && <> — <Ver v={check.remote_version} /></>}</b>
-                {check.behind > 0 ? `${toFa(check.behind)} تغییر جدید در GitHub (شاخهٔ ${check.branch}).` : "با دکمهٔ زیر بیلد و راه‌اندازی می‌شود."}
+                <b>
+                  {check.pending_build && check.behind === 0
+                    ? tx("کد نسخهٔ جدید روی سرور هست ولی هنوز بیلد نشده", "New version code is on the server but not built yet")
+                    : tx("نسخهٔ جدید آماده است", "A new version is available")}
+                  {check.remote_version && check.remote_version !== data.version && <> — <Ver v={check.remote_version} /></>}
+                </b>
+                {check.behind > 0
+                  ? tx(`${toFa(check.behind)} تغییر جدید در GitHub (شاخهٔ ${check.branch}).`, `${check.behind} new commit${check.behind === 1 ? "" : "s"} on GitHub (branch ${check.branch}).`)
+                  : tx("با دکمهٔ زیر بیلد و راه‌اندازی می‌شود.", "Click the button below to build and restart.")}
               </span>
             </div>
 
@@ -171,7 +188,7 @@ export function UpdateTab() {
                     <ul>
                       {e.items.map((it, i) => (
                         <li key={i}>
-                          <span className={s.kind} data-kind={it.type}>{KIND[it.type] ?? it.type}</span>
+                          <span className={s.kind} data-kind={it.type}>{(lang === "en" ? KIND_EN[it.type] : KIND[it.type]) ?? it.type}</span>
                           <span>{it.text}</span>
                         </li>
                       ))}
@@ -183,7 +200,7 @@ export function UpdateTab() {
 
             {check.commits.length > 0 && (
               <details className={s.commits}>
-                <summary>{toFa(check.commits.length)} commit جدید</summary>
+                <summary>{tx(`${toFa(check.commits.length)} commit جدید`, `${check.commits.length} new commit${check.commits.length === 1 ? "" : "s"}`)}</summary>
                 {check.commits.map((c) => (
                   <div key={c.sha}>
                     <span dir="ltr" className="mono">{c.sha.slice(0, 7)}</span>
@@ -197,14 +214,20 @@ export function UpdateTab() {
             {check.dirty && (
               <div className={s.note} data-tone="warn">
                 <Icon d={I.alert} size={18} />
-                <span><b>روی سرور فایل‌های تغییرکرده‌ای هست</b>اگر با تغییرات تازه تداخل داشته باشند git pull خطا می‌دهد و چیزی عوض نمی‌شود.</span>
+                <span><b>{tx("روی سرور فایل‌های تغییرکرده‌ای هست", "There are modified files on the server")}</b>{tx("اگر با تغییرات تازه تداخل داشته باشند git pull خطا می‌دهد و چیزی عوض نمی‌شود.", "If they conflict with incoming changes, git pull will fail without modifying anything.")}</span>
               </div>
             )}
 
             <div className={s.row2}>
-              <span className={s.sub}>قبل از شروع، بهتر است یک <Link href="/settings?tab=backup" style={{ color: "var(--accent)" }}>پشتیبان</Link> بگیرید.</span>
+              <span className={s.sub}>
+                {lang === "en" ? (
+                  <>We recommend taking a <Link href="/settings?tab=backup" style={{ color: "var(--accent)" }}>backup</Link> before updating.</>
+                ) : (
+                  <>قبل از شروع، بهتر است یک <Link href="/settings?tab=backup" style={{ color: "var(--accent)" }}>پشتیبان</Link> بگیرید.</>
+                )}
+              </span>
               <button className={s.btnPrimary} onClick={() => setConfirm(true)} disabled={running || starting}>
-                <Icon d={I.cloud} size={16} /> به‌روزرسانی{check.remote_version && check.remote_version !== data.version && <> به <Ver v={check.remote_version} /></>}
+                <Icon d={I.cloud} size={16} /> {tx("به‌روزرسانی", "Update")}{check.remote_version && check.remote_version !== data.version && <> {tx("به", "to")} <Ver v={check.remote_version} /></>}
               </button>
             </div>
           </>
@@ -214,7 +237,7 @@ export function UpdateTab() {
       {restarting && (
         <div className={s.note} data-tone="info">
           <span className={s.spin} />
-          <span><b>پنل در حال راه‌اندازی دوباره است</b>چند ثانیه قطع می‌شود و خودکار برمی‌گردد؛ صفحه را نبندید.</span>
+          <span><b>{tx("پنل در حال راه‌اندازی دوباره است", "Panel is restarting")}</b>{tx("چند ثانیه قطع می‌شود و خودکار برمی‌گردد؛ صفحه را نبندید.", "It will disconnect briefly and come back automatically; do not close this page.")}</span>
         </div>
       )}
 
@@ -223,29 +246,29 @@ export function UpdateTab() {
       {job && progressOpen && (
         <UpdateProgressDialog
           kind="panel"
-          title="به‌روزرسانی پنل"
+          title={tx("به‌روزرسانی پنل", "Panel update")}
           job={job}
           restarting={restarting}
           onClose={() => setProgressOpen(false)}
           onCancel={cancel}
-          actions={finishedHere && <button className={s.btnPrimary} onClick={() => window.location.reload()}>بارگذاری نسخهٔ تازه</button>}
+          actions={finishedHere && <button className={s.btnPrimary} onClick={() => window.location.reload()}>{tx("بارگذاری نسخهٔ تازه", "Reload new version")}</button>}
         >
           {restarting && (
             <div className={s.note} data-tone="info">
               <Icon d={I.info} size={18} />
-              <span><b>پنل در حال راه‌اندازی دوباره است</b>چند ثانیه قطع می‌شود و خودکار برمی‌گردد؛ صفحه را نبندید.</span>
+              <span><b>{tx("پنل در حال راه‌اندازی دوباره است", "Panel is restarting")}</b>{tx("چند ثانیه قطع می‌شود و خودکار برمی‌گردد؛ صفحه را نبندید.", "It will disconnect briefly and come back automatically; do not close this page.")}</span>
             </div>
           )}
           {finishedHere && (
             <div className={s.note} data-tone="ok">
               <Icon d={I.check} size={18} />
-              <span><b>پنل به‌روز شد</b>چند ثانیهٔ دیگر صفحه دوباره بارگذاری می‌شود تا نسخهٔ تازه را ببینید.</span>
+              <span><b>{tx("پنل به‌روز شد", "Panel updated")}</b>{tx("چند ثانیهٔ دیگر صفحه دوباره بارگذاری می‌شود تا نسخهٔ تازه را ببینید.", "This page will reload in a few seconds to load the new version.")}</span>
             </div>
           )}
           {job.state === "failed" && (
             <div className={s.note} data-tone="danger">
               <Icon d={I.alert} size={18} />
-              <span><b>مرحله‌ای خطا داد</b>لاگ زیر علتش را نشان می‌دهد. اگر خطا در بیلد بوده، سرویس‌های فعلی معمولاً همان‌طور که بودند کار می‌کنند. بعد از رفع علت، دوباره «بررسی» و «به‌روزرسانی» را بزنید.</span>
+              <span><b>{tx("مرحله‌ای خطا داد", "A step failed")}</b>{tx("لاگ زیر علتش را نشان می‌دهد. اگر خطا در بیلد بوده، سرویس‌های فعلی معمولاً همان‌طور که بودند کار می‌کنند. بعد از رفع علت، دوباره «بررسی» و «به‌روزرسانی» را بزنید.", "Check the log below for details. If the build failed, existing services usually keep running. After resolving the issue, run Check and Update again.")}</span>
             </div>
           )}
         </UpdateProgressDialog>
@@ -257,27 +280,30 @@ export function UpdateTab() {
 
       {confirm && (
         <Modal
-          title="به‌روزرسانی پنل"
+          title={tx("به‌روزرسانی پنل", "Panel update")}
           onClose={() => setConfirm(false)}
           busy={starting}
           footer={
             <>
-              <button className={s.btnGhost} onClick={() => setConfirm(false)} disabled={starting}>انصراف</button>
-              <button className={`${s.btnPrimary} primary`} onClick={start} disabled={starting}>{starting ? "در حال شروع…" : "شروع به‌روزرسانی"}</button>
+              <button className={s.btnGhost} onClick={() => setConfirm(false)} disabled={starting}>{tx("انصراف", "Cancel")}</button>
+              <button className={`${s.btnPrimary} primary`} onClick={start} disabled={starting}>{starting ? tx("در حال شروع…", "Starting…") : tx("شروع به‌روزرسانی", "Start update")}</button>
             </>
           }
         >
           <div className={s.note} data-tone="warn">
             <Icon d={I.alert} size={18} />
             <span>
-              <b>فقط سرویس‌های پنل به‌روز می‌شوند</b>
-              ابتدا کد جدید گرفته و سرویس‌های پنل (backend، scheduler و frontend) بیلد می‌شوند و سپس با reload بدون قطعی Nginx جایگزین می‌گردند. کلاینت وب (web.asandesk.ir) و کاربران متصل به آن قطع نمی‌شوند و از بخش جداگانهٔ «به‌روزرسانی کلاینت وب» قابل به‌روزرسانی هستند.
+              <b>{tx("فقط سرویس‌های پنل به‌روز می‌شوند", "Only panel services will be updated")}</b>
+              {tx(
+                "ابتدا کد جدید گرفته و سرویس‌های پنل (backend، scheduler و frontend) بیلد می‌شوند و سپس با reload بدون قطعی Nginx جایگزین می‌گردند. کلاینت وب (web.asandesk.ir) و کاربران متصل به آن قطع نمی‌شوند و از بخش جداگانهٔ «به‌روزرسانی کلاینت وب» قابل به‌روزرسانی هستند.",
+                "New code is pulled and panel services (backend, scheduler, and frontend) are rebuilt and swapped with a zero-downtime Nginx reload. The web client (web.asandesk.ir) and its active users will not be interrupted and can be updated separately below.",
+              )}
             </span>
           </div>
           <div className={s.kv}>
-            <div><span>نسخهٔ فعلی</span><span dir="ltr" className="mono">{data.version}</span></div>
-            <div><span>نسخهٔ جدید</span><span dir="ltr" className="mono">{check?.remote_version ?? "—"}</span></div>
-            <div><span>تغییرات جدید</span><span>{toFa(check?.behind ?? 0)} commit</span></div>
+            <div><span>{tx("نسخهٔ فعلی", "Current version")}</span><span dir="ltr" className="mono">{data.version}</span></div>
+            <div><span>{tx("نسخهٔ جدید", "New version")}</span><span dir="ltr" className="mono">{check?.remote_version ?? "—"}</span></div>
+            <div><span>{tx("تغییرات جدید", "New changes")}</span><span>{tx(`${toFa(check?.behind ?? 0)} commit`, `${check?.behind ?? 0} commit${(check?.behind ?? 0) === 1 ? "" : "s"}`)}</span></div>
           </div>
         </Modal>
       )}

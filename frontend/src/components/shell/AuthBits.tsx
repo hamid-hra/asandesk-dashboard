@@ -1,14 +1,18 @@
+"use client";
+
 import s from "@/app/login/login.module.css";
 import { Logo } from "@/components/Logo";
 import { InfoTip } from "@/components/Tip";
+import { useLang } from "@/lib/i18n";
 
 // تکه‌های مشترک صفحه‌های ورود، بازیابی رمز، اولین ورود و اطلاعات تماس
 
 export function Brand() {
+  const { tx } = useLang();
   return (
     <div className={s.brand}>
       <Logo size={40} />
-      <div className={s.brandName}>آسان‌دسک</div>
+      <div className={s.brandName}>{tx("آسان‌دسک", "AsanDesk")}</div>
     </div>
   );
 }

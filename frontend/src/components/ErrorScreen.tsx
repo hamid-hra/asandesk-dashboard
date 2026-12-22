@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useState } from "react";
 
+import { useLang } from "@/lib/i18n";
+
 import s from "./ErrorScreen.module.css";
 
 export interface ErrorAction {
@@ -21,9 +23,10 @@ const BODY = (
 
 /** The AsanDesk mark that splits in two; a click plays the animation again. */
 function SplitLogo() {
+  const { tx } = useLang();
   const [round, setRound] = useState(0);
   return (
-    <button type="button" className={s.logoBtn} aria-label="پخش دوبارهٔ انیمیشن" title="پخش دوبارهٔ انیمیشن" onClick={() => setRound((n) => n + 1)}>
+    <button type="button" className={s.logoBtn} aria-label={tx("پخش دوبارهٔ انیمیشن", "Replay animation")} title={tx("پخش دوبارهٔ انیمیشن", "Replay animation")} onClick={() => setRound((n) => n + 1)}>
       <svg key={round} viewBox="-6 -6 36 42" width="176" height="206" aria-hidden="true" style={{ display: "block", overflow: "visible" }}>
         <ellipse className={s.shadow} cx="12" cy="29" rx="9" ry="1.1" />
         <g className={s.shake}>
@@ -73,6 +76,7 @@ function Action({ a, primary }: { a: ErrorAction; primary?: boolean }) {
 
 /** Error page of the panel, same design as the nginx error pages. */
 export function ErrorScreen({ code, title, message, hint, primary, secondary }: { code: string; title: string; message: string; hint: string; primary: ErrorAction; secondary: ErrorAction }) {
+  const { tx } = useLang();
   return (
     <div className={s.page}>
       <div className={s.wrap}>
@@ -83,7 +87,7 @@ export function ErrorScreen({ code, title, message, hint, primary, secondary }: 
               <circle cx="12" cy="12" r="8.5" />
               <path d="M12 7.8v5M12 16.2h.01" />
             </svg>
-            <span>کد خطا</span>
+            <span>{tx("کد خطا", "Error code")}</span>
             <b dir="ltr">{code}</b>
           </div>
           <h1 className={s.title}>{title}</h1>

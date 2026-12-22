@@ -9,13 +9,12 @@ import s from "@/components/clients/clients.module.css";
 import { Seg } from "@/components/clients/SearchBox";
 import { api, ApiError, fetcher } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { agoText, bytesText, categoryText, TICKET_STATUS, timeOnly, whenText } from "@/lib/people";
 import { toFa } from "@/lib/fa";
+import { useLang } from "@/lib/i18n";
+import { agoText, bytesText, categoryText, ticketStatusLabel, timeOnly, whenText } from "@/lib/people";
 import { copyText } from "@/lib/settings";
 import { useToast } from "@/lib/toast";
 import type { TicketDetail, TicketStatus } from "@/lib/types";
-
-const STATUSES: [TicketStatus, string][] = (["open", "closed"] as TicketStatus[]).map((k) => [k, TICKET_STATUS[k][0]]);
 
 /** شماره‌ای که می‌شود با آن تماس گرفت (۷ تا ۱۵ رقم، با + و فاصله و خط تیره)؛ ایمیل و آیدی نه */
 const phoneOf = (contact: string) => {
@@ -25,9 +24,12 @@ const phoneOf = (contact: string) => {
 
 export function TicketView({ id, onChanged }: { id: number; onChanged: () => void }) {
   const { user } = useAuth();
+  const { lang, tx } = useLang();
   const flash = useToast();
   const { data: t, error, mutate } = useSWR<TicketDetail>(`/api/tickets/${id}`, fetcher, { refreshInterval: 20000 });
   const [busy, setBusy] = useState(false);
+
+  const statuses: [TicketStatus, string][] = (["open", "closed"] as TicketStatus[]).map((k) => [k, ticketStatusLabel(k)]);
 
   const setStatus = async (st: TicketStatus) => {
     setBusy(true);
@@ -35,9 +37,9 @@ export function TicketView({ id, onChanged }: { id: number; onChanged: () => voi
       const next = await api<TicketDetail>(`/api/tickets/${id}`, { method: "PATCH", body: { status: st } });
       mutate(next, { revalidate: false });
       onChanged();
-      flash(`وضعیت: ${TICKET_STATUS[st][0]}`);
+      flash(tx(`وضعیت: ${ticketStatusLabel(st)}`, `Status: ${ticketStatusLabel(st)}`));
     } catch (e) {
-      flash(e instanceof ApiError ? e.message : "انجام نشد.");
+      flash(e instanceof ApiError ? e.message : tx("انجام نشد.", "Action failed."));
     } finally {
       setBusy(false);
     }
@@ -46,14 +48,14 @@ export function TicketView({ id, onChanged }: { id: number; onChanged: () => voi
   if (error) {
     return (
       <div className={`card ${s.tDetail}`}>
-        <div className="empty">این بازخورد پیدا نشد.</div>
+        <div className="empty">{tx("این بازخورد پیدا نشد.", "This feedback item was not found.")}</div>
       </div>
     );
   }
   if (!t) {
     return (
       <div className={`card ${s.tDetail}`}>
-        <div className="empty">در حال بارگذاری…</div>
+        <div className="empty">{tx("در حال بارگذاری…", "Loading…")}</div>
       </div>
     );
   }
@@ -80,10 +82,10 @@ export function TicketView({ id, onChanged }: { id: number; onChanged: () => voi
             </div>
           </div>
           {user.can_manage ? (
-            <Seg options={STATUSES} value={t.status} onChange={(st) => st !== t.status && !busy && setStatus(st)} />
+            <Seg options={statuses} value={t.status} onChange={(st) => st !== t.status && !busy && setStatus(st)} />
           ) : (
             <span className={s.chip} style={{ background: "var(--seg-track)", color: "var(--text-2)", fontSize: 12.5 }}>
-              {TICKET_STATUS[t.status][0]}
+              {ticketStatusLabel(t.status)}
             </span>
           )}
         </div>
@@ -91,26 +93,26 @@ export function TicketView({ id, onChanged }: { id: number; onChanged: () => voi
         {t.contact ? (
           <div className={s.callCard}>
             <div className={s.callText}>
-              <span>کاربر راه تماس گذاشته است؛ با او تماس بگیرید</span>
+              <span>{tx("کاربر راه تماس گذاشته است؛ با او تماس بگیرید", "User left contact info; reach out to them")}</span>
               <b dir="ltr" className="mono">
                 {t.contact}
               </b>
             </div>
             {phone && (
               <a className={s.btnGhost} style={{ height: 34, padding: "0 14px", fontSize: 12.5, display: "inline-flex", alignItems: "center" }} href={`tel:${phone}`}>
-                تماس
+                {tx("تماس", "Call")}
               </a>
             )}
             <button
               className={s.btnGhost}
               style={{ height: 34, padding: "0 14px", fontSize: 12.5 }}
-              onClick={async () => flash((await copyText(t.contact)) ? "کپی شد" : "کپی نشد")}
+              onClick={async () => flash((await copyText(t.contact)) ? tx("کپی شد", "Copied") : tx("کپی نشد", "Copy failed"))}
             >
-              کپی
+              {tx("کپی", "Copy")}
             </button>
           </div>
         ) : (
-          <div className={s.noCall}>کاربر راه تماس نگذاشته است؛ پاسخی به او فرستاده نمی‌شود.</div>
+          <div className={s.noCall}>{tx("کاربر راه تماس نگذاشته است؛ پاسخی به او فرستاده نمی‌شود.", "User did not leave contact info; no reply will be sent.")}</div>
         )}
 
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
@@ -121,37 +123,39 @@ export function TicketView({ id, onChanged }: { id: number; onChanged: () => voi
                 {c.display}
               </span>
               <span style={{ fontSize: 11.5, color: "var(--faint)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                {c.logged ? "وارد شده" : "مهمان"} · {c.plan === "pro" ? "حرفه‌ای" : "رایگان"} · {c.online ? "آنلاین" : agoText(c.last_seen)}
+                {c.logged ? tx("وارد شده", "Signed in") : tx("مهمان", "Guest")} · {c.plan === "pro" ? tx("حرفه‌ای", "Pro") : tx("رایگان", "Free")} · {c.online ? tx("آنلاین", "Online") : agoText(c.last_seen)}
               </span>
             </div>
-            <span style={{ fontSize: 12, color: "var(--accent)", fontWeight: 600, whiteSpace: "nowrap" }}>مشاهده کلاینت ←</span>
+            <span style={{ fontSize: 12, color: "var(--accent)", fontWeight: 600, whiteSpace: "nowrap" }}>{tx("مشاهده کلاینت ←", "View client →")}</span>
           </Link>
           <div className={s.diag}>
-            <span style={{ fontSize: 11.5, color: "var(--muted)" }}>اطلاعات پیوست‌شده خودکار</span>
-            <span dir="ltr" className="mono" style={{ fontSize: 12, lineHeight: 1.6, color: "var(--text-2)", textAlign: "right" }}>
+            <span style={{ fontSize: 11.5, color: "var(--muted)" }}>{tx("اطلاعات پیوست‌شده خودکار", "Auto-attached diagnostics")}</span>
+            <span dir="ltr" className="mono" style={{ fontSize: 12, lineHeight: 1.6, color: "var(--text-2)", textAlign: lang === "en" ? "left" : "right" }}>
               {t.diag || "—"}
             </span>
           </div>
           {t.log && (
             <div className={s.diag}>
               <span style={{ fontSize: 11.5, color: "var(--muted)" }}>
-                لاگ برنامه · {bytesText(t.log.size)}
-                {t.log.files.length ? ` · ${toFa(t.log.files.length)} فایل` : ""}
+                {tx("لاگ برنامه", "App log")} · {bytesText(t.log.size)}
+                {t.log.files.length ? tx(` · ${toFa(t.log.files.length)} فایل`, ` · ${t.log.files.length} ${t.log.files.length === 1 ? "file" : "files"}`) : ""}
               </span>
               <a className={s.btnGhost} style={{ height: 34, padding: "0 14px", fontSize: 12.5, display: "inline-flex", alignItems: "center" }} href={`/api/tickets/${id}/log`} download>
-                دانلود لاگ
+                {tx("دانلود لاگ", "Download log")}
               </a>
             </div>
           )}
         </div>
         {t.images.length > 0 && (
           <div className={s.shots}>
-            <span style={{ fontSize: 11.5, color: "var(--muted)" }}>تصویرهای پیوست · {toFa(t.images.length)} (برای دیدن اندازهٔ اصلی بزنید)</span>
+            <span style={{ fontSize: 11.5, color: "var(--muted)" }}>
+              {tx(`تصویرهای پیوست · ${toFa(t.images.length)} (برای دیدن اندازهٔ اصلی بزنید)`, `Attached images · ${t.images.length} (click for full size)`)}
+            </span>
             <div className={s.shotRow}>
               {t.images.map((im, i) => (
                 <a key={im.id} className={s.shot} href={`/api/tickets/${id}/images/${im.id}`} target="_blank" rel="noopener noreferrer" title={bytesText(im.size)}>
                   {/* eslint-disable-next-line @next/next/no-img-element -- تصویر کاربر از API پنل با نشست لاگین؛ بهینه‌سازی next/image لازم نیست */}
-                  <img src={`/api/tickets/${id}/images/${im.id}`} alt={`تصویر پیوست ${toFa(i + 1)}`} loading="lazy" />
+                  <img src={`/api/tickets/${id}/images/${im.id}`} alt={tx(`تصویر پیوست ${toFa(i + 1)}`, `Attached image ${i + 1}`)} loading="lazy" />
                 </a>
               ))}
             </div>

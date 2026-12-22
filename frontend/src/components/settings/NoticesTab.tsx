@@ -7,34 +7,37 @@ import { Icon } from "@/components/Icon";
 import { INBOX_KEY, NoticeBody } from "@/components/shell/Notices";
 import { api, fetcher } from "@/lib/api";
 import { toFa } from "@/lib/fa";
-import { agoText, jStamp, RO_TIP, type UserRow } from "@/lib/settings";
+import { useLang } from "@/lib/i18n";
+import { agoText, jStamp, roTip, type UserRow } from "@/lib/settings";
 import { useToast } from "@/lib/toast";
 import type { NoticeKind, SentNotice } from "@/lib/types";
 
 import s from "./settings.module.css";
 import { Empty, ErrorState, errText, fieldErrors, I, Menu, Modal, Skeleton, Switch } from "./ui";
 
-const KINDS: [NoticeKind, string][] = [
-  ["info", "اطلاعیه"],
-  ["warning", "هشدار"],
-  ["update", "به‌روزرسانی"],
+const KINDS: [NoticeKind, string, string][] = [
+  ["info", "اطلاعیه", "Info"],
+  ["warning", "هشدار", "Warning"],
+  ["update", "به‌روزرسانی", "Update"],
 ];
 const KIND_LABEL: Record<NoticeKind, string> = { info: "اطلاعیه", warning: "هشدار", update: "به‌روزرسانی پنل" };
+const KIND_LABEL_EN: Record<NoticeKind, string> = { info: "Info", warning: "Warning", update: "Panel update" };
 const KIND_TONE: Record<NoticeKind, [string, string]> = {
   info: ["var(--info-soft)", "var(--info)"],
   warning: ["var(--warn-soft)", "var(--warn-text)"],
   update: ["var(--accent-soft)", "var(--accent)"],
 };
-const EXPIRY: [string, string][] = [
-  ["", "بدون پایان"],
-  ["1", "۱ روز"],
-  ["7", "۷ روز"],
-  ["30", "۳۰ روز"],
+const EXPIRY: [string, string, string][] = [
+  ["", "بدون پایان", "No expiry"],
+  ["1", "۱ روز", "1 day"],
+  ["7", "۷ روز", "7 days"],
+  ["30", "۳۰ روز", "30 days"],
 ];
 const BELL = "M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 01-3.4 0";
 
 /** تنظیمات ← اعلان‌ها: فرستادن پیام به کاربران پنل و دیدن اینکه چند نفر خوانده‌اند. */
 export function NoticesTab({ canEdit }: { canEdit: boolean }) {
+  const { lang, tx } = useLang();
   const { data, error, mutate } = useSWR<SentNotice[]>("/api/settings/notices", fetcher, { refreshInterval: 30000 });
   const flash = useToast();
   const [composing, setComposing] = useState(false);
@@ -44,24 +47,27 @@ export function NoticesTab({ canEdit }: { canEdit: boolean }) {
   if (error) return <ErrorState onRetry={() => mutate()} />;
   if (!data) return <Skeleton rows={3} />;
 
+  const kindLabel = (k: NoticeKind) => (lang === "en" ? KIND_LABEL_EN[k] : KIND_LABEL[k]);
+  const sep = lang === "en" ? ", " : "، ";
+
   return (
     <>
       <div className="card" style={{ overflow: "visible" }}>
         <div className={s.toolbar}>
           <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-            <b style={{ fontSize: 15 }}>اعلان‌های فرستاده‌شده</b>
-            <small className={s.sub}>پیام به همهٔ کاربران پنل یا چند نفر خاص؛ اعلان «پنل به‌روز شد» بعد از هر به‌روزرسانی خودکار ساخته می‌شود.</small>
+            <b style={{ fontSize: 15 }}>{tx("اعلان‌های فرستاده‌شده", "Sent notices")}</b>
+            <small className={s.sub}>{tx("پیام به همهٔ کاربران پنل یا چند نفر خاص؛ اعلان «پنل به‌روز شد» بعد از هر به‌روزرسانی خودکار ساخته می‌شود.", "Message all panel users or specific recipients; \"Panel updated\" notices are created automatically after each update.")}</small>
           </div>
           <span className={s.spacer} />
-          <button className={s.btnPrimary} onClick={() => setComposing(true)} disabled={!canEdit} title={canEdit ? undefined : RO_TIP}>
-            <Icon d={I.plus} size={16} /> اعلان تازه
+          <button className={s.btnPrimary} onClick={() => setComposing(true)} disabled={!canEdit} title={canEdit ? undefined : roTip()}>
+            <Icon d={I.plus} size={16} /> {tx("اعلان تازه", "New notice")}
           </button>
         </div>
         {data.length === 0 && (
           <Empty
             icon={BELL}
-            title="هنوز اعلانی فرستاده نشده"
-            text="برای خبر دادن تغییرات، زمان تعمیرات یا هر پیامی به همکاران، اعلان بفرستید. در ورود بعدی‌شان به‌صورت پنجره دیده می‌شود."
+            title={tx("هنوز اعلانی فرستاده نشده", "No notices sent yet")}
+            text={tx("برای خبر دادن تغییرات، زمان تعمیرات یا هر پیامی به همکاران، اعلان بفرستید. در ورود بعدی‌شان به‌صورت پنجره دیده می‌شود.", "Send notices to inform teammates about changes, maintenance windows, or announcements. They appear as a dialog on their next sign-in.")}
           />
         )}
         {data.map((n) => (
@@ -72,21 +78,21 @@ export function NoticesTab({ canEdit }: { canEdit: boolean }) {
             <button className={s.noticeMain} onClick={() => setView(n)}>
               <span className={s.name}>
                 <span>{n.title}</span>
-                {n.version && <span className={s.badge} style={{ background: "var(--accent-soft)", color: "var(--accent-strong)" }}>خودکار</span>}
-                {n.popup && <span className={s.badge} style={{ background: "var(--subtle)", color: "var(--muted)" }}>پنجره در ورود</span>}
-                {n.expired && <span className={s.badge} style={{ background: "var(--subtle)", color: "var(--faint)" }}>پایان‌یافته</span>}
+                {n.version && <span className={s.badge} style={{ background: "var(--accent-soft)", color: "var(--accent-strong)" }}>{tx("خودکار", "Auto")}</span>}
+                {n.popup && <span className={s.badge} style={{ background: "var(--subtle)", color: "var(--muted)" }}>{tx("پنجره در ورود", "Login popup")}</span>}
+                {n.expired && <span className={s.badge} style={{ background: "var(--subtle)", color: "var(--faint)" }}>{tx("پایان‌یافته", "Expired")}</span>}
               </span>
               <span className={s.sub}>
-                {KIND_LABEL[n.kind]} · {n.by || "سیستم"} · {agoText(n.created_at)} · {n.recipient_names.length ? `برای ${n.recipient_names.join("، ")}` : "برای همه"}
+                {kindLabel(n.kind)} · {n.by || tx("سیستم", "System")} · {agoText(n.created_at)} · {n.recipient_names.length ? tx(`برای ${n.recipient_names.join("، ")}`, `For ${n.recipient_names.join(", ")}`) : tx("برای همه", "For everyone")}
               </span>
             </button>
-            <div className={s.readMeter} title={`${toFa(n.reads)} نفر از ${toFa(n.audience)} نفر دیده‌اند`}>
+            <div className={s.readMeter} title={tx(`${toFa(n.reads)} نفر از ${toFa(n.audience)} نفر دیده‌اند`, `Seen by ${n.reads} of ${n.audience}`)}>
               <span>{toFa(Math.min(n.reads, n.audience))} / {toFa(n.audience)}</span>
               <i>
                 <b style={{ width: `${n.audience ? Math.min(100, (n.reads / n.audience) * 100) : 0}%` }} />
               </i>
             </div>
-            <Menu items={[{ label: "مشاهده", icon: I.eye, onClick: () => setView(n) }, { label: "حذف", icon: I.trash, onClick: () => setDel(n), danger: true }]} disabled={!canEdit} tip={RO_TIP} />
+            <Menu items={[{ label: tx("مشاهده", "View"), icon: I.eye, onClick: () => setView(n) }, { label: tx("حذف", "Delete"), icon: I.trash, onClick: () => setDel(n), danger: true }]} disabled={!canEdit} tip={roTip()} />
           </div>
         ))}
       </div>
@@ -96,7 +102,7 @@ export function NoticesTab({ canEdit }: { canEdit: boolean }) {
           onClose={() => setComposing(false)}
           onSent={(title) => {
             setComposing(false);
-            flash(`اعلان «${title}» فرستاده شد`);
+            flash(tx(`اعلان «${title}» فرستاده شد`, `Notice "${title}" sent`));
             void mutate();
             void globalMutate(INBOX_KEY);
           }}
@@ -106,30 +112,30 @@ export function NoticesTab({ canEdit }: { canEdit: boolean }) {
       {view && (
         <Modal title={view.title} onClose={() => setView(null)} width={560}>
           <div className={s.sub}>
-            {KIND_LABEL[view.kind]} · {view.by || "سیستم"} · {agoText(view.created_at)}
+            {kindLabel(view.kind)} · {view.by || tx("سیستم", "System")} · {agoText(view.created_at)}
           </div>
           <NoticeBody n={{ ...view, read: true }} />
           <div className={s.kv}>
-            <div><span>گیرندگان</span><span>{view.recipient_names.length ? view.recipient_names.join("، ") : "همهٔ کاربران پنل"}</span></div>
-            <div><span>دیده‌اند</span><span>{toFa(Math.min(view.reads, view.audience))} از {toFa(view.audience)} نفر</span></div>
-            <div><span>پایان نمایش</span><span>{view.expires_at ? jStamp(view.expires_at) : "ندارد"}</span></div>
+            <div><span>{tx("گیرندگان", "Recipients")}</span><span>{view.recipient_names.length ? view.recipient_names.join(sep) : tx("همهٔ کاربران پنل", "All panel users")}</span></div>
+            <div><span>{tx("دیده‌اند", "Seen by")}</span><span>{tx(`${toFa(Math.min(view.reads, view.audience))} از ${toFa(view.audience)} نفر`, `${Math.min(view.reads, view.audience)} of ${view.audience}`)}</span></div>
+            <div><span>{tx("پایان نمایش", "Expires")}</span><span>{view.expires_at ? jStamp(view.expires_at) : tx("ندارد", "Never")}</span></div>
           </div>
         </Modal>
       )}
 
       {del && (
         <Modal
-          title="حذف اعلان"
+          title={tx("حذف اعلان", "Delete notice")}
           onClose={() => setDel(null)}
           footer={
             <>
-              <button className={s.btnGhost} onClick={() => setDel(null)}>انصراف</button>
+              <button className={s.btnGhost} onClick={() => setDel(null)}>{tx("انصراف", "Cancel")}</button>
               <button
                 className={s.btnDanger}
                 onClick={async () => {
                   try {
                     await api(`/api/settings/notices/${del.id}`, { method: "DELETE" });
-                    flash("اعلان حذف شد");
+                    flash(tx("اعلان حذف شد", "Notice deleted"));
                     setDel(null);
                     void mutate();
                     void globalMutate(INBOX_KEY);
@@ -138,7 +144,7 @@ export function NoticesTab({ canEdit }: { canEdit: boolean }) {
                   }
                 }}
               >
-                حذف اعلان
+                {tx("حذف اعلان", "Delete notice")}
               </button>
             </>
           }
@@ -146,8 +152,8 @@ export function NoticesTab({ canEdit }: { canEdit: boolean }) {
           <div className={s.note} data-tone="danger">
             <Icon d={I.alert} size={18} />
             <span>
-              <b>«{del.title}» از منوی اعلان همهٔ کاربران برداشته می‌شود.</b>
-              {del.version ? "این اعلان خودکار نسخهٔ پنل است و دوباره ساخته نمی‌شود." : "این کار قابل بازگشت نیست."}
+              <b>{tx(`«${del.title}» از منوی اعلان همهٔ کاربران برداشته می‌شود.`, `"${del.title}" will be removed from all users' notification menus.`)}</b>
+              {del.version ? tx("این اعلان خودکار نسخهٔ پنل است و دوباره ساخته نمی‌شود.", "This is an automatic panel release notice and will not be recreated.") : tx("این کار قابل بازگشت نیست.", "This action cannot be undone.")}
             </span>
           </div>
         </Modal>
@@ -157,6 +163,7 @@ export function NoticesTab({ canEdit }: { canEdit: boolean }) {
 }
 
 function Compose({ onClose, onSent }: { onClose: () => void; onSent: (title: string) => void }) {
+  const { lang, tx } = useLang();
   const { data: users } = useSWR<UserRow[]>("/api/settings/users", fetcher);
   const flash = useToast();
   const [title, setTitle] = useState("");
@@ -172,8 +179,8 @@ function Compose({ onClose, onSent }: { onClose: () => void; onSent: (title: str
 
   const send = async () => {
     const e: Record<string, string> = {};
-    if (!title.trim()) e.title = "عنوان را وارد کنید.";
-    if (!everyone && picked.length === 0) e.recipients = "حداقل یک گیرنده انتخاب کنید.";
+    if (!title.trim()) e.title = tx("عنوان را وارد کنید.", "Enter a title.");
+    if (!everyone && picked.length === 0) e.recipients = tx("حداقل یک گیرنده انتخاب کنید.", "Select at least one recipient.");
     setErrs(e);
     if (Object.keys(e).length) return;
     setBusy(true);
@@ -191,62 +198,62 @@ function Compose({ onClose, onSent }: { onClose: () => void; onSent: (title: str
 
   return (
     <Modal
-      title="اعلان تازه"
+      title={tx("اعلان تازه", "New notice")}
       onClose={onClose}
       busy={busy}
       width={600}
       footer={
         <>
-          <button className={s.btnGhost} onClick={onClose} disabled={busy}>انصراف</button>
+          <button className={s.btnGhost} onClick={onClose} disabled={busy}>{tx("انصراف", "Cancel")}</button>
           <button className={`${s.btnPrimary} primary`} onClick={send} disabled={busy}>
-            <Icon d={BELL} size={16} /> {busy ? "در حال فرستادن…" : "فرستادن"}
+            <Icon d={BELL} size={16} /> {busy ? tx("در حال فرستادن…", "Sending…") : tx("فرستادن", "Send")}
           </button>
         </>
       }
     >
       <label className={s.field}>
-        <span>عنوان</span>
-        <input className={s.input} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder="مثلاً: سرور امشب ساعت ۲۳ برای تعمیرات قطع است" />
+        <span>{tx("عنوان", "Title")}</span>
+        <input className={s.input} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder={tx("مثلاً: سرور امشب ساعت ۲۳ برای تعمیرات قطع است", "e.g. Server maintenance tonight at 23:00")} />
         {errs.title && <span className={s.err}>{errs.title}</span>}
       </label>
       <label className={s.field}>
-        <span>متن <small>(اختیاری)</small></span>
+        <span>{tx("متن", "Message")} <small>{tx("(اختیاری)", "(optional)")}</small></span>
         <textarea className={`${s.input} ${s.textarea}`} value={body} onChange={(e) => setBody(e.target.value)} maxLength={4000} rows={4} />
         {errs.body && <span className={s.err}>{errs.body}</span>}
       </label>
       <div className={s.grid2}>
         <div className={s.field}>
-          <span>نوع</span>
+          <span>{tx("نوع", "Type")}</span>
           <div className="seg">
-            {KINDS.map(([id, label]) => (
-              <button key={id} type="button" aria-pressed={kind === id} onClick={() => setKind(id)}>{label}</button>
+            {KINDS.map(([id, label, labelEn]) => (
+              <button key={id} type="button" aria-pressed={kind === id} onClick={() => setKind(id)}>{lang === "en" ? labelEn : label}</button>
             ))}
           </div>
         </div>
         <label className={s.field}>
-          <span>مدت نمایش</span>
+          <span>{tx("مدت نمایش", "Duration")}</span>
           <select className={s.select} value={expires} onChange={(e) => setExpires(e.target.value)}>
-            {EXPIRY.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+            {EXPIRY.map(([v, label, labelEn]) => <option key={v} value={v}>{lang === "en" ? labelEn : label}</option>)}
           </select>
         </label>
       </div>
       <div className={s.toggleRow}>
         <span>
-          <b>نمایش به‌صورت پنجره</b>
-          <small>در ورود بعدی هر گیرنده، اعلان وسط صفحه باز می‌شود تا «متوجه شدم» را بزند. خاموش: فقط در منوی زنگوله.</small>
+          <b>{tx("نمایش به‌صورت پنجره", "Show as popup dialog")}</b>
+          <small>{tx("در ورود بعدی هر گیرنده، اعلان وسط صفحه باز می‌شود تا «متوجه شدم» را بزند. خاموش: فقط در منوی زنگوله.", "Opens centered on each recipient's next sign-in until dismissed. Off: only in the bell menu.")}</small>
         </span>
-        <Switch on={popup} onChange={setPopup} label="نمایش به‌صورت پنجره" />
+        <Switch on={popup} onChange={setPopup} label={tx("نمایش به‌صورت پنجره", "Show as popup dialog")} />
       </div>
       <div className={s.field}>
-        <span>گیرندگان</span>
+        <span>{tx("گیرندگان", "Recipients")}</span>
         <div className="seg">
-          <button type="button" aria-pressed={everyone} onClick={() => setEveryone(true)}>همهٔ کاربران پنل</button>
-          <button type="button" aria-pressed={!everyone} onClick={() => setEveryone(false)}>انتخاب کاربران</button>
+          <button type="button" aria-pressed={everyone} onClick={() => setEveryone(true)}>{tx("همهٔ کاربران پنل", "All panel users")}</button>
+          <button type="button" aria-pressed={!everyone} onClick={() => setEveryone(false)}>{tx("انتخاب کاربران", "Select users")}</button>
         </div>
         {!everyone && (
           <div className={s.pickList}>
-            {!users && <span className={s.sub}>در حال خواندن…</span>}
-            {users && others.length === 0 && <span className={s.sub}>کاربر فعال دیگری نیست.</span>}
+            {!users && <span className={s.sub}>{tx("در حال خواندن…", "Loading…")}</span>}
+            {users && others.length === 0 && <span className={s.sub}>{tx("کاربر فعال دیگری نیست.", "No other active users.")}</span>}
             {others.map((u) => (
               <label key={u.id} className={s.pick}>
                 <input type="checkbox" checked={picked.includes(u.id)} onChange={(e) => setPicked((p) => (e.target.checked ? [...p, u.id] : p.filter((x) => x !== u.id)))} />

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { toFa } from "@/lib/fa";
+import { useLang } from "@/lib/i18n";
 import {
   type DateRange,
   daysInRange,
@@ -14,6 +15,7 @@ import {
   jalaliMonthLength,
   jalaliToGregorian,
   jalaliToIso,
+  parseIso,
   todayIso,
   toIso,
   WEEKDAYS_SHORT,
@@ -21,12 +23,22 @@ import {
 
 import s from "./DateRangeBar.module.css";
 
-const PRESETS: [number, string][] = [
-  [7, "۷ روز اخیر"],
-  [30, "۳۰ روز اخیر"],
-  [90, "۹۰ روز اخیر"],
-  [365, "۱ سال اخیر"],
+const PRESETS: [number, string, string][] = [
+  [7, "۷ روز اخیر", "7d"],
+  [30, "۳۰ روز اخیر", "30d"],
+  [90, "۹۰ روز اخیر", "90d"],
+  [365, "۱ سال اخیر", "1y"],
 ];
+
+function validIso(input: string): string | null {
+  const p = parseIso(input);
+  if (!p) return null;
+  const [y, m, d] = p;
+  if (m < 1 || m > 12 || d < 1 || d > 31) return null;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() + 1 !== m || dt.getUTCDate() !== d) return null;
+  return toIso(y, m, d);
+}
 
 function JalaliCalendar({
   selectedIso,
@@ -83,17 +95,21 @@ function JalaliCalendar({
 
 /** نوار یکپارچهٔ انتخاب بازهٔ تاریخ شمسی (پیش‌فرض ۷ روز اخیر + امکان انتخاب هر بازهٔ دلخواه از/تا) */
 export function DateRangeBar({ value, onChange }: { value: DateRange; onChange: (next: DateRange) => void }) {
-  const [fromText, setFromText] = useState(() => isoToJalali(value.from));
-  const [toText, setToText] = useState(() => isoToJalali(value.to));
+  const { lang, tx } = useLang();
+  const isEn = lang === "en";
+  const [fromText, setFromText] = useState(() => (isEn ? value.from : isoToJalali(value.from)));
+  const [toText, setToText] = useState(() => (isEn ? value.to : isoToJalali(value.to)));
   const [open, setOpen] = useState<null | "from" | "to">(null);
   const [err, setErr] = useState("");
   const wrapRef = useRef<HTMLDivElement>(null);
+  const fromRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    setFromText(isoToJalali(value.from));
-    setToText(isoToJalali(value.to));
+    setFromText(isEn ? value.from : isoToJalali(value.from));
+    setToText(isEn ? value.to : isoToJalali(value.to));
+    setOpen(null);
     setErr("");
-  }, [value.from, value.to]);
+  }, [value.from, value.to, isEn]);
 
   useEffect(() => {
     if (!open) return;
@@ -109,10 +125,10 @@ export function DateRangeBar({ value, onChange }: { value: DateRange; onChange: 
   const activePreset = value.to === today ? PRESETS.find(([d]) => d === days)?.[0] ?? null : null;
 
   const applyCustom = (fRaw = fromText, tRaw = toText) => {
-    const f = jalaliToIso(fRaw);
-    const t = jalaliToIso(tRaw);
+    const f = isEn ? validIso(fRaw) : jalaliToIso(fRaw);
+    const t = isEn ? validIso(tRaw) : jalaliToIso(tRaw);
     if (!f || !t) {
-      setErr("قالب تاریخ: مثلاً 1405/09/20");
+      setErr(tx("قالب تاریخ: مثلاً 1405/09/20", "Date format: YYYY-MM-DD"));
       return;
     }
     setErr("");
@@ -120,12 +136,14 @@ export function DateRangeBar({ value, onChange }: { value: DateRange; onChange: 
     onChange(f <= t ? { from: f, to: t } : { from: t, to: f });
   };
 
-  const dirty = fromText !== isoToJalali(value.from) || toText !== isoToJalali(value.to);
+  const dirty = isEn
+    ? fromText !== value.from || toText !== value.to
+    : fromText !== isoToJalali(value.from) || toText !== isoToJalali(value.to);
 
   return (
     <div className={s.bar} ref={wrapRef}>
-      <div className={s.presets} role="group" aria-label="بازهٔ زمانی">
-        {PRESETS.map(([d, label]) => (
+      <div className={s.presets} role="group" aria-label={tx("بازهٔ زمانی", "Date range")}>
+        {PRESETS.map(([d, labelFa, labelEn]) => (
           <button
             key={d}
             type="button"
@@ -135,9 +153,21 @@ export function DateRangeBar({ value, onChange }: { value: DateRange; onChange: 
               onChange(defaultDateRange(d));
             }}
           >
-            {label}
+            {isEn ? labelEn : labelFa}
           </button>
         ))}
+        {isEn && (
+          <button
+            type="button"
+            aria-pressed={activePreset === null}
+            onClick={() => {
+              setOpen(null);
+              fromRef.current?.focus();
+            }}
+          >
+            Custom
+          </button>
+        )}
       </div>
 
       <form
@@ -148,63 +178,94 @@ export function DateRangeBar({ value, onChange }: { value: DateRange; onChange: 
         }}
       >
         <div className={s.dateWrap}>
-          <label htmlFor="dr-from">از</label>
-          <input
-            id="dr-from"
-            dir="ltr"
-            className={`mono ${s.input}`}
-            value={fromText}
-            onFocus={() => setOpen("from")}
-            onChange={(e) => setFromText(e.target.value)}
-            placeholder="1405/09/20"
-            autoComplete="off"
-          />
-          {open === "from" && (
-            <JalaliCalendar
-              selectedIso={jalaliToIso(fromText) ?? value.from}
-              range={value}
-              onPick={(iso) => {
-                const j = isoToJalali(iso);
-                setFromText(j);
-                applyCustom(j, toText);
-              }}
+          <label htmlFor="dr-from">{tx("از", "From")}</label>
+          {isEn ? (
+            <input
+              ref={fromRef}
+              id="dr-from"
+              type="date"
+              dir="ltr"
+              className={`mono ${s.input}`}
+              style={{ width: 138 }}
+              value={fromText}
+              onChange={(e) => setFromText(e.target.value)}
             />
+          ) : (
+            <>
+              <input
+                id="dr-from"
+                dir="ltr"
+                className={`mono ${s.input}`}
+                value={fromText}
+                onFocus={() => setOpen("from")}
+                onChange={(e) => setFromText(e.target.value)}
+                placeholder="1405/09/20"
+                autoComplete="off"
+              />
+              {open === "from" && (
+                <JalaliCalendar
+                  selectedIso={jalaliToIso(fromText) ?? value.from}
+                  range={value}
+                  onPick={(iso) => {
+                    const j = isoToJalali(iso);
+                    setFromText(j);
+                    applyCustom(j, toText);
+                  }}
+                />
+              )}
+            </>
           )}
         </div>
 
         <div className={s.dateWrap}>
-          <label htmlFor="dr-to">تا</label>
-          <input
-            id="dr-to"
-            dir="ltr"
-            className={`mono ${s.input}`}
-            value={toText}
-            onFocus={() => setOpen("to")}
-            onChange={(e) => setToText(e.target.value)}
-            placeholder="1405/09/27"
-            autoComplete="off"
-          />
-          {open === "to" && (
-            <JalaliCalendar
-              selectedIso={jalaliToIso(toText) ?? value.to}
-              range={value}
-              onPick={(iso) => {
-                const j = isoToJalali(iso);
-                setToText(j);
-                applyCustom(fromText, j);
-              }}
+          <label htmlFor="dr-to">{tx("تا", "To")}</label>
+          {isEn ? (
+            <input
+              id="dr-to"
+              type="date"
+              dir="ltr"
+              className={`mono ${s.input}`}
+              style={{ width: 138 }}
+              value={toText}
+              onChange={(e) => setToText(e.target.value)}
             />
+          ) : (
+            <>
+              <input
+                id="dr-to"
+                dir="ltr"
+                className={`mono ${s.input}`}
+                value={toText}
+                onFocus={() => setOpen("to")}
+                onChange={(e) => setToText(e.target.value)}
+                placeholder="1405/09/27"
+                autoComplete="off"
+              />
+              {open === "to" && (
+                <JalaliCalendar
+                  selectedIso={jalaliToIso(toText) ?? value.to}
+                  range={value}
+                  onPick={(iso) => {
+                    const j = isoToJalali(iso);
+                    setToText(j);
+                    applyCustom(fromText, j);
+                  }}
+                />
+              )}
+            </>
           )}
         </div>
 
         <button type="submit" className={s.applyBtn} disabled={!dirty && !err}>
-          اعمال
+          {tx("اعمال", "Apply")}
         </button>
         {err && <span className={s.err}>{err}</span>}
       </form>
 
       <span className={s.badge}>
-        {toFa(isoToJalali(value.from))} تا {toFa(isoToJalali(value.to))} ({toFa(days)} روز)
+        {isEn
+          ? `${value.from} – ${value.to} (${days} ${days === 1 ? "day" : "days"})`
+          : `${toFa(isoToJalali(value.from))} تا ${toFa(isoToJalali(value.to))} (${toFa(days)} روز)`}
       </span>
     </div>
   );

@@ -5,6 +5,7 @@ import useSWR from "swr";
 
 import { api, ApiError, fetcher } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { useLang } from "@/lib/i18n";
 import { useToast } from "@/lib/toast";
 import type { Release } from "@/lib/types";
 
@@ -36,6 +37,7 @@ interface UpdateKeyInfo {
 /** ویرایش فیلدهای یک نسخه که در update.json می‌آیند، پیش‌نمایش و دانلود فایل */
 function Editor({ release, onSaved }: { release: Release; onSaved: () => void }) {
   const { user } = useAuth();
+  const { lang, tx } = useLang();
   const flash = useToast();
   const [build, setBuild] = useState(String(release.build || ""));
   const [minVersion, setMinVersion] = useState(release.min_version || "");
@@ -70,7 +72,7 @@ function Editor({ release, onSaved }: { release: Release; onSaved: () => void })
     if (linAsset?.sha256) setSha256Linux(linAsset.sha256.toLowerCase());
     if (linAsset?.size) setSizeLinux(String(linAsset.size));
     setError("");
-    flash("هش و حجم فایل‌ها از فایل‌های ثبت‌شده پر شد");
+    flash(tx("هش و حجم فایل‌ها از فایل‌های ثبت‌شده پر شد", "File hashes and sizes filled from uploaded assets"));
   };
 
   const effectiveShaWin = sha256Windows.trim() || winAsset?.sha256 || "";
@@ -80,21 +82,21 @@ function Editor({ release, onSaved }: { release: Release; onSaved: () => void })
   const missingSigningKey = forceOrMinActive && keyInfo != null && (keyInfo.configured === false || !keyInfo.public_key);
 
   const save = async () => {
-    if (build.trim() && !/^\d{1,9}$/.test(build.trim())) return setError("شماره بیلد باید عدد باشد.");
+    if (build.trim() && !/^\d{1,9}$/.test(build.trim())) return setError(tx("شماره بیلد باید عدد باشد.", "Build number must be numeric."));
     if (minVersion.trim() && !/^\d+\.\d+\.\d+(\.\d+)?$/.test(minVersion.trim())) {
-      return setError("حداقل نسخه مجاز باید سه یا چهاربخشی عددی باشد (مثال: 1.5.5).");
+      return setError(tx("حداقل نسخه مجاز باید سه یا چهاربخشی عددی باشد (مثال: 1.5.5).", "Minimum version must be a 3- or 4-part numeric version (e.g. 1.5.5)."));
     }
     if (sha256Windows.trim() && !SHA256_RE.test(sha256Windows.trim())) {
-      return setError("هش SHA-256 ویندوز باید دقیقاً ۶۴ کاراکتر هگزادسیمال (0-9 و a-f) باشد.");
+      return setError(tx("هش SHA-256 ویندوز باید دقیقاً ۶۴ کاراکتر هگزادسیمال (0-9 و a-f) باشد.", "Windows SHA-256 hash must be exactly 64 hex characters (0-9, a-f)."));
     }
     if (sha256Linux.trim() && !SHA256_RE.test(sha256Linux.trim())) {
-      return setError("هش SHA-256 لینوکس باید دقیقاً ۶۴ کاراکتر هگزادسیمال (0-9 و a-f) باشد.");
+      return setError(tx("هش SHA-256 لینوکس باید دقیقاً ۶۴ کاراکتر هگزادسیمال (0-9 و a-f) باشد.", "Linux SHA-256 hash must be exactly 64 hex characters (0-9, a-f)."));
     }
     if (sizeWindows.trim() && !POS_INT_RE.test(sizeWindows.trim())) {
-      return setError("حجم فایل ویندوز باید عدد صحیح مثبت (بایت) باشد.");
+      return setError(tx("حجم فایل ویندوز باید عدد صحیح مثبت (بایت) باشد.", "Windows file size must be a positive integer (bytes)."));
     }
     if (sizeLinux.trim() && !POS_INT_RE.test(sizeLinux.trim())) {
-      return setError("حجم فایل لینوکس باید عدد صحیح مثبت (بایت) باشد.");
+      return setError(tx("حجم فایل لینوکس باید عدد صحیح مثبت (بایت) باشد.", "Linux file size must be a positive integer (bytes)."));
     }
     setBusy(true);
     setError("");
@@ -120,9 +122,9 @@ function Editor({ release, onSaved }: { release: Release; onSaved: () => void })
       });
       await mutate();
       onSaved();
-      flash("تغییرها ذخیره شد");
+      flash(tx("تغییرها ذخیره شد", "Changes saved"));
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : "ذخیره نشد.");
+      setError(e instanceof ApiError ? e.message : tx("ذخیره نشد.", "Failed to save."));
     } finally {
       setBusy(false);
     }
@@ -131,9 +133,9 @@ function Editor({ release, onSaved }: { release: Release; onSaved: () => void })
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(text);
-      flash("متن update.json کپی شد");
+      flash(tx("متن update.json کپی شد", "update.json copied"));
     } catch {
-      flash("کپی نشد");
+      flash(tx("کپی نشد", "Copy failed"));
     }
   };
 
@@ -141,9 +143,9 @@ function Editor({ release, onSaved }: { release: Release; onSaved: () => void })
     if (!keyInfo?.public_key) return;
     try {
       await navigator.clipboard.writeText(keyInfo.public_key);
-      flash("کلید عمومی Ed25519 کپی شد");
+      flash(tx("کلید عمومی Ed25519 کپی شد", "Ed25519 public key copied"));
     } catch {
-      flash("کپی نشد");
+      flash(tx("کپی نشد", "Copy failed"));
     }
   };
 
@@ -152,53 +154,53 @@ function Editor({ release, onSaved }: { release: Release; onSaved: () => void })
     <div className={s.form}>
       <div className={s.two}>
         <label className={s.field}>
-          <span className={s.label}>شماره بیلد</span>
+          <span className={s.label}>{tx("شماره بیلد", "Build number")}</span>
           <input dir="ltr" inputMode="numeric" className={`${s.input} mono`} value={build} disabled={!canEdit} onChange={(e) => setBuild(e.target.value)} />
         </label>
         <label className={s.field}>
-          <span className={s.label}>پیام به کاربران</span>
-          <input className={s.input} value={message} maxLength={500} disabled={!canEdit} placeholder="خالی یعنی بدون پیام" onChange={(e) => setMessage(e.target.value)} />
+          <span className={s.label}>{tx("پیام به کاربران", "Message to users")}</span>
+          <input className={s.input} value={message} maxLength={500} disabled={!canEdit} placeholder={tx("خالی یعنی بدون پیام", "Empty means no message")} onChange={(e) => setMessage(e.target.value)} />
         </label>
       </div>
       <div className={s.two}>
         <label className={s.field}>
-          <span className={s.label}>حداقل نسخه مجاز برای مسدودسازی قدیمی‌ها</span>
-          <input dir="ltr" className={`${s.input} mono`} value={minVersion} maxLength={32} disabled={!canEdit} placeholder="خالی = بدون مسدودسازی (مثال: 1.5.5)" onChange={(e) => setMinVersion(e.target.value)} />
-          <span className={s.hint}>کلاینت‌های قدیمی‌تر از این نسخه فقط از طریق فایل CDN مسدود می‌شوند و باید به‌روزرسانی کنند</span>
+          <span className={s.label}>{tx("حداقل نسخه مجاز برای مسدودسازی قدیمی‌ها", "Minimum allowed version (block older clients)")}</span>
+          <input dir="ltr" className={`${s.input} mono`} value={minVersion} maxLength={32} disabled={!canEdit} placeholder={tx("خالی = بدون مسدودسازی (مثال: 1.5.5)", "Empty = no blocking (e.g. 1.5.5)")} onChange={(e) => setMinVersion(e.target.value)} />
+          <span className={s.hint}>{tx("کلاینت‌های قدیمی‌تر از این نسخه فقط از طریق فایل CDN مسدود می‌شوند و باید به‌روزرسانی کنند", "Clients older than this version are blocked via the CDN file and must update")}</span>
         </label>
         <label className={s.field}>
-          <span className={s.label}>عنوان چیپ نارنجی</span>
-          <input className={s.input} value={noticeTitle} maxLength={60} disabled={!canEdit} placeholder="خالی: سرویس در حال تعمیر است" onChange={(e) => setNoticeTitle(e.target.value)} />
-          <span className={s.hint}>متن روی خود چیپ نوار عنوان اپلیکیشن؛ پیام بالا بعد از کلیک نشان داده می‌شود</span>
+          <span className={s.label}>{tx("عنوان چیپ نارنجی", "Maintenance chip title")}</span>
+          <input className={s.input} value={noticeTitle} maxLength={60} disabled={!canEdit} placeholder={tx("خالی: سرویس در حال تعمیر است", "Empty: Service under maintenance")} onChange={(e) => setNoticeTitle(e.target.value)} />
+          <span className={s.hint}>{tx("متن روی خود چیپ نوار عنوان اپلیکیشن؛ پیام بالا بعد از کلیک نشان داده می‌شود", "Text shown on the app titlebar chip; the message above appears when clicked")}</span>
         </label>
       </div>
       <label className={s.field}>
-        <span className={s.label}>چرا به‌روزرسانی به نسخه جدید بهتر است</span>
-        <textarea className={s.input} style={{ minHeight: 74, padding: "10px 12px", resize: "vertical" }} value={whyUpdate} maxLength={2000} disabled={!canEdit} placeholder="توضیح مزایای نسخه جدید (در صفحه مسدودسازی و پنجره به‌روزرسانی نمایش داده می‌شود)" onChange={(e) => setWhyUpdate(e.target.value)} />
+        <span className={s.label}>{tx("چرا به‌روزرسانی به نسخه جدید بهتر است", "Why update to the new version")}</span>
+        <textarea className={s.input} style={{ minHeight: 74, padding: "10px 12px", resize: "vertical" }} value={whyUpdate} maxLength={2000} disabled={!canEdit} placeholder={tx("توضیح مزایای نسخه جدید (در صفحه مسدودسازی و پنجره به‌روزرسانی نمایش داده می‌شود)", "Explain the benefits of updating (shown in the block screen and update dialog)")} onChange={(e) => setWhyUpdate(e.target.value)} />
       </label>
       <div className={s.two}>
         <label className={s.field}>
-          <span className={s.label}>لینک کانال بله</span>
+          <span className={s.label}>{tx("لینک کانال بله", "Bale channel URL")}</span>
           <input dir="ltr" className={`${s.input} mono`} value={baleUrl} maxLength={200} disabled={!canEdit} placeholder="https://ble.ir/join/…" onChange={(e) => setBaleUrl(e.target.value)} />
-          <span className={s.hint}>در ارتباط با ما نمایش داده می‌شود و فقط روی ble.ir پذیرفته می‌شود</span>
+          <span className={s.hint}>{tx("در ارتباط با ما نمایش داده می‌شود و فقط روی ble.ir پذیرفته می‌شود", "Shown in Contact Us; only ble.ir URLs are accepted")}</span>
         </label>
         <label className={s.field}>
-          <span className={s.label}>آیدی بله</span>
-          <input dir="ltr" className={`${s.input} mono`} value={baleId} maxLength={64} disabled={!canEdit} placeholder="اختیاری" onChange={(e) => setBaleId(e.target.value)} />
+          <span className={s.label}>{tx("آیدی بله", "Bale ID")}</span>
+          <input dir="ltr" className={`${s.input} mono`} value={baleId} maxLength={64} disabled={!canEdit} placeholder={tx("اختیاری", "Optional")} onChange={(e) => setBaleId(e.target.value)} />
         </label>
       </div>
 
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
-        <span className={s.label}>بررسی یکپارچگی فایل‌های نصب (SHA-256 و حجم)</span>
+        <span className={s.label}>{tx("بررسی یکپارچگی فایل‌های نصب (SHA-256 و حجم)", "Installer integrity verification (SHA-256 & size)")}</span>
         {canEdit && hasAssetMeta && (
           <button type="button" className={s.secondary} style={{ height: 32, padding: "0 12px", fontSize: 12.5 }} onClick={fillFromAssets}>
-            پر کردن از فایل‌های بارگذاری‌شده
+            {tx("پر کردن از فایل‌های بارگذاری‌شده", "Fill from uploaded files")}
           </button>
         )}
       </div>
       <div className={s.two}>
         <label className={s.field}>
-          <span className={s.label}>SHA-256 ویندوز</span>
+          <span className={s.label}>{tx("SHA-256 ویندوز", "Windows SHA-256")}</span>
           <input
             dir="ltr"
             className={`${s.input} mono`}
@@ -206,26 +208,26 @@ function Editor({ release, onSaved }: { release: Release; onSaved: () => void })
             value={sha256Windows}
             maxLength={64}
             disabled={!canEdit}
-            placeholder={winAsset?.sha256 ? `خودکار از فایل: ${winAsset.sha256.slice(0, 16)}…` : "۶۴ کاراکتر هگزادسیمال (اختیاری)"}
+            placeholder={winAsset?.sha256 ? tx(`خودکار از فایل: ${winAsset.sha256.slice(0, 16)}…`, `Auto from file: ${winAsset.sha256.slice(0, 16)}…`) : tx("۶۴ کاراکتر هگزادسیمال (اختیاری)", "64 hex characters (optional)")}
             onChange={(e) => setSha256Windows(e.target.value)}
           />
         </label>
         <label className={s.field}>
-          <span className={s.label}>حجم فایل ویندوز (بایت)</span>
+          <span className={s.label}>{tx("حجم فایل ویندوز (بایت)", "Windows file size (bytes)")}</span>
           <input
             dir="ltr"
             inputMode="numeric"
             className={`${s.input} mono`}
             value={sizeWindows}
             disabled={!canEdit}
-            placeholder={winAsset?.size ? `خودکار از فایل: ${winAsset.size}` : "مثال: 26500000"}
+            placeholder={winAsset?.size ? tx(`خودکار از فایل: ${winAsset.size}`, `Auto from file: ${winAsset.size}`) : tx("مثال: 26500000", "e.g. 26500000")}
             onChange={(e) => setSizeWindows(e.target.value)}
           />
         </label>
       </div>
       <div className={s.two}>
         <label className={s.field}>
-          <span className={s.label}>SHA-256 لینوکس</span>
+          <span className={s.label}>{tx("SHA-256 لینوکس", "Linux SHA-256")}</span>
           <input
             dir="ltr"
             className={`${s.input} mono`}
@@ -233,27 +235,27 @@ function Editor({ release, onSaved }: { release: Release; onSaved: () => void })
             value={sha256Linux}
             maxLength={64}
             disabled={!canEdit}
-            placeholder={linAsset?.sha256 ? `خودکار از فایل: ${linAsset.sha256.slice(0, 16)}…` : "۶۴ کاراکتر هگزادسیمال (اختیاری)"}
+            placeholder={linAsset?.sha256 ? tx(`خودکار از فایل: ${linAsset.sha256.slice(0, 16)}…`, `Auto from file: ${linAsset.sha256.slice(0, 16)}…`) : tx("۶۴ کاراکتر هگزادسیمال (اختیاری)", "64 hex characters (optional)")}
             onChange={(e) => setSha256Linux(e.target.value)}
           />
         </label>
         <label className={s.field}>
-          <span className={s.label}>حجم فایل لینوکس (بایت)</span>
+          <span className={s.label}>{tx("حجم فایل لینوکس (بایت)", "Linux file size (bytes)")}</span>
           <input
             dir="ltr"
             inputMode="numeric"
             className={`${s.input} mono`}
             value={sizeLinux}
             disabled={!canEdit}
-            placeholder={linAsset?.size ? `خودکار از فایل: ${linAsset.size}` : "مثال: 22100000"}
+            placeholder={linAsset?.size ? tx(`خودکار از فایل: ${linAsset.size}`, `Auto from file: ${linAsset.size}`) : tx("مثال: 22100000", "e.g. 22100000")}
             onChange={(e) => setSizeLinux(e.target.value)}
           />
         </label>
       </div>
 
-      <Switch on={mandatory} disabled={!canEdit} onToggle={() => setMandatory((v) => !v)} title="به‌روزرسانی اجباری" hint="در فایل force_update می‌شود و دکمهٔ اپلیکیشن قرمز می‌شود" />
-      <Switch on={maintenance} disabled={!canEdit} onToggle={() => setMaintenance((v) => !v)} title="حالت تعمیر" hint="چیپ نارنجی سرویس در حال تعمیر است در اپلیکیشن" />
-      <Switch on={enabled} disabled={!canEdit} onToggle={() => setEnabled((v) => !v)} title="فعال" hint="اگر خاموش باشد اپلیکیشن هیچ اعلانی از این فایل نشان نمی‌دهد" />
+      <Switch on={mandatory} disabled={!canEdit} onToggle={() => setMandatory((v) => !v)} title={tx("به‌روزرسانی اجباری", "Mandatory update")} hint={tx("در فایل force_update می‌شود و دکمهٔ اپلیکیشن قرمز می‌شود", "Sets force_update in the file and turns the app update button red")} />
+      <Switch on={maintenance} disabled={!canEdit} onToggle={() => setMaintenance((v) => !v)} title={tx("حالت تعمیر", "Maintenance mode")} hint={tx("چیپ نارنجی سرویس در حال تعمیر است در اپلیکیشن", "Shows the orange service maintenance chip in the app")} />
+      <Switch on={enabled} disabled={!canEdit} onToggle={() => setEnabled((v) => !v)} title={tx("فعال", "Enabled")} hint={tx("اگر خاموش باشد اپلیکیشن هیچ اعلانی از این فایل نشان نمی‌دهد", "If disabled, the app will not show any notification from this file")} />
 
       {(missingSha256 || missingSigningKey) && (
         <div
@@ -267,15 +269,21 @@ function Editor({ release, onSaved }: { release: Release; onSaved: () => void })
             padding: "10px 14px",
           }}
         >
-          <div style={{ fontWeight: 700, marginBottom: 4 }}>هشدار امنیت به‌روزرسانی اجباری (کلاینت‌های ۱.۵.۵ به بالا)</div>
+          <div style={{ fontWeight: 700, marginBottom: 4 }}>{tx("هشدار امنیت به‌روزرسانی اجباری (کلاینت‌های ۱.۵.۵ به بالا)", "Mandatory update security warning (clients 1.5.5+)")}</div>
           {missingSha256 && (
             <div>
-              • به‌روزرسانی اجباری یا حداقل نسخه مجاز فعال است اما هش SHA-256 فایل نصب ثبت نشده است. کلاینت‌های ۱.۵.۵ به بالا فایل نصب بدون هش معتبر را قبول نمی‌کنند.
+              {tx(
+                "• به‌روزرسانی اجباری یا حداقل نسخه مجاز فعال است اما هش SHA-256 فایل نصب ثبت نشده است. کلاینت‌های ۱.۵.۵ به بالا فایل نصب بدون هش معتبر را قبول نمی‌کنند.",
+                "• Mandatory update or minimum version is enabled, but no installer SHA-256 hash is set. Clients 1.5.5+ reject installers without a valid hash."
+              )}
             </div>
           )}
           {missingSigningKey && (
             <div>
-              • کلید امضای Ed25519 تنظیم یا بارگذاری نشده است. کلاینت‌های ۱.۵.۵ به بالا به‌روزرسانی‌های اجباری بدون امضای معتبر (update.json.sig) را نادیده می‌گیرند.
+              {tx(
+                "• کلید امضای Ed25519 تنظیم یا بارگذاری نشده است. کلاینت‌های ۱.۵.۵ به بالا به‌روزرسانی‌های اجباری بدون امضای معتبر (update.json.sig) را نادیده می‌گیرند.",
+                "• Ed25519 signing key is not configured or loaded. Clients 1.5.5+ ignore mandatory updates without a valid signature (update.json.sig)."
+              )}
             </div>
           )}
         </div>
@@ -295,27 +303,30 @@ function Editor({ release, onSaved }: { release: Release; onSaved: () => void })
         className="mono"
         style={{ margin: 0, padding: 14, borderRadius: 10, background: "var(--subtle)", fontSize: 12, lineHeight: 1.7, overflow: "auto", maxHeight: 340, textAlign: "left", whiteSpace: "pre-wrap", wordBreak: "break-all" }}
       >
-        {text || "در حال ساخت…"}
+        {text || tx("در حال ساخت…", "Generating…")}
       </pre>
 
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
         <a className={s.primary} style={{ width: "auto", padding: "0 22px", display: "inline-flex", alignItems: "center", justifyContent: "center", textDecoration: "none" }} href={url} download="update.json">
-          دانلود update.json
+          {tx("دانلود update.json", "Download update.json")}
         </a>
         <a className={s.secondary} style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", textDecoration: "none", padding: "0 18px" }} href={sigUrl} download="update.json.sig">
-          دانلود update.json.sig
+          {tx("دانلود update.json.sig", "Download update.json.sig")}
         </a>
         <button type="button" className={s.secondary} onClick={copy} disabled={!text}>
-          کپی متن
+          {tx("کپی متن", "Copy JSON")}
         </button>
         {canEdit && (
           <button type="button" className={s.secondary} onClick={save} disabled={busy}>
-            {busy ? "در حال ذخیره…" : "ذخیره تغییرها"}
+            {busy ? tx("در حال ذخیره…", "Saving…") : tx("ذخیره تغییرها", "Save changes")}
           </button>
         )}
       </div>
       <span className={s.hint}>
-        فایل را روی CDN بگذارید، آدرس update.asandesk.ir/update.json. اول فایل‌های نصب را بالا بگذارید و آخر update.json و update.json.sig را.
+        {tx(
+          "فایل را روی CDN بگذارید، آدرس update.asandesk.ir/update.json. اول فایل‌های نصب را بالا بگذارید و آخر update.json و update.json.sig را.",
+          "Upload to CDN at update.asandesk.ir/update.json. Upload the installer files first, then update.json and update.json.sig last."
+        )}
       </span>
       <div
         style={{
@@ -328,9 +339,15 @@ function Editor({ release, onSaved }: { release: Release; onSaved: () => void })
           border: "1px solid var(--border)",
         }}
       >
-        <span className={s.hint} style={{ lineHeight: 1.85 }}>
-          امضای Ed25519: کنار <span dir="ltr" className="mono">update.json</span> حتماً <span dir="ltr" className="mono">update.json.sig</span> را هم با همان نام روی CDN بگذارید (هر بار که update.json عوض شد، هر دو فایل را دوباره از دکمه‌های بالا دانلود کنید). کلید عمومی برای <span dir="ltr" className="mono">UPDATE_SIGNING_KEYS</span> در کلاینت:
-        </span>
+        {lang === "en" ? (
+          <span className={s.hint} style={{ lineHeight: 1.85 }}>
+            Ed25519 signature: always upload <span dir="ltr" className="mono">update.json.sig</span> alongside <span dir="ltr" className="mono">update.json</span> on the CDN (re-download both files above whenever update.json changes). Public key for <span dir="ltr" className="mono">UPDATE_SIGNING_KEYS</span> in the client:
+          </span>
+        ) : (
+          <span className={s.hint} style={{ lineHeight: 1.85 }}>
+            امضای Ed25519: کنار <span dir="ltr" className="mono">update.json</span> حتماً <span dir="ltr" className="mono">update.json.sig</span> را هم با همان نام روی CDN بگذارید (هر بار که update.json عوض شد، هر دو فایل را دوباره از دکمه‌های بالا دانلود کنید). کلید عمومی برای <span dir="ltr" className="mono">UPDATE_SIGNING_KEYS</span> در کلاینت:
+          </span>
+        )}
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           <code
             dir="ltr"
@@ -348,7 +365,7 @@ function Editor({ release, onSaved }: { release: Release; onSaved: () => void })
               textAlign: "left",
             }}
           >
-            {keyInfo ? (keyInfo.configured === false ? "کلید امضا تنظیم نشده یا نامعتبر است" : keyInfo.public_key) : "…"}
+            {keyInfo ? (keyInfo.configured === false ? tx("کلید امضا تنظیم نشده یا نامعتبر است", "Signing key is not configured or invalid") : keyInfo.public_key) : "…"}
           </code>
           <button
             type="button"
@@ -357,7 +374,7 @@ function Editor({ release, onSaved }: { release: Release; onSaved: () => void })
             onClick={copyPublicKey}
             disabled={!keyInfo?.public_key}
           >
-            کپی کلید عمومی
+            {tx("کپی کلید عمومی", "Copy public key")}
           </button>
         </div>
       </div>
@@ -366,6 +383,7 @@ function Editor({ release, onSaved }: { release: Release; onSaved: () => void })
 }
 
 export function UpdateJsonCard({ releases, onSaved }: { releases: Release[] | undefined; onSaved: () => void }) {
+  const { tx } = useLang();
   const [picked, setPicked] = useState("");
   const list = releases ?? [];
   const version = list.some((r) => r.version === picked) ? picked : (list[0]?.version ?? "");
@@ -378,7 +396,7 @@ export function UpdateJsonCard({ releases, onSaved }: { releases: Release[] | un
           <path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8zM14 3v5h5M9 13h6M9 17h6" />
         </svg>
         <span className="card-title" style={{ flex: 1 }}>
-          فایل update.json
+          {tx("فایل update.json", "update.json file")}
         </span>
         {list.length > 0 && (
           <select dir="ltr" className={`${s.input} mono`} style={{ width: "auto", height: 34 }} value={version} onChange={(e) => setPicked(e.target.value)}>
@@ -390,7 +408,7 @@ export function UpdateJsonCard({ releases, onSaved }: { releases: Release[] | un
           </select>
         )}
       </div>
-      {release ? <Editor key={release.version} release={release} onSaved={onSaved} /> : <div className="empty">اول یک نسخه منتشر کنید تا فایلش ساخته شود.</div>}
+      {release ? <Editor key={release.version} release={release} onSaved={onSaved} /> : <div className="empty">{tx("اول یک نسخه منتشر کنید تا فایلش ساخته شود.", "Publish a release first to generate its update.json file.")}</div>}
     </div>
   );
 }

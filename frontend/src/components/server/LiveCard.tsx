@@ -1,4 +1,7 @@
+"use client";
+
 import { bpsText, pctText, toFa, usedOfTotal } from "@/lib/fa";
+import { useLang } from "@/lib/i18n";
 import type { Live } from "@/lib/types";
 
 import s from "./server.module.css";
@@ -20,23 +23,27 @@ export function LiveCard({
   scope: string;
   single: boolean;
 }) {
+  const { lang, tx } = useLang();
+  const displayScope = lang === "en" ? scope.replace(/^همهٔ سرورها/, "All servers") : scope;
   const a = live?.aggregate;
   const clamp = (v: number) => Math.max(0, Math.min(100, v));
   const rows = a
     ? [
         {
-          label: "پردازنده",
+          label: tx("پردازنده", "CPU"),
           value: pctText(a.cpu),
           w: a.cpu,
-          sub: `${cpuAvg == null ? "" : `میانگین بازه ${pctText(cpuAvg)} · `}${toFa(a.cores)} هسته`,
+          sub: `${cpuAvg == null ? "" : tx(`میانگین بازه ${pctText(cpuAvg)} · `, `Range avg ${pctText(cpuAvg)} · `)}${tx(`${toFa(a.cores)} هسته`, `${toFa(a.cores)} cores`)}`,
         },
-        { label: "حافظه", value: a.ram == null ? "—" : pctText(a.ram), w: a.ram ?? 0, sub: usedOfTotal(a.ram_used, a.ram_total) },
-        { label: "دیسک", value: a.disk == null ? "—" : pctText(a.disk), w: a.disk ?? 0, sub: usedOfTotal(a.disk_used, a.disk_total) },
+        { label: tx("حافظه", "Memory"), value: a.ram == null ? "—" : pctText(a.ram), w: a.ram ?? 0, sub: usedOfTotal(a.ram_used, a.ram_total) },
+        { label: tx("دیسک", "Disk"), value: a.disk == null ? "—" : pctText(a.disk), w: a.disk ?? 0, sub: usedOfTotal(a.disk_used, a.disk_total) },
         {
-          label: "پهنای باند",
+          label: tx("پهنای باند", "Bandwidth"),
           value: bpsText(a.net_bps),
           w: a.net,
-          sub: a.net_capacity_bps ? `ظرفیت کل ${bpsText(a.net_capacity_bps)}` : "ظرفیت لینک نامشخص",
+          sub: a.net_capacity_bps
+            ? tx(`ظرفیت کل ${bpsText(a.net_capacity_bps)}`, `Total capacity ${bpsText(a.net_capacity_bps)}`)
+            : tx("ظرفیت لینک نامشخص", "Link capacity unknown"),
         },
       ]
     : [];
@@ -45,21 +52,24 @@ export function LiveCard({
     <div className={`card ${s.live}`}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, paddingBottom: 10 }}>
         <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 2 }}>
-          <span style={{ fontSize: 15, fontWeight: 700 }}>منابع لحظه‌ای</span>
-          {scope && <span style={{ fontSize: 12, color: "var(--muted)" }}>{scope}</span>}
+          <span style={{ fontSize: 15, fontWeight: 700 }}>{tx("منابع لحظه‌ای", "Live Resources")}</span>
+          {displayScope && <span style={{ fontSize: 12, color: "var(--muted)" }}>{displayScope}</span>}
         </div>
-        <button className={s.pill} aria-pressed={auto} onClick={onToggleAuto} title="به‌روزرسانی خودکار">
+        <button className={s.pill} aria-pressed={auto} onClick={onToggleAuto} title={tx("به‌روزرسانی خودکار", "Auto refresh")}>
           <span />
-          {auto ? "زنده" : "متوقف"}
+          {auto ? tx("زنده", "Live") : tx("متوقف", "Paused")}
         </button>
       </div>
       {!a && (
         <div className="empty" style={{ padding: "48px 8px" }}>
           {live && live.total === 0
-            ? "هنوز سروری با agent فعال در بخش «سرورهای HA» نیست؛ سرور را آنجا اضافه و agent را رویش نصب کنید."
+            ? tx(
+                "هنوز سروری با agent فعال در بخش «سرورهای HA» نیست؛ سرور را آنجا اضافه و agent را رویش نصب کنید.",
+                'No server with an active agent in "HA Servers" yet; add a server there and install the agent on it.',
+              )
             : live
-              ? "agent در حال حاضر گزارشی ارسال نمی‌کند."
-              : "در حال دریافت…"}
+              ? tx("agent در حال حاضر گزارشی ارسال نمی‌کند.", "The agent is not currently reporting.")
+              : tx("در حال دریافت…", "Loading…")}
         </div>
       )}
       {rows.map((l) => (
@@ -79,14 +89,14 @@ export function LiveCard({
       {a && (
         <div className={s.mini} style={single ? { gridTemplateColumns: "1fr" } : undefined}>
           <div>
-            <span>تأخیر میانگین</span>
+            <span>{tx("تأخیر میانگین", "Avg Latency")}</span>
             <span>{a.latency_ms == null ? "—" : `${toFa(Math.round(a.latency_ms))} ms`}</span>
           </div>
           {!single && (
             <div>
-              <span>سرورهای فعال</span>
+              <span>{tx("سرورهای فعال", "Active Servers")}</span>
               <span>
-                {toFa(live!.online)} از {toFa(live!.total)}
+                {tx(`${toFa(live!.online)} از ${toFa(live!.total)}`, `${toFa(live!.online)} of ${toFa(live!.total)}`)}
               </span>
             </div>
           )}

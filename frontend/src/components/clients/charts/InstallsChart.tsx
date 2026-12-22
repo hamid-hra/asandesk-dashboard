@@ -3,7 +3,8 @@
 import { useState } from "react";
 
 import { idxFrom, niceMax, platformColor, smooth, tipBox } from "@/lib/chart";
-import { dfDay, fmt, toFa } from "@/lib/fa";
+import { dfDay, dfDayEn, fmt, toFa } from "@/lib/fa";
+import { useLang } from "@/lib/i18n";
 import type { ChartDay } from "@/lib/types";
 
 import s from "./charts.module.css";
@@ -14,10 +15,12 @@ const TOP = 22;
 type Mode = "total" | "new" | "updates";
 
 const tickLabel = (v: number) => (v >= 1000 ? toFa((v / 1000).toFixed(v % 1000 ? 1 : 0)) + "K" : toFa(Number.isInteger(v) ? v : v.toFixed(1)));
-const dayText = (iso: string) => dfDay.format(new Date(`${iso}T12:00:00`));
+const dayText = (iso: string, en: boolean) => (en ? dfDayEn : dfDay).format(new Date(`${iso}T12:00:00`));
 
 /** نصب‌ها و آپدیت‌ها در ۹۰ روز اخیر: «مجموع نصب‌ها»، «نصب جدید روزانه» یا «آپدیت روزانه». */
 export function InstallsChart({ daily, platforms }: { daily: ChartDay[]; platforms: string[] }) {
+  const { lang, tx } = useLang();
+  const en = lang === "en";
   const [mode, setMode] = useState<Mode>("total");
   // «all» = همهٔ پلتفرم‌ها (پیش‌فرض)؛ یا نام یک پلتفرم برای دیدن فقط همان
   const [plat, setPlat] = useState<string>("all");
@@ -44,14 +47,14 @@ export function InstallsChart({ daily, platforms }: { daily: ChartDay[]; platfor
   return (
     <div className={s.trend}>
       <div className={s.trendTop}>
-        <div className="seg" role="group" aria-label="نوع نمودار">
-          <button aria-pressed={mode === "total"} onClick={() => setMode("total")}>مجموع نصب‌ها</button>
-          <button aria-pressed={mode === "new"} onClick={() => setMode("new")}>نصب جدید روزانه</button>
-          <button aria-pressed={mode === "updates"} onClick={() => setMode("updates")}>آپدیت روزانه</button>
+        <div className="seg" role="group" aria-label={tx("نوع نمودار", "Chart mode")}>
+          <button aria-pressed={mode === "total"} onClick={() => setMode("total")}>{tx("مجموع نصب‌ها", "Total installs")}</button>
+          <button aria-pressed={mode === "new"} onClick={() => setMode("new")}>{tx("نصب جدید روزانه", "Daily new installs")}</button>
+          <button aria-pressed={mode === "updates"} onClick={() => setMode("updates")}>{tx("آپدیت روزانه", "Daily updates")}</button>
         </div>
-        <div className={s.dotLegend} role="group" aria-label="پلتفرم">
+        <div className={s.dotLegend} role="group" aria-label={tx("پلتفرم", "Platform")}>
           <button type="button" aria-pressed={plat === "all"} onClick={() => setPlat("all")}>
-            همه
+            {tx("همه", "All")}
           </button>
           {platforms.map((p) => (
             <button key={p} type="button" aria-pressed={plat === p} onClick={() => setPlat(plat === p ? "all" : p)}>
@@ -102,22 +105,22 @@ export function InstallsChart({ daily, platforms }: { daily: ChartDay[]; platfor
                 });
               })}
           </svg>
-          {empty && <div className={s.noData}>{mode === "updates" ? "هنوز آپدیتی ثبت نشده" : "هنوز نصبی ثبت نشده"}</div>}
+          {empty && <div className={s.noData}>{mode === "updates" ? tx("هنوز آپدیتی ثبت نشده", "No updates recorded yet") : tx("هنوز نصبی ثبت نشده", "No installs recorded yet")}</div>}
           {hd && hover != null && (
             <>
               <div className={s.cursor} style={{ left: tipBox(hover, n).left }} />
               {mode === "total" && <div className={s.marker} style={{ left: tipBox(hover, n).left, top: `${(y(totalOf(hd)) / H) * 100}%`, width: 11, height: 11, border: "2.5px solid var(--ok)" }} />}
-              <div dir="rtl" className={s.tip} style={tipBox(hover, n)}>
-                <div className={s.tipTitle}>{dayText(hd.date)}</div>
+              <div dir={en ? "ltr" : "rtl"} className={s.tip} style={tipBox(hover, n)}>
+                <div className={s.tipTitle}>{dayText(hd.date, en)}</div>
                 {mode === "updates" ? (
                   <>
                     <div className={s.tipRow}>
-                      <span>آپدیت این روز{plat === "all" ? "" : ` · ${plat}`}</span>
+                      <span>{tx("آپدیت این روز", "Updates this day")}{plat === "all" ? "" : ` · ${plat}`}</span>
                       <b>{fmt(updOf(hd))}</b>
                     </div>
                     {plat === "all" && (hd.updates_to_latest ?? 0) > 0 && (
                       <div className={s.tipRow}>
-                        <span>به آخرین نسخه</span>
+                        <span>{tx("به آخرین نسخه", "To latest version")}</span>
                         <b>{fmt(hd.updates_to_latest ?? 0)}</b>
                       </div>
                     )}
@@ -134,16 +137,16 @@ export function InstallsChart({ daily, platforms }: { daily: ChartDay[]; platfor
                 ) : (
                   <>
                     <div className={s.tipRow}>
-                      <span>مجموع نصب‌ها{plat === "all" ? "" : ` · ${plat}`}</span>
+                      <span>{tx("مجموع نصب‌ها", "Total installs")}{plat === "all" ? "" : ` · ${plat}`}</span>
                       <b>{fmt(totalOf(hd))}</b>
                     </div>
                     <div className={s.tipRow}>
-                      <span>نصب جدید این روز</span>
+                      <span>{tx("نصب جدید این روز", "New installs this day")}</span>
                       <b>{fmt(newOf(hd))}</b>
                     </div>
                     {updOf(hd) > 0 && (
                       <div className={s.tipRow}>
-                        <span>آپدیت این روز</span>
+                        <span>{tx("آپدیت این روز", "Updates this day")}</span>
                         <b>{fmt(updOf(hd))}</b>
                       </div>
                     )}
@@ -172,8 +175,8 @@ export function InstallsChart({ daily, platforms }: { daily: ChartDay[]; platfor
       </div>
       <div dir="ltr" className={s.xLabels}>
         {labelAt.map((i, k) => (
-          <span key={k} dir="rtl">
-            {daily[i] ? dayText(daily[i].date) : ""}
+          <span key={k} dir={en ? "ltr" : "rtl"}>
+            {daily[i] ? dayText(daily[i].date, en) : ""}
           </span>
         ))}
       </div>
