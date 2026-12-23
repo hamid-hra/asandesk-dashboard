@@ -8,10 +8,10 @@ import { useLang } from "@/lib/i18n";
 import type { Channel, Platform, Release } from "@/lib/types";
 
 import s from "./releases.module.css";
+import { computeFileSha256, extractSha256, isValidSha256, virusTotalUrl } from "./virustotal";
 
 const PLATFORMS: Platform[] = ["Windows", "macOS", "Linux", "Android"];
 const VERSION_RE = /^\d+\.\d+\.\d+(\.\d+)?(-[a-z]+\.?\d*)?$/i;
-const SHA256_RE = /^[0-9a-f]{64}$/i;
 const POS_INT_RE = /^[1-9]\d*$/;
 // اپلیکیشن فقط این لینک‌ها را می‌پذیرد: https روی asandesk.ir یا زیردامنه‌هایش
 const LINK_RE = /^https:\/\/([a-z0-9-]+\.)*asandesk\.ir(\/\S*)?$/i;
@@ -83,9 +83,23 @@ export function ReleaseForm({ existing, onPublished }: { existing: string[]; onP
     const picked = Array.from(list ?? []);
     setFiles(picked);
     setError("");
-    // پلتفرم فایل‌ها خودکار انتخاب می‌شود
+    // پلتفرم فایل‌ها خودکار انتخاب می‌شود و هش SHA-256 و حجمشان برای ویروس‌چک و update.json پر می‌شود
     const ps = picked.map((f) => platformOf(f.name)).filter((p): p is Platform => !!p);
     if (ps.length) setPlatforms((cur) => Array.from(new Set([...cur, ...ps])));
+    for (const f of picked) {
+      const p = platformOf(f.name);
+      if (p === "Windows") {
+        setSizeWindows((cur) => cur || String(f.size));
+        void computeFileSha256(f).then((h) => {
+          if (h) setSha256Windows((cur) => cur || h);
+        });
+      } else if (p === "Linux") {
+        setSizeLinux((cur) => cur || String(f.size));
+        void computeFileSha256(f).then((h) => {
+          if (h) setSha256Linux((cur) => cur || h);
+        });
+      }
+    }
   };
 
   const validate = () => {
@@ -102,11 +116,11 @@ export function ReleaseForm({ existing, onPublished }: { existing: string[]; onP
     const ps = files.map((f) => platformOf(f.name));
     if (new Set(ps).size !== ps.length) return tx("برای هر پلتفرم فقط یک فایل می‌توانید بارگذاری کنید.", "You can upload only one file per platform.");
     if (build.trim() && !/^\d{1,9}$/.test(build.trim())) return tx("شماره بیلد باید عدد باشد.", "Build number must be numeric.");
-    if (sha256Windows.trim() && !SHA256_RE.test(sha256Windows.trim())) {
-      return tx("هش SHA-256 ویندوز باید دقیقاً ۶۴ کاراکتر هگزادسیمال (0-9 و a-f) باشد.", "Windows SHA-256 hash must be exactly 64 hex characters (0-9, a-f).");
+    if (sha256Windows.trim() && !isValidSha256(sha256Windows)) {
+      return tx("هش SHA-256 ویندوز باید ۶۴ کاراکتر هگزادسیمال یا لینک معتبر VirusTotal باشد.", "Windows SHA-256 must be 64 hex characters or a valid VirusTotal URL.");
     }
-    if (sha256Linux.trim() && !SHA256_RE.test(sha256Linux.trim())) {
-      return tx("هش SHA-256 لینوکس باید دقیقاً ۶۴ کاراکتر هگزادسیمال (0-9 و a-f) باشد.", "Linux SHA-256 hash must be exactly 64 hex characters (0-9, a-f).");
+    if (sha256Linux.trim() && !isValidSha256(sha256Linux)) {
+      return tx("هش SHA-256 لینوکس باید ۶۴ کاراکتر هگزادسیمال یا لینک معتبر VirusTotal باشد.", "Linux SHA-256 must be 64 hex characters or a valid VirusTotal URL.");
     }
     if (sizeWindows.trim() && !POS_INT_RE.test(sizeWindows.trim())) {
       return tx("حجم فایل ویندوز باید عدد صحیح مثبت (بایت) باشد.", "Windows file size must be a positive integer (bytes).");
@@ -137,8 +151,8 @@ export function ReleaseForm({ existing, onPublished }: { existing: string[]; onP
     form.append("notice_title", noticeTitle.trim());
     form.append("bale_url", baleUrl.trim());
     form.append("bale_id", baleId.trim());
-    form.append("sha256_windows", sha256Windows.trim().toLowerCase());
-    form.append("sha256_linux", sha256Linux.trim().toLowerCase());
+    form.append("sha256_windows", extractSha256(sha256Windows));
+    form.append("sha256_linux", extractSha256(sha256Linux));
     if (sizeWindows.trim()) form.append("size_windows", sizeWindows.trim());
     if (sizeLinux.trim()) form.append("size_linux", sizeLinux.trim());
     form.append("maintenance", String(maintenance));
@@ -338,16 +352,23 @@ export function ReleaseForm({ existing, onPublished }: { existing: string[]; onP
 
         <div className={s.two}>
           <label className={s.field}>
-            <span className={s.label}>{tx("SHA-256 ویندوز (اختیاری)", "Windows SHA-256 (optional)")}</span>
+            <span className={s.label} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+              <span>{tx("SHA-256 / ویروس‌چک ویندوز", "Windows SHA-256 / VirusTotal")}</span>
+              {isValidSha256(sha256Windows) && (
+                <a className={s.vtInline} href={virusTotalUrl(sha256Windows)} target="_blank" rel="noopener noreferrer">
+                  {tx("VirusTotal ↗", "VirusTotal ↗")}
+                </a>
+              )}
+            </span>
             <input
               dir="ltr"
               className={`${s.input} mono`}
               style={{ fontSize: 12 }}
               value={sha256Windows}
-              maxLength={64}
-              placeholder={tx("۶۴ کاراکتر هگز (در صورت آپلود/لینک خودکار پر می‌شود)", "64 hex chars (auto-filled on upload/URL)")}
+              maxLength={256}
+              placeholder={tx("هش SHA-256 یا لینک VirusTotal (با انتخاب فایل خودکار پر می‌شود)", "SHA-256 hash or VirusTotal link (auto-filled from file)")}
               onChange={(e) => {
-                setSha256Windows(e.target.value);
+                setSha256Windows(extractSha256(e.target.value));
                 setError("");
               }}
             />
@@ -370,16 +391,23 @@ export function ReleaseForm({ existing, onPublished }: { existing: string[]; onP
 
         <div className={s.two}>
           <label className={s.field}>
-            <span className={s.label}>{tx("SHA-256 لینوکس (اختیاری)", "Linux SHA-256 (optional)")}</span>
+            <span className={s.label} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+              <span>{tx("SHA-256 / ویروس‌چک لینوکس", "Linux SHA-256 / VirusTotal")}</span>
+              {isValidSha256(sha256Linux) && (
+                <a className={s.vtInline} href={virusTotalUrl(sha256Linux)} target="_blank" rel="noopener noreferrer">
+                  {tx("VirusTotal ↗", "VirusTotal ↗")}
+                </a>
+              )}
+            </span>
             <input
               dir="ltr"
               className={`${s.input} mono`}
               style={{ fontSize: 12 }}
               value={sha256Linux}
-              maxLength={64}
-              placeholder={tx("۶۴ کاراکتر هگز (در صورت آپلود/لینک خودکار پر می‌شود)", "64 hex chars (auto-filled on upload/URL)")}
+              maxLength={256}
+              placeholder={tx("هش SHA-256 یا لینک VirusTotal (با انتخاب فایل خودکار پر می‌شود)", "SHA-256 hash or VirusTotal link (auto-filled from file)")}
               onChange={(e) => {
-                setSha256Linux(e.target.value);
+                setSha256Linux(extractSha256(e.target.value));
                 setError("");
               }}
             />

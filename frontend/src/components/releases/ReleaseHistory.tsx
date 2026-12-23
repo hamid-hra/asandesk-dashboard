@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { Icon } from "@/components/Icon";
+import { Tip } from "@/components/Tip";
 import { errText, I, Modal } from "@/components/settings/ui";
 import st from "@/components/settings/settings.module.css";
 import { api } from "@/lib/api";
@@ -11,23 +12,68 @@ import { useLang } from "@/lib/i18n";
 import type { Channel, Release } from "@/lib/types";
 
 import s from "./releases.module.css";
+import { extractSha256, isValidSha256, releaseHashes, virusTotalUrl } from "./virustotal";
+
+const SHIELD_PATH = "M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6l7-3z";
 
 export function ReleaseHistory({
   releases,
   current,
   canDelete = false,
   onDeleted,
+  onUpdated,
 }: {
   releases: Release[] | undefined;
   current: string | null;
   canDelete?: boolean;
   onDeleted?: (version: string) => void;
+  onUpdated?: () => void;
 }) {
   const { lang, tx } = useLang();
   const [filter, setFilter] = useState<"all" | Channel>("all");
   const [del, setDel] = useState<Release | null>(null);
+  const [vtEdit, setVtEdit] = useState<Release | null>(null);
+  const [vtWin, setVtWin] = useState("");
+  const [vtLin, setVtLin] = useState("");
+  const [vtBusy, setVtBusy] = useState(false);
+  const [vtErr, setVtErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  const openVtModal = (r: Release) => {
+    const winAsset = r.assets.find((a) => a.platform === "Windows");
+    const linAsset = r.assets.find((a) => a.platform === "Linux");
+    setVtWin(r.sha256_windows || winAsset?.sha256 || "");
+    setVtLin(r.sha256_linux || linAsset?.sha256 || "");
+    setVtErr("");
+    setVtEdit(r);
+  };
+
+  const saveVtHashes = async () => {
+    if (!vtEdit) return;
+    const w = extractSha256(vtWin);
+    const l = extractSha256(vtLin);
+    if (w && !isValidSha256(w)) {
+      return setVtErr(tx("هش یا لینک VirusTotal ویندوز معتبر نیست.", "Invalid Windows SHA-256 or VirusTotal URL."));
+    }
+    if (l && !isValidSha256(l)) {
+      return setVtErr(tx("هش یا لینک VirusTotal لینوکس معتبر نیست.", "Invalid Linux SHA-256 or VirusTotal URL."));
+    }
+    setVtBusy(true);
+    setVtErr("");
+    try {
+      await api<Release>(`/api/releases/${encodeURIComponent(vtEdit.version)}`, {
+        method: "PATCH",
+        body: { sha256_windows: w, sha256_linux: l },
+      });
+      onUpdated?.();
+      setVtEdit(null);
+    } catch (e) {
+      setVtErr(errText(e, tx("ذخیره هش ناموفق بود.", "Failed to save hash.")));
+    } finally {
+      setVtBusy(false);
+    }
+  };
 
   const remove = async () => {
     if (!del) return;
@@ -68,6 +114,7 @@ export function ReleaseHistory({
       {rows.map((r) => {
         const beta = r.channel === "beta";
         const assets = new Map(r.assets.map((a) => [a.platform, a]));
+        const hashes = releaseHashes(r);
         return (
           <div key={r.id} className={s.hist} style={{ background: r.version === current ? "var(--row-new)" : undefined }}>
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -134,6 +181,48 @@ export function ReleaseHistory({
                 <a className={s.plat} href={`/api/releases/${r.version}/update.json.sig`} download="update.json.sig" title={tx("امضای Ed25519 فایل update.json همین نسخه برای بارگذاری کنار آن روی CDN", "Ed25519 signature of update.json for this release to upload alongside it on CDN")}>
                   ↓ update.json.sig
                 </a>
+                {hashes.map((h) => (
+                  <Tip
+                    key={`vt-${h.platform}`}
+                    content={
+                      <div style={{ maxWidth: 280, lineHeight: 1.65 }}>
+                        <div style={{ fontWeight: 700, marginBottom: 3 }}>
+                          {tx(`بررسی ویروس (${h.platform}) در VirusTotal`, `Check ${h.platform} on VirusTotal`)}
+                        </div>
+                        <div className="mono" dir="ltr" style={{ fontSize: 11, opacity: 0.85, wordBreak: "break-all" }}>
+                          SHA-256: {h.sha256.slice(0, 18)}…{h.sha256.slice(-10)}
+                        </div>
+                      </div>
+                    }
+                  >
+                    <a
+                      className={s.vtBtn}
+                      href={virusTotalUrl(h.sha256)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <Icon d={SHIELD_PATH} size={13} />
+                      <span>
+                        {hashes.length > 1
+                          ? tx(`ویروس‌چک ${h.platform}`, `VirusTotal ${h.platform}`)
+                          : tx(`ویروس‌چک (${h.platform})`, `VirusTotal (${h.platform})`)}
+                      </span>
+                    </a>
+                  </Tip>
+                ))}
+                {hashes.length === 0 && canDelete && (
+                  <Tip
+                    content={tx(
+                      "برای فعال شدن لینک ویروس‌چک این نسخه، هش SHA-256 یا لینک VirusTotal فایل را وارد کنید.",
+                      "Add a SHA-256 hash or VirusTotal URL to enable Virus Check for this release.",
+                    )}
+                  >
+                    <button type="button" className={s.vtBtnMuted} onClick={() => openVtModal(r)}>
+                      <Icon d={SHIELD_PATH} size={13} />
+                      <span>{tx("+ ویروس‌چک", "+ VirusTotal")}</span>
+                    </button>
+                  </Tip>
+                )}
               </div>
             </div>
             <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }}>
@@ -201,6 +290,63 @@ export function ReleaseHistory({
             )}
           </div>
           {error && <div className={st.err}>{error}</div>}
+        </Modal>
+      )}
+      {vtEdit && (
+        <Modal
+          title={tx(`تنظیم ویروس‌چک نسخه v${vtEdit.version}`, `VirusTotal Hash for v${vtEdit.version}`)}
+          onClose={() => setVtEdit(null)}
+          busy={vtBusy}
+          footer={
+            <>
+              <button className={st.btnGhost} onClick={() => setVtEdit(null)} disabled={vtBusy}>
+                {tx("انصراف", "Cancel")}
+              </button>
+              <button className={st.btnPrimary} onClick={saveVtHashes} disabled={vtBusy}>
+                {vtBusy ? tx("در حال ذخیره…", "Saving…") : tx("ذخیره", "Save")}
+              </button>
+            </>
+          }
+        >
+          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            <span style={{ fontSize: 12.5, color: "var(--muted)", lineHeight: 1.7 }}>
+              {tx(
+                "هش ۶۴ کاراکتری SHA-256 یا لینک مستقیم VirusTotal فایل را وارد کنید تا دکمهٔ ویروس‌چک روی کارت این نسخه فعال شود.",
+                "Paste the 64-character SHA-256 hash or VirusTotal file link to enable the Virus Check button on this release.",
+              )}
+            </span>
+            <label className={s.field}>
+              <span className={s.label}>{tx("ویندوز (SHA-256 یا لینک VirusTotal)", "Windows (SHA-256 or VirusTotal URL)")}</span>
+              <input
+                dir="ltr"
+                className={`${s.input} mono`}
+                style={{ fontSize: 12 }}
+                maxLength={256}
+                value={vtWin}
+                placeholder="https://www.virustotal.com/gui/file/..."
+                onChange={(e) => {
+                  setVtWin(extractSha256(e.target.value));
+                  setVtErr("");
+                }}
+              />
+            </label>
+            <label className={s.field}>
+              <span className={s.label}>{tx("لینوکس (اختیاری)", "Linux (optional)")}</span>
+              <input
+                dir="ltr"
+                className={`${s.input} mono`}
+                style={{ fontSize: 12 }}
+                maxLength={256}
+                value={vtLin}
+                placeholder="https://www.virustotal.com/gui/file/..."
+                onChange={(e) => {
+                  setVtLin(extractSha256(e.target.value));
+                  setVtErr("");
+                }}
+              />
+            </label>
+            {vtErr && <div className={st.err}>{vtErr}</div>}
+          </div>
         </Modal>
       )}
     </div>

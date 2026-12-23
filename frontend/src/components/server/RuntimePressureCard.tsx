@@ -129,7 +129,6 @@ export function RuntimePressureCard({ auto }: { auto: boolean }) {
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 10 }}>
           <Tip content={runtimeTip("host_cpu", isEn)} block>
             <div
-              title={runtimeTip("host_cpu", isEn)}
               style={{
                 padding: "11px 13px",
                 borderRadius: 11,
@@ -173,7 +172,6 @@ export function RuntimePressureCard({ auto }: { auto: boolean }) {
 
           <Tip content={runtimeTip("host_ram", isEn)} block>
             <div
-              title={runtimeTip("host_ram", isEn)}
               style={{
                 padding: "11px 13px",
                 borderRadius: 11,
@@ -209,7 +207,6 @@ export function RuntimePressureCard({ auto }: { auto: boolean }) {
 
           <Tip content={runtimeTip("host_disk", isEn)} block>
             <div
-              title={runtimeTip("host_disk", isEn)}
               style={{
                 padding: "11px 13px",
                 borderRadius: 11,
@@ -258,7 +255,7 @@ export function RuntimePressureCard({ auto }: { auto: boolean }) {
           {tel ? (
             <>
               <Tip content={runtimeTip("tel_hit", isEn)}>
-                <div style={{ display: "flex", alignItems: "baseline", gap: 8, cursor: "help" }} title={runtimeTip("tel_hit", isEn)}>
+                <div style={{ display: "flex", alignItems: "baseline", gap: 8, cursor: "help" }}>
                   <span style={{ fontSize: 22, fontWeight: 800, color: "var(--accent-strong)" }}>{pctText(tel.hit_rate_pct, 1)}</span>
                   <span style={{ fontSize: 11.5, color: "var(--muted)" }}>{tx("نرخ پاسخ از RAM (بدون SQL)", "RAM Hit Rate (0 SQL)")}</span>
                 </div>
@@ -266,22 +263,22 @@ export function RuntimePressureCard({ auto }: { auto: boolean }) {
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "4px 10px", fontSize: 11.5, color: "var(--muted)" }}>
                 <span>{tx("دستگاه در کش:", "Cached:")} <b style={{ color: "var(--text)" }}>{fmt(tel.entries)}</b></span>
                 <Tip content={runtimeTip("tel_rpm", isEn)}>
-                  <span style={{ cursor: "help" }} title={runtimeTip("tel_rpm", isEn)}>
+                  <span style={{ cursor: "help" }}>
                     {tx("درخواست/دقیقه:", "Req/min:")} <b style={{ color: "var(--text)" }}>{fmt(tel.rpm)}</b>
                   </span>
                 </Tip>
                 <Tip content={runtimeTip("tel_legacy", isEn)}>
-                  <span style={{ cursor: "help" }} title={runtimeTip("tel_legacy", isEn)}>
+                  <span style={{ cursor: "help" }}>
                     {tx("قدیمی (< 1.5.5):", "Legacy:")} <b style={{ color: "var(--warn-text)" }}>{fmt(tel.legacy_entries)}</b>
                   </span>
                 </Tip>
                 <Tip content={runtimeTip("tel_new", isEn)}>
-                  <span style={{ cursor: "help" }} title={runtimeTip("tel_new", isEn)}>
+                  <span style={{ cursor: "help" }}>
                     {tx("جدید (1.5.5+):", "New:")} <b style={{ color: "var(--accent-strong)" }}>{fmt(tel.new_entries)}</b>
                   </span>
                 </Tip>
                 <Tip content={runtimeTip("tel_audit_drop", isEn)}>
-                  <span style={{ cursor: "help" }} title={runtimeTip("tel_audit_drop", isEn)}>
+                  <span style={{ cursor: "help" }}>
                     {tx("Audit ردشده:", "Dropped audit:")} <b style={{ color: "var(--text)" }}>{fmt(tel.audit_dropped)}</b>
                   </span>
                 </Tip>
@@ -306,7 +303,7 @@ export function RuntimePressureCard({ auto }: { auto: boolean }) {
           {db ? (
             <>
               <Tip content={runtimeTip("pg_cache", isEn)}>
-                <div style={{ display: "flex", alignItems: "baseline", gap: 8, cursor: "help" }} title={runtimeTip("pg_cache", isEn)}>
+                <div style={{ display: "flex", alignItems: "baseline", gap: 8, cursor: "help" }}>
                   <span style={{ fontSize: 22, fontWeight: 800, color: db.cache_hit_pct >= 95 ? "var(--accent-strong)" : "var(--warn-text)" }}>
                     {pctText(db.cache_hit_pct, 1)}
                   </span>
@@ -316,13 +313,13 @@ export function RuntimePressureCard({ auto }: { auto: boolean }) {
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "4px 10px", fontSize: 11.5, color: "var(--muted)" }}>
                 <span>{tx("اتصال فعال:", "Active:")} <b style={{ color: "var(--text)" }}>{fmt(db.active)}</b></span>
                 <Tip content={runtimeTip("pg_waiting", isEn)}>
-                  <span style={{ cursor: "help" }} title={runtimeTip("pg_waiting", isEn)}>
+                  <span style={{ cursor: "help" }}>
                     {tx("در صف / قفل:", "Waiting:")} <b style={{ color: db.waiting > 2 ? "var(--danger)" : "var(--text)" }}>{fmt(db.waiting)}</b>
                   </span>
                 </Tip>
                 <span>{tx("کل اتصال‌ها:", "Total conns:")} <b style={{ color: "var(--text)" }}>{fmt(db.total_conns)} / {fmt(db.max_conns)}</b></span>
                 <Tip content={runtimeTip("pg_slowest", isEn)}>
-                  <span style={{ cursor: "help" }} title={runtimeTip("pg_slowest", isEn)}>
+                  <span style={{ cursor: "help" }}>
                     {tx("کندترین کوئری:", "Slowest:")} <b className="mono" style={{ color: db.slowest_sec >= 2 ? "var(--danger)" : "var(--text)" }}>{toFa(db.slowest_sec)}s</b>
                   </span>
                 </Tip>
@@ -425,7 +422,7 @@ export function RuntimePressureCard({ auto }: { auto: boolean }) {
                     </div>
                   );
                   return (
-                    <tr key={c.id || c.name} style={{ borderBottom: "1px solid var(--divider)" }} title={`${c.service} — ${info.desc}`}>
+                    <tr key={c.id || c.name} style={{ borderBottom: "1px solid var(--divider)" }}>
                       <td style={{ padding: "8px 10px" }}>
                         <Tip content={tooltipBody} side="top">
                           <div style={{ display: "flex", flexDirection: "column", cursor: "help" }}>

@@ -147,6 +147,10 @@ export default function ReleasesPage() {
           releases={releases}
           current={stats?.latest_stable ?? null}
           canDelete={user.perms.release === "edit"}
+          onUpdated={() => {
+            mutate();
+            flash(tx("هش ویروس‌چک ذخیره شد", "VirusTotal hash saved"));
+          }}
           onDeleted={(version) => {
             mutate((cur) => (cur ?? []).filter((r) => r.version !== version), { revalidate: true });
             mutateStats();

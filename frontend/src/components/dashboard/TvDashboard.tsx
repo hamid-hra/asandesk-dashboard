@@ -749,7 +749,7 @@ export function TvDashboard() {
             {/* ۱) نوار منابع خود سرور میزبان پنل + وضعیت کش RAM و دیتابیس */}
             <section className={s.hostStrip}>
               <Tip content={runtimeTip("host_cpu", isEn)} block>
-                <article className={`card ${s.hostKpi}`} title={runtimeTip("host_cpu", isEn)}>
+                <article className={`card ${s.hostKpi}`}>
                   <div className={s.kpiTop}>
                     <span>{tx("پردازنده سرور میزبان", "Host CPU & Load")}</span>
                     <span className="mono" style={{ fontSize: 10.5, color: "var(--muted)" }}>
@@ -796,7 +796,7 @@ export function TvDashboard() {
               </Tip>
 
               <Tip content={runtimeTip("host_ram", isEn)} block>
-                <article className={`card ${s.hostKpi}`} title={runtimeTip("host_ram", isEn)}>
+                <article className={`card ${s.hostKpi}`}>
                   <div className={s.kpiTop}>
                     <span>{tx("حافظه سرور میزبان (RAM)", "Host RAM")}</span>
                     <span className="mono" dir="ltr" style={{ fontSize: 10.5, color: "var(--muted)" }}>
@@ -822,7 +822,7 @@ export function TvDashboard() {
               </Tip>
 
               <Tip content={runtimeTip("host_disk", isEn)} block>
-                <article className={`card ${s.hostKpi}`} title={runtimeTip("host_disk", isEn)}>
+                <article className={`card ${s.hostKpi}`}>
                   <div className={s.kpiTop}>
                     <span>{tx("دیسک و آپتایم میزبان", "Host Disk & Uptime")}</span>
                     <span className="mono" dir="ltr" style={{ fontSize: 10.5, color: "var(--muted)" }}>
@@ -853,7 +853,7 @@ export function TvDashboard() {
               </Tip>
 
               <Tip content={runtimeTip("tel_cache", isEn)} block>
-                <article className={`card ${s.hostKpi}`} title={runtimeTip("tel_cache", isEn)}>
+                <article className={`card ${s.hostKpi}`}>
                   <div className={s.kpiTop}>
                     <span>{tx("کش RAM تله‌متری", "Telemetry RAM Cache")}</span>
                     <span style={{ fontSize: 10.5, fontWeight: 700, color: runtime?.telemetry_source === "isolated" ? "var(--accent-strong)" : "var(--warn)" }}>
@@ -878,7 +878,7 @@ export function TvDashboard() {
               </Tip>
 
               <Tip content={runtimeTip("pg_health", isEn)} block>
-                <article className={`card ${s.hostKpi}`} title={runtimeTip("pg_health", isEn)}>
+                <article className={`card ${s.hostKpi}`}>
                   <div className={s.kpiTop}>
                     <span>{tx("دیتابیس PostgreSQL", "PostgreSQL Health")}</span>
                     <span className="mono" dir="ltr" style={{ fontSize: 10.5, color: "var(--muted)" }}>
@@ -987,7 +987,7 @@ export function TvDashboard() {
                           </div>
                         );
                         return (
-                          <tr key={c.id || c.name} title={`${c.service} — ${info.desc}`}>
+                          <tr key={c.id || c.name}>
                             <td>
                               <Tip content={tipNode} side="top">
                                 <div className={s.rtSvcCell}>

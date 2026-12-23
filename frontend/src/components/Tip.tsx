@@ -8,6 +8,12 @@ import s from "./Tip.module.css";
 type Side = "left" | "right" | "top" | "bottom";
 
 /**
+ * هم‌زمان فقط یک تولتیپ در صفحه باز می‌ماند تا هنگام حرکت سریع موس یا بروزرسانی جدول‌ها
+ * دو تولتیپ روی هم نیفتند.
+ */
+let activeClose: (() => void) | null = null;
+
+/**
  * Tooltip («متن راهنما») that lives in <body>, so a scrolling sidebar or a card can not clip it.
  * Shows on hover and on keyboard focus; `content` can be text or a small panel (the status popover).
  */
@@ -34,14 +40,33 @@ export function Tip({
   const [open, setOpen] = useState(false);
   const hide = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const show = useCallback(() => {
-    if (hide.current) clearTimeout(hide.current);
-    setOpen(true);
+  const forceClose = useCallback(() => {
+    if (hide.current) {
+      clearTimeout(hide.current);
+      hide.current = null;
+    }
+    setOpen(false);
   }, []);
+
+  const show = useCallback(() => {
+    if (hide.current) {
+      clearTimeout(hide.current);
+      hide.current = null;
+    }
+    if (activeClose && activeClose !== forceClose) {
+      activeClose();
+    }
+    activeClose = forceClose;
+    setOpen(true);
+  }, [forceClose]);
+
   const close = useCallback(() => {
     if (hide.current) clearTimeout(hide.current);
-    hide.current = setTimeout(() => setOpen(false), interactive ? 120 : 0);
-  }, [interactive]);
+    hide.current = setTimeout(() => {
+      if (activeClose === forceClose) activeClose = null;
+      setOpen(false);
+    }, interactive ? 120 : 0);
+  }, [interactive, forceClose]);
 
   useLayoutEffect(() => {
     const a = anchor.current;
@@ -77,18 +102,30 @@ export function Tip({
 
   useEffect(() => {
     if (!open) return;
-    const off = () => setOpen(false);
+    const off = () => {
+      if (activeClose === forceClose) activeClose = null;
+      setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") off();
+    };
     window.addEventListener("scroll", off, true);
     window.addEventListener("resize", off);
+    window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("scroll", off, true);
       window.removeEventListener("resize", off);
+      window.removeEventListener("keydown", onKey);
     };
-  }, [open]);
+  }, [open, forceClose]);
 
-  useEffect(() => () => {
-    if (hide.current) clearTimeout(hide.current);
-  }, []);
+  useEffect(
+    () => () => {
+      if (hide.current) clearTimeout(hide.current);
+      if (activeClose === forceClose) activeClose = null;
+    },
+    [forceClose],
+  );
 
   return (
     <span

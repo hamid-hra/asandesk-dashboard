@@ -10,6 +10,7 @@ import { useToast } from "@/lib/toast";
 import type { Release } from "@/lib/types";
 
 import s from "./releases.module.css";
+import { extractSha256, isValidSha256, virusTotalUrl } from "./virustotal";
 
 function Switch({ on, onToggle, title, hint, disabled }: { on: boolean; onToggle: () => void; title: string; hint: string; disabled?: boolean }) {
   return (
@@ -25,7 +26,6 @@ function Switch({ on, onToggle, title, hint, disabled }: { on: boolean; onToggle
   );
 }
 
-const SHA256_RE = /^[0-9a-f]{64}$/i;
 const POS_INT_RE = /^[1-9]\d*$/;
 
 interface UpdateKeyInfo {
@@ -86,11 +86,11 @@ function Editor({ release, onSaved }: { release: Release; onSaved: () => void })
     if (minVersion.trim() && !/^\d+\.\d+\.\d+(\.\d+)?$/.test(minVersion.trim())) {
       return setError(tx("حداقل نسخه مجاز باید سه یا چهاربخشی عددی باشد (مثال: 1.5.5).", "Minimum version must be a 3- or 4-part numeric version (e.g. 1.5.5)."));
     }
-    if (sha256Windows.trim() && !SHA256_RE.test(sha256Windows.trim())) {
-      return setError(tx("هش SHA-256 ویندوز باید دقیقاً ۶۴ کاراکتر هگزادسیمال (0-9 و a-f) باشد.", "Windows SHA-256 hash must be exactly 64 hex characters (0-9, a-f)."));
+    if (sha256Windows.trim() && !isValidSha256(sha256Windows)) {
+      return setError(tx("هش SHA-256 ویندوز باید ۶۴ کاراکتر هگزادسیمال یا لینک معتبر VirusTotal باشد.", "Windows SHA-256 must be 64 hex characters or a valid VirusTotal URL."));
     }
-    if (sha256Linux.trim() && !SHA256_RE.test(sha256Linux.trim())) {
-      return setError(tx("هش SHA-256 لینوکس باید دقیقاً ۶۴ کاراکتر هگزادسیمال (0-9 و a-f) باشد.", "Linux SHA-256 hash must be exactly 64 hex characters (0-9, a-f)."));
+    if (sha256Linux.trim() && !isValidSha256(sha256Linux)) {
+      return setError(tx("هش SHA-256 لینوکس باید ۶۴ کاراکتر هگزادسیمال یا لینک معتبر VirusTotal باشد.", "Linux SHA-256 must be 64 hex characters or a valid VirusTotal URL."));
     }
     if (sizeWindows.trim() && !POS_INT_RE.test(sizeWindows.trim())) {
       return setError(tx("حجم فایل ویندوز باید عدد صحیح مثبت (بایت) باشد.", "Windows file size must be a positive integer (bytes)."));
@@ -114,8 +114,8 @@ function Editor({ release, onSaved }: { release: Release; onSaved: () => void })
           enabled,
           bale_url: baleUrl.trim(),
           bale_id: baleId.trim(),
-          sha256_windows: sha256Windows.trim().toLowerCase(),
-          sha256_linux: sha256Linux.trim().toLowerCase(),
+          sha256_windows: extractSha256(sha256Windows),
+          sha256_linux: extractSha256(sha256Linux),
           size_windows: sizeWindows.trim() ? Number(sizeWindows.trim()) : null,
           size_linux: sizeLinux.trim() ? Number(sizeLinux.trim()) : null,
         },
@@ -200,16 +200,23 @@ function Editor({ release, onSaved }: { release: Release; onSaved: () => void })
       </div>
       <div className={s.two}>
         <label className={s.field}>
-          <span className={s.label}>{tx("SHA-256 ویندوز", "Windows SHA-256")}</span>
+          <span className={s.label} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+            <span>{tx("SHA-256 / ویروس‌چک ویندوز", "Windows SHA-256 / VirusTotal")}</span>
+            {isValidSha256(effectiveShaWin) && (
+              <a className={s.vtInline} href={virusTotalUrl(effectiveShaWin)} target="_blank" rel="noopener noreferrer">
+                {tx("بررسی در VirusTotal ↗", "Check on VirusTotal ↗")}
+              </a>
+            )}
+          </span>
           <input
             dir="ltr"
             className={`${s.input} mono`}
             style={{ fontSize: 12 }}
             value={sha256Windows}
-            maxLength={64}
+            maxLength={256}
             disabled={!canEdit}
-            placeholder={winAsset?.sha256 ? tx(`خودکار از فایل: ${winAsset.sha256.slice(0, 16)}…`, `Auto from file: ${winAsset.sha256.slice(0, 16)}…`) : tx("۶۴ کاراکتر هگزادسیمال (اختیاری)", "64 hex characters (optional)")}
-            onChange={(e) => setSha256Windows(e.target.value)}
+            placeholder={winAsset?.sha256 ? tx(`خودکار از فایل: ${winAsset.sha256.slice(0, 16)}…`, `Auto from file: ${winAsset.sha256.slice(0, 16)}…`) : tx("هش SHA-256 یا لینک VirusTotal (اختیاری)", "SHA-256 hash or VirusTotal URL (optional)")}
+            onChange={(e) => setSha256Windows(extractSha256(e.target.value))}
           />
         </label>
         <label className={s.field}>
@@ -227,16 +234,23 @@ function Editor({ release, onSaved }: { release: Release; onSaved: () => void })
       </div>
       <div className={s.two}>
         <label className={s.field}>
-          <span className={s.label}>{tx("SHA-256 لینوکس", "Linux SHA-256")}</span>
+          <span className={s.label} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+            <span>{tx("SHA-256 / ویروس‌چک لینوکس", "Linux SHA-256 / VirusTotal")}</span>
+            {isValidSha256(effectiveShaLin) && (
+              <a className={s.vtInline} href={virusTotalUrl(effectiveShaLin)} target="_blank" rel="noopener noreferrer">
+                {tx("بررسی در VirusTotal ↗", "Check on VirusTotal ↗")}
+              </a>
+            )}
+          </span>
           <input
             dir="ltr"
             className={`${s.input} mono`}
             style={{ fontSize: 12 }}
             value={sha256Linux}
-            maxLength={64}
+            maxLength={256}
             disabled={!canEdit}
-            placeholder={linAsset?.sha256 ? tx(`خودکار از فایل: ${linAsset.sha256.slice(0, 16)}…`, `Auto from file: ${linAsset.sha256.slice(0, 16)}…`) : tx("۶۴ کاراکتر هگزادسیمال (اختیاری)", "64 hex characters (optional)")}
-            onChange={(e) => setSha256Linux(e.target.value)}
+            placeholder={linAsset?.sha256 ? tx(`خودکار از فایل: ${linAsset.sha256.slice(0, 16)}…`, `Auto from file: ${linAsset.sha256.slice(0, 16)}…`) : tx("هش SHA-256 یا لینک VirusTotal (اختیاری)", "SHA-256 hash or VirusTotal URL (optional)")}
+            onChange={(e) => setSha256Linux(extractSha256(e.target.value))}
           />
         </label>
         <label className={s.field}>

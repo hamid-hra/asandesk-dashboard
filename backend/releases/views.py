@@ -124,15 +124,47 @@ class ReleaseListView(APIView):
                     size_linux=d["size_linux"],
                     created_by=request.user,
                 )
+                auto_updates: list[str] = []
                 for platform, f in d["files_by_platform"].items():
+                    h = file_sha256(f)
                     ReleaseAsset.objects.create(
-                        release=release, platform=platform, file=f, size=f.size, sha256=file_sha256(f)
+                        release=release, platform=platform, file=f, size=f.size, sha256=h
                     )
+                    if platform == "Windows":
+                        if not release.sha256_windows and h:
+                            release.sha256_windows = h
+                            auto_updates.append("sha256_windows")
+                        if not release.size_windows and f.size:
+                            release.size_windows = f.size
+                            auto_updates.append("size_windows")
+                    elif platform == "Linux":
+                        if not release.sha256_linux and h:
+                            release.sha256_linux = h
+                            auto_updates.append("sha256_linux")
+                        if not release.size_linux and f.size:
+                            release.size_linux = f.size
+                            auto_updates.append("size_linux")
                 for platform, f in downloaded.items():
                     ReleaseAsset.objects.create(
                         release=release, platform=platform, file=f, size=f.size, sha256=f.sha256,
                         source_url=d["links"][platform],
                     )
+                    if platform == "Windows":
+                        if not release.sha256_windows and f.sha256:
+                            release.sha256_windows = f.sha256
+                            auto_updates.append("sha256_windows")
+                        if not release.size_windows and f.size:
+                            release.size_windows = f.size
+                            auto_updates.append("size_windows")
+                    elif platform == "Linux":
+                        if not release.sha256_linux and f.sha256:
+                            release.sha256_linux = f.sha256
+                            auto_updates.append("sha256_linux")
+                        if not release.size_linux and f.size:
+                            release.size_linux = f.size
+                            auto_updates.append("size_linux")
+                if auto_updates:
+                    release.save(update_fields=list(dict.fromkeys(auto_updates)))
         finally:
             for f in downloaded.values():
                 f.close()

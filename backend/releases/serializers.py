@@ -1,4 +1,5 @@
 import os
+import re
 
 from django.conf import settings
 from rest_framework import serializers
@@ -6,6 +7,8 @@ from rest_framework import serializers
 from .links import is_trusted_support_url, is_trusted_url
 from .models import DEFAULT_BALE_URL, PLATFORM_EXTENSIONS, SHA256_RE, VERSION_RE, Channel, Platform, Release, ReleaseAsset
 from .services import parse_jalali, to_jalali, update_warnings
+
+VT_FILE_RE = re.compile(r"virustotal\.com/(?:gui/)?file/([0-9a-f]{64})(?:[/?#]|$)", re.IGNORECASE)
 
 
 class AssetSerializer(serializers.ModelSerializer):
@@ -83,10 +86,16 @@ def clean_why_update(v: str) -> str:
 
 
 def clean_sha256(v: str) -> str:
-    v = v.strip().lower()
-    if v and not SHA256_RE.fullmatch(v):
-        raise serializers.ValidationError("SHA-256 باید دقیقاً ۶۴ کاراکتر هگزادسیمال (0-9 و a-f) باشد.")
-    return v
+    v = (v or "").strip()
+    if not v:
+        return ""
+    m = VT_FILE_RE.search(v)
+    if m:
+        return m.group(1).lower()
+    v_low = v.lower()
+    if not SHA256_RE.fullmatch(v_low):
+        raise serializers.ValidationError("SHA-256 باید دقیقاً ۶۴ کاراکتر هگزادسیمال (0-9 و a-f) یا لینک معتبر VirusTotal باشد.")
+    return v_low
 
 
 class ReleaseUpdateSerializer(serializers.Serializer):
@@ -103,8 +112,8 @@ class ReleaseUpdateSerializer(serializers.Serializer):
     notes = serializers.CharField(required=False)
     bale_url = serializers.CharField(max_length=200, allow_blank=True, required=False)
     bale_id = serializers.CharField(max_length=64, allow_blank=True, required=False)
-    sha256_windows = serializers.CharField(max_length=64, allow_blank=True, required=False)
-    sha256_linux = serializers.CharField(max_length=64, allow_blank=True, required=False)
+    sha256_windows = serializers.CharField(max_length=256, allow_blank=True, required=False)
+    sha256_linux = serializers.CharField(max_length=256, allow_blank=True, required=False)
     size_windows = serializers.IntegerField(min_value=1, max_value=2**63 - 1, required=False, allow_null=True)
     size_linux = serializers.IntegerField(min_value=1, max_value=2**63 - 1, required=False, allow_null=True)
 
@@ -166,8 +175,8 @@ class ReleaseCreateSerializer(serializers.Serializer):
     enabled = serializers.BooleanField(default=True)
     bale_url = serializers.CharField(max_length=200, allow_blank=True, required=False, default=DEFAULT_BALE_URL)
     bale_id = serializers.CharField(max_length=64, allow_blank=True, required=False, default="")
-    sha256_windows = serializers.CharField(max_length=64, allow_blank=True, required=False, default="")
-    sha256_linux = serializers.CharField(max_length=64, allow_blank=True, required=False, default="")
+    sha256_windows = serializers.CharField(max_length=256, allow_blank=True, required=False, default="")
+    sha256_linux = serializers.CharField(max_length=256, allow_blank=True, required=False, default="")
     size_windows = serializers.IntegerField(min_value=1, max_value=2**63 - 1, required=False, allow_null=True, default=None)
     size_linux = serializers.IntegerField(min_value=1, max_value=2**63 - 1, required=False, allow_null=True, default=None)
     # {"Windows": "https://…/AsanDesk-1.4.9.4-x86_64-install.exe"}؛ داشبورد فایل را از لینک می‌گیرد
