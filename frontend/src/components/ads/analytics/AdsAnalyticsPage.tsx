@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import useSWR from "swr";
 
+import { Tip } from "@/components/Tip";
 import { fetcher } from "@/lib/api";
 import { deltaText, fmt, pctText, toFa } from "@/lib/fa";
 import { useLang } from "@/lib/i18n";
@@ -205,6 +206,38 @@ export function AdsAnalyticsPage({ initialScope }: { initialScope: AnalyticsScop
   const dismissInfo = dismissLabels[report.kpi.dismissSeverity];
   const ctrDiff = report.kpi.ctrDeltaVsAvg;
   const effectiveStatus = report.status;
+  const antiFraud = report.kpi.antiFraud;
+  const antiFraudTip = (
+    <div style={{ maxWidth: 290, lineHeight: 1.65 }}>
+      <div style={{ fontWeight: 700, marginBottom: 4 }}>
+        {tx("سیستم ضدتقلب تبلیغات فعال است", "Ads Anti-Fraud Shield Active")}
+      </div>
+      <div style={{ fontSize: 11.5, opacity: 0.92, marginBottom: 6 }}>
+        {tx(
+          "کلیک تکراری (۲۴ ساعته)، نمایش تکراری یا تب‌های متعدد (۳۰ دقیقه)، ربات‌ها، کلیک اسکریپتی و توکن نامعتبر به‌صورت خودکار مسدود و از آمار واقعی حذف می‌شوند.",
+          "Duplicate clicks (24h), multi-tab/repeat impressions (30m), bots, synthetic clicks, IP bursts, and forged tokens are automatically filtered out.",
+        )}
+      </div>
+      {antiFraud && antiFraud.blockedTotal > 0 ? (
+        <div style={{ fontSize: 11.5, borderTop: "1px solid var(--border)", paddingTop: 6, display: "flex", flexDirection: "column", gap: 3 }}>
+          <div>
+            {tx("کلیک‌های مسدودشده:", "Blocked clicks:")} <b>{fmt(antiFraud.blockedClicks)}</b> ·{" "}
+            {tx("نمایش‌های مسدودشده:", "Blocked impressions:")} <b>{fmt(antiFraud.blockedImpressions)}</b>
+          </div>
+          {antiFraud.reasons.slice(0, 4).map((r) => (
+            <div key={r.key} style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
+              <span>{r.label}</span>
+              <b>{fmt(r.count)}</b>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div style={{ fontSize: 11.5, opacity: 0.8 }}>
+          {tx("در این بازه هیچ رویداد مشکوک یا تکراری ثبت نشده است.", "No suspicious or duplicate events detected in this range.")}
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <div className={s.page}>
@@ -235,6 +268,20 @@ export function AdsAnalyticsPage({ initialScope }: { initialScope: AnalyticsScop
                 <span className={s.statusDot} />
                 {effectiveStatus === "active" ? tx("فعال", "Active") : tx("غیرفعال", "Inactive")}
               </span>
+
+              <Tip content={antiFraudTip} side="bottom">
+                <span className={`${s.statusPill} ${s.badgeShield}`} style={{ cursor: "help" }}>
+                  <WebIcon name="shield" size={13} />
+                  <span>
+                    {antiFraud && antiFraud.blockedTotal > 0
+                      ? tx(
+                          `ضدتقلب فعال · ${fmt(antiFraud.blockedTotal)} مسدودشد`,
+                          `Anti-Fraud · ${fmt(antiFraud.blockedTotal)} blocked`,
+                        )
+                      : tx("ضدتقلب فعال", "Anti-Fraud Active")}
+                  </span>
+                </span>
+              </Tip>
 
               {report.slotMeta && (
                 <Link href={report.slotMeta.editHref} className={s.editQuickBtn}>

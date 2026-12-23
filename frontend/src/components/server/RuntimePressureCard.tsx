@@ -4,66 +4,18 @@ import Link from "next/link";
 import useSWR from "swr";
 
 import { Icon } from "@/components/Icon";
+import { InfoTip, Tip } from "@/components/Tip";
 import { I } from "@/components/settings/ui";
 import { fetcher } from "@/lib/api";
 import { fmt, pctText, toFa } from "@/lib/fa";
 import { useLang } from "@/lib/i18n";
 
-interface ContainerStat {
-  id: string;
-  name: string;
-  service: string;
-  cpu_pct: number;
-  mem_pct: number;
-  mem_used: string;
-  mem_limit: string;
-  net_io: string;
-  block_io: string;
-  pids: number;
-}
-
-interface TelemetryCacheStats {
-  entries: number;
-  max_entries: number;
-  legacy_entries: number;
-  new_entries: number;
-  est_ram_mb: number;
-  hb_total: number;
-  hb_ram_hits: number;
-  hb_db_hits: number;
-  hit_rate_pct: number;
-  audit_dropped: number;
-  audit_saved: number;
-  sysinfo_saved: number;
-  rpm: number;
-  min_full_version: string;
-  drop_old_audit: boolean;
-  uptime_seconds: number;
-}
-
-interface PgLiveStats {
-  active: number;
-  idle: number;
-  waiting: number;
-  total_conns: number;
-  max_conns: number;
-  cache_hit_pct: number;
-  db_size_mb: number;
-  slowest_sec: number;
-}
-
-interface RuntimePressureData {
-  ts: string;
-  control_online: boolean;
-  control_error: string;
-  telemetry_mode: string;
-  telemetry_source: string;
-  telemetry: TelemetryCacheStats;
-  db: PgLiveStats;
-  containers: ContainerStat[];
-  warnings_fa: string[];
-  warnings_en: string[];
-}
+import {
+  type RuntimePressureData,
+  describeService,
+  formatUptimeShort,
+  runtimeTip,
+} from "./runtimeMeta";
 
 function cpuTone(cpu: number): string {
   if (cpu >= 150) return "var(--danger)";
@@ -79,6 +31,7 @@ export function RuntimePressureCard({ auto }: { auto: boolean }) {
   });
 
   const warnings = isEn ? (data?.warnings_en ?? []) : (data?.warnings_fa ?? []);
+  const host = data?.host;
   const tel = data?.telemetry;
   const db = data?.db;
   const containers = data?.containers ?? [];
@@ -103,8 +56,8 @@ export function RuntimePressureCard({ auto }: { auto: boolean }) {
           </h3>
           <span style={{ fontSize: 12, color: "var(--muted)" }}>
             {tx(
-              "نمای لحظه‌ای مصرف کانتینرها (معادل docker stats)، وضعیت کش RAM تله‌متری و صف اتصال‌های دیتابیس",
-              "Real-time container load (docker stats), telemetry RAM cache metrics, and PostgreSQL connection health",
+              "نمای لحظه‌ای منابع سرور میزبان، مصرف کانتینرها (معادل docker stats)، کش RAM تله‌متری و صف دیتابیس — روی هر مورد بروید تا توضیح آن نمایش داده شود",
+              "Real-time host resources, container load (docker stats), telemetry RAM cache, and PostgreSQL health — hover any item for details",
             )}
           </span>
         </div>
@@ -171,27 +124,167 @@ export function RuntimePressureCard({ auto }: { auto: boolean }) {
         </div>
       )}
 
-      {/* ۳ کارت خلاصه: کش RAM تله‌متری، وضعیت PostgreSQL، و مسیر ایزوله‌سازی */}
+      {/* نوار منابع خود سرور میزبان */}
+      {host && (
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 10 }}>
+          <Tip content={runtimeTip("host_cpu", isEn)} block>
+            <div
+              title={runtimeTip("host_cpu", isEn)}
+              style={{
+                padding: "11px 13px",
+                borderRadius: 11,
+                background: "var(--subtle)",
+                border: "1px solid var(--border)",
+                display: "flex",
+                flexDirection: "column",
+                gap: 6,
+              }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12 }}>
+                <b style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                  {tx("پردازنده سرور میزبان", "Host CPU & Load")}
+                </b>
+                <span className="mono" style={{ fontSize: 11, color: "var(--muted)" }}>
+                  {toFa(host.cpu_cores)} {tx("هسته", "cores")}
+                </span>
+              </div>
+              <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8 }}>
+                <span style={{ fontSize: 19, fontWeight: 800, color: host.cpu_util_pct >= 80 ? "var(--danger)" : host.cpu_util_pct >= 55 ? "var(--warn)" : "var(--accent-strong)" }}>
+                  {pctText(host.cpu_util_pct, 1)}
+                </span>
+                <span className="mono" dir="ltr" style={{ fontSize: 11, color: "var(--muted)" }}>
+                  Load {toFa(host.load_1.toFixed(2))} / {toFa(host.load_5.toFixed(2))}
+                </span>
+              </div>
+              <div style={{ fontSize: 11, color: "var(--muted)", display: "flex", justifyContent: "space-between", gap: 6 }}>
+                <span>
+                  {host.top_service
+                    ? tx(`بیشترین بار: ${host.top_service}`, `Top load: ${host.top_service}`)
+                    : tx("پایدار", "Steady")}
+                </span>
+                {host.top_service && (
+                  <b className="mono" dir="ltr" style={{ color: cpuTone(host.top_service_cpu) }}>
+                    {toFa(host.top_service_cpu.toFixed(1))}%
+                  </b>
+                )}
+              </div>
+            </div>
+          </Tip>
+
+          <Tip content={runtimeTip("host_ram", isEn)} block>
+            <div
+              title={runtimeTip("host_ram", isEn)}
+              style={{
+                padding: "11px 13px",
+                borderRadius: 11,
+                background: "var(--subtle)",
+                border: "1px solid var(--border)",
+                display: "flex",
+                flexDirection: "column",
+                gap: 6,
+              }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12 }}>
+                <b>{tx("حافظه سرور میزبان (RAM)", "Host Memory (RAM)")}</b>
+                <span className="mono" dir="ltr" style={{ fontSize: 11, color: "var(--muted)" }}>
+                  {toFa(host.mem_total_gb.toFixed(1))} GB
+                </span>
+              </div>
+              <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8 }}>
+                <span style={{ fontSize: 19, fontWeight: 800, color: "#38BDF8" }}>
+                  {pctText(host.mem_pct, 1)}
+                </span>
+                <span className="mono" dir="ltr" style={{ fontSize: 11, color: "var(--muted)" }}>
+                  {toFa(host.mem_used_gb.toFixed(1))} / {toFa(host.mem_total_gb.toFixed(1))} GB
+                </span>
+              </div>
+              <div style={{ fontSize: 11, color: "var(--muted)" }}>
+                {tx("آزاد و قابل‌استفاده:", "Available:")}{" "}
+                <b className="mono" dir="ltr" style={{ color: "var(--text)" }}>
+                  {toFa(host.mem_avail_gb.toFixed(1))} GB
+                </b>
+              </div>
+            </div>
+          </Tip>
+
+          <Tip content={runtimeTip("host_disk", isEn)} block>
+            <div
+              title={runtimeTip("host_disk", isEn)}
+              style={{
+                padding: "11px 13px",
+                borderRadius: 11,
+                background: "var(--subtle)",
+                border: "1px solid var(--border)",
+                display: "flex",
+                flexDirection: "column",
+                gap: 6,
+              }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12 }}>
+                <b>{tx("دیسک و آپتایم میزبان", "Host Disk & Uptime")}</b>
+                <span className="mono" dir="ltr" style={{ fontSize: 11, color: "var(--muted)" }}>
+                  {toFa(host.disk_total_gb.toFixed(0))} GB
+                </span>
+              </div>
+              <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8 }}>
+                <span style={{ fontSize: 19, fontWeight: 800, color: host.disk_pct >= 85 ? "var(--danger)" : "#F59E0B" }}>
+                  {pctText(host.disk_pct, 1)}
+                </span>
+                <span className="mono" dir="ltr" style={{ fontSize: 11, color: "var(--muted)" }}>
+                  {toFa(host.disk_used_gb.toFixed(1))} / {toFa(host.disk_total_gb.toFixed(0))} GB
+                </span>
+              </div>
+              <div style={{ fontSize: 11, color: "var(--muted)" }}>
+                {tx("آپتایم سرور:", "Uptime:")}{" "}
+                <b style={{ color: "var(--text)" }}>{toFa(formatUptimeShort(host.uptime_seconds, isEn))}</b>
+              </div>
+            </div>
+          </Tip>
+        </div>
+      )}
+
+      {/* ۳ کارت خلاصه: کش RAM تله‌متری، وضعیت PostgreSQL، و گزارش‌گیری نسخه‌های جدید */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: 12 }}>
         <div style={{ padding: 14, borderRadius: 12, background: "var(--subtle)", border: "1px solid var(--border)", display: "flex", flexDirection: "column", gap: 8 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12.5 }}>
-            <b>{tx("کش RAM تله‌متری", "Telemetry RAM Cache")}</b>
+            <b style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+              {tx("کش RAM تله‌متری", "Telemetry RAM Cache")}
+              <InfoTip text={runtimeTip("tel_cache", isEn)} />
+            </b>
             <span className="mono" style={{ fontSize: 11, color: data?.telemetry_source === "isolated" ? "var(--accent-strong)" : "var(--warn-text)" }}>
               {data?.telemetry_source === "isolated" ? tx("ایزوله", "Isolated") : tx("پنل اصلی", "Main Backend")}
             </span>
           </div>
           {tel ? (
             <>
-              <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
-                <span style={{ fontSize: 22, fontWeight: 800, color: "var(--accent-strong)" }}>{pctText(tel.hit_rate_pct, 1)}</span>
-                <span style={{ fontSize: 11.5, color: "var(--muted)" }}>{tx("نرخ پاسخ از RAM (بدون SQL)", "RAM Hit Rate (0 SQL)")}</span>
-              </div>
+              <Tip content={runtimeTip("tel_hit", isEn)}>
+                <div style={{ display: "flex", alignItems: "baseline", gap: 8, cursor: "help" }} title={runtimeTip("tel_hit", isEn)}>
+                  <span style={{ fontSize: 22, fontWeight: 800, color: "var(--accent-strong)" }}>{pctText(tel.hit_rate_pct, 1)}</span>
+                  <span style={{ fontSize: 11.5, color: "var(--muted)" }}>{tx("نرخ پاسخ از RAM (بدون SQL)", "RAM Hit Rate (0 SQL)")}</span>
+                </div>
+              </Tip>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "4px 10px", fontSize: 11.5, color: "var(--muted)" }}>
                 <span>{tx("دستگاه در کش:", "Cached:")} <b style={{ color: "var(--text)" }}>{fmt(tel.entries)}</b></span>
-                <span>{tx("درخواست/دقیقه:", "Req/min:")} <b style={{ color: "var(--text)" }}>{fmt(tel.rpm)}</b></span>
-                <span>{tx("قدیمی (< 1.5.5):", "Legacy:")} <b style={{ color: "var(--warn-text)" }}>{fmt(tel.legacy_entries)}</b></span>
-                <span>{tx("جدید (1.5.5+):", "New:")} <b style={{ color: "var(--accent-strong)" }}>{fmt(tel.new_entries)}</b></span>
-                <span>{tx("Audit ردشده:", "Dropped audit:")} <b style={{ color: "var(--text)" }}>{fmt(tel.audit_dropped)}</b></span>
+                <Tip content={runtimeTip("tel_rpm", isEn)}>
+                  <span style={{ cursor: "help" }} title={runtimeTip("tel_rpm", isEn)}>
+                    {tx("درخواست/دقیقه:", "Req/min:")} <b style={{ color: "var(--text)" }}>{fmt(tel.rpm)}</b>
+                  </span>
+                </Tip>
+                <Tip content={runtimeTip("tel_legacy", isEn)}>
+                  <span style={{ cursor: "help" }} title={runtimeTip("tel_legacy", isEn)}>
+                    {tx("قدیمی (< 1.5.5):", "Legacy:")} <b style={{ color: "var(--warn-text)" }}>{fmt(tel.legacy_entries)}</b>
+                  </span>
+                </Tip>
+                <Tip content={runtimeTip("tel_new", isEn)}>
+                  <span style={{ cursor: "help" }} title={runtimeTip("tel_new", isEn)}>
+                    {tx("جدید (1.5.5+):", "New:")} <b style={{ color: "var(--accent-strong)" }}>{fmt(tel.new_entries)}</b>
+                  </span>
+                </Tip>
+                <Tip content={runtimeTip("tel_audit_drop", isEn)}>
+                  <span style={{ cursor: "help" }} title={runtimeTip("tel_audit_drop", isEn)}>
+                    {tx("Audit ردشده:", "Dropped audit:")} <b style={{ color: "var(--text)" }}>{fmt(tel.audit_dropped)}</b>
+                  </span>
+                </Tip>
                 <span>{tx("رم کش:", "Cache RAM:")} <b className="mono" style={{ color: "var(--text)" }}>{toFa(tel.est_ram_mb)} MB</b></span>
               </div>
             </>
@@ -202,24 +295,37 @@ export function RuntimePressureCard({ auto }: { auto: boolean }) {
 
         <div style={{ padding: 14, borderRadius: 12, background: "var(--subtle)", border: "1px solid var(--border)", display: "flex", flexDirection: "column", gap: 8 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12.5 }}>
-            <b>{tx("سلامت و صف دیتابیس (PostgreSQL)", "PostgreSQL Health & Queue")}</b>
+            <b style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+              {tx("سلامت و صف دیتابیس (PostgreSQL)", "PostgreSQL Health & Queue")}
+              <InfoTip text={runtimeTip("pg_health", isEn)} />
+            </b>
             <span className="mono" style={{ fontSize: 11, color: "var(--muted)" }}>
               {db ? `${toFa(db.db_size_mb)} MB` : "—"}
             </span>
           </div>
           {db ? (
             <>
-              <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
-                <span style={{ fontSize: 22, fontWeight: 800, color: db.cache_hit_pct >= 95 ? "var(--accent-strong)" : "var(--warn-text)" }}>
-                  {pctText(db.cache_hit_pct, 1)}
-                </span>
-                <span style={{ fontSize: 11.5, color: "var(--muted)" }}>{tx("نرخ کش RAM دیتابیس", "Buffer Cache Hit")}</span>
-              </div>
+              <Tip content={runtimeTip("pg_cache", isEn)}>
+                <div style={{ display: "flex", alignItems: "baseline", gap: 8, cursor: "help" }} title={runtimeTip("pg_cache", isEn)}>
+                  <span style={{ fontSize: 22, fontWeight: 800, color: db.cache_hit_pct >= 95 ? "var(--accent-strong)" : "var(--warn-text)" }}>
+                    {pctText(db.cache_hit_pct, 1)}
+                  </span>
+                  <span style={{ fontSize: 11.5, color: "var(--muted)" }}>{tx("نرخ کش RAM دیتابیس", "Buffer Cache Hit")}</span>
+                </div>
+              </Tip>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "4px 10px", fontSize: 11.5, color: "var(--muted)" }}>
                 <span>{tx("اتصال فعال:", "Active:")} <b style={{ color: "var(--text)" }}>{fmt(db.active)}</b></span>
-                <span>{tx("در صف / قفل:", "Waiting:")} <b style={{ color: db.waiting > 2 ? "var(--danger)" : "var(--text)" }}>{fmt(db.waiting)}</b></span>
+                <Tip content={runtimeTip("pg_waiting", isEn)}>
+                  <span style={{ cursor: "help" }} title={runtimeTip("pg_waiting", isEn)}>
+                    {tx("در صف / قفل:", "Waiting:")} <b style={{ color: db.waiting > 2 ? "var(--danger)" : "var(--text)" }}>{fmt(db.waiting)}</b>
+                  </span>
+                </Tip>
                 <span>{tx("کل اتصال‌ها:", "Total conns:")} <b style={{ color: "var(--text)" }}>{fmt(db.total_conns)} / {fmt(db.max_conns)}</b></span>
-                <span>{tx("کندترین کوئری:", "Slowest:")} <b className="mono" style={{ color: db.slowest_sec >= 2 ? "var(--danger)" : "var(--text)" }}>{toFa(db.slowest_sec)}s</b></span>
+                <Tip content={runtimeTip("pg_slowest", isEn)}>
+                  <span style={{ cursor: "help" }} title={runtimeTip("pg_slowest", isEn)}>
+                    {tx("کندترین کوئری:", "Slowest:")} <b className="mono" style={{ color: db.slowest_sec >= 2 ? "var(--danger)" : "var(--text)" }}>{toFa(db.slowest_sec)}s</b>
+                  </span>
+                </Tip>
               </div>
             </>
           ) : (
@@ -229,7 +335,10 @@ export function RuntimePressureCard({ auto }: { auto: boolean }) {
 
         <div style={{ padding: 14, borderRadius: 12, background: "var(--subtle)", border: "1px solid var(--border)", display: "flex", flexDirection: "column", gap: 8 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12.5 }}>
-            <b>{tx("گزارش‌گیری نسخه‌های جدید", "New Version Telemetry")}</b>
+            <b style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+              {tx("گزارش‌گیری نسخه‌های جدید", "New Version Telemetry")}
+              <InfoTip text={runtimeTip("new_ver", isEn)} />
+            </b>
             <span className="mono" style={{ fontSize: 11, color: "var(--accent-strong)" }}>
               ≥ {tel?.min_full_version || "1.5.5"}
             </span>
@@ -253,7 +362,7 @@ export function RuntimePressureCard({ auto }: { auto: boolean }) {
         </div>
       </div>
 
-      {/* جدول زندهٔ کانتینرها (مشابه docker stats) */}
+      {/* جدول زندهٔ کانتینرها (مشابه docker stats) با راهنمای hover روی هر سرویس و ستون */}
       <div style={{ overflowX: "auto" }}>
         {!data?.control_online && data ? (
           <div style={{ padding: 12, fontSize: 12.5, color: "var(--muted)" }}>
@@ -263,12 +372,36 @@ export function RuntimePressureCard({ auto }: { auto: boolean }) {
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
             <thead>
               <tr style={{ borderBottom: "1px solid var(--border)", color: "var(--muted)", textAlign: "start" }}>
-                <th style={{ padding: "8px 10px", fontWeight: 600 }}>{tx("سرویس / کانتینر", "Service / Container")}</th>
-                <th style={{ padding: "8px 10px", fontWeight: 600, minWidth: 150 }}>{tx("مصرف CPU", "CPU Usage")}</th>
-                <th style={{ padding: "8px 10px", fontWeight: 600 }}>{tx("حافظه RAM", "Memory")}</th>
-                <th style={{ padding: "8px 10px", fontWeight: 600 }}>{tx("ترافیک شبکه (Net I/O)", "Net I/O")}</th>
-                <th style={{ padding: "8px 10px", fontWeight: 600 }}>{tx("دیسک (Block I/O)", "Block I/O")}</th>
-                <th style={{ padding: "8px 10px", fontWeight: 600 }}>PIDs</th>
+                <th style={{ padding: "8px 10px", fontWeight: 600 }}>
+                  <Tip content={runtimeTip("col_service", isEn)}>
+                    <span style={{ cursor: "help" }}>{tx("سرویس / کانتینر", "Service / Container")}</span>
+                  </Tip>
+                </th>
+                <th style={{ padding: "8px 10px", fontWeight: 600, minWidth: 150 }}>
+                  <Tip content={runtimeTip("col_cpu", isEn)}>
+                    <span style={{ cursor: "help" }}>{tx("مصرف CPU", "CPU Usage")}</span>
+                  </Tip>
+                </th>
+                <th style={{ padding: "8px 10px", fontWeight: 600 }}>
+                  <Tip content={runtimeTip("col_ram", isEn)}>
+                    <span style={{ cursor: "help" }}>{tx("حافظه RAM", "Memory")}</span>
+                  </Tip>
+                </th>
+                <th style={{ padding: "8px 10px", fontWeight: 600 }}>
+                  <Tip content={runtimeTip("col_net", isEn)}>
+                    <span style={{ cursor: "help" }}>{tx("ترافیک شبکه (Net I/O)", "Net I/O")}</span>
+                  </Tip>
+                </th>
+                <th style={{ padding: "8px 10px", fontWeight: 600 }}>
+                  <Tip content={runtimeTip("col_block", isEn)}>
+                    <span style={{ cursor: "help" }}>{tx("دیسک (Block I/O)", "Block I/O")}</span>
+                  </Tip>
+                </th>
+                <th style={{ padding: "8px 10px", fontWeight: 600 }}>
+                  <Tip content={runtimeTip("col_pids", isEn)}>
+                    <span style={{ cursor: "help" }}>PIDs</span>
+                  </Tip>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -282,13 +415,29 @@ export function RuntimePressureCard({ auto }: { auto: boolean }) {
                 containers.map((c) => {
                   const tone = cpuTone(c.cpu_pct);
                   const barW = Math.min(100, Math.max(2, (c.cpu_pct / 300) * 100));
+                  const info = describeService(c.service, isEn);
+                  const tooltipBody = (
+                    <div style={{ maxWidth: 300, lineHeight: 1.65 }}>
+                      <div style={{ fontWeight: 700, marginBottom: 4 }}>
+                        <span className="mono" dir="ltr">{c.service}</span> · {info.role}
+                      </div>
+                      <div style={{ fontSize: 12, opacity: 0.92 }}>{info.desc}</div>
+                    </div>
+                  );
                   return (
-                    <tr key={c.id || c.name} style={{ borderBottom: "1px solid var(--divider)" }}>
+                    <tr key={c.id || c.name} style={{ borderBottom: "1px solid var(--divider)" }} title={`${c.service} — ${info.desc}`}>
                       <td style={{ padding: "8px 10px" }}>
-                        <div style={{ display: "flex", flexDirection: "column" }}>
-                          <b className="mono" dir="ltr" style={{ fontSize: 12.5, textAlign: "start" }}>{c.service}</b>
-                          <span className="mono" dir="ltr" style={{ fontSize: 10.5, color: "var(--faint)", textAlign: "start" }}>{c.name}</span>
-                        </div>
+                        <Tip content={tooltipBody} side="top">
+                          <div style={{ display: "flex", flexDirection: "column", cursor: "help" }}>
+                            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                              <b className="mono" dir="ltr" style={{ fontSize: 12.5, textAlign: "start" }}>{c.service}</b>
+                              <span style={{ fontSize: 10.5, color: "var(--muted)", background: "var(--subtle)", padding: "1px 6px", borderRadius: 5 }}>
+                                {info.role}
+                              </span>
+                            </span>
+                            <span className="mono" dir="ltr" style={{ fontSize: 10.5, color: "var(--faint)", textAlign: "start" }}>{c.name}</span>
+                          </div>
+                        </Tip>
                       </td>
                       <td style={{ padding: "8px 10px" }}>
                         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>

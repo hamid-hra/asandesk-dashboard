@@ -625,10 +625,140 @@
 }
 
 .srvBigCard {
-  padding: 12px 14px;
+  padding: 10px 13px;
   display: flex;
   flex-direction: column;
+  gap: 6px;
+}
+
+/* --- اسلاید ۲: نوار منابع خود سرور میزبان + جدول زنده کانتینرها --- */
+.hostStrip {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  flex: none;
+}
+
+.hostKpi {
+  padding: 9px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  cursor: help;
+}
+
+.hostValRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.hostValRow b {
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.hostValRow span {
+  font-size: 10.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rtTableWrap {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.rtTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.rtTable thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 6px 9px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  text-align: start;
+  white-space: nowrap;
+}
+
+.rtTable tbody tr {
+  border-bottom: 1px solid var(--divider);
+  transition: background 0.12s;
+}
+
+.rtTable tbody tr:hover {
+  background: var(--subtle);
+}
+
+.rtTable tbody td {
+  padding: 6px 9px;
+  vertical-align: middle;
+}
+
+.helpCursor {
+  cursor: help;
+  border-bottom: 1px dotted var(--border);
+}
+
+.rtSvcCell {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  cursor: help;
+}
+
+.rtSvcLine {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.rtSvcLine b {
+  font-size: 12px;
+  color: var(--text);
+}
+
+.rtSvcRole {
+  font-size: 10px;
+  color: var(--muted);
+  background: var(--subtle);
+  border: 1px solid var(--border);
+  padding: 0 5px;
+  border-radius: 5px;
+  white-space: nowrap;
+}
+
+.rtSvcRaw {
+  font-size: 10px;
+  color: var(--faint);
+}
+
+.rtCpuCell {
+  display: flex;
+  align-items: center;
   gap: 8px;
+}
+
+.rtCpuCell b {
+  min-width: 48px;
+  font-size: 12px;
 }
 
 .srvBigHead {
@@ -734,6 +864,9 @@
   .kpiStrip {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+  .hostStrip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .grid3,
   .grid2 {
     grid-template-columns: 1fr;
@@ -748,5 +881,8 @@
   }
   .kpiStrip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .hostStrip {
+    grid-template-columns: 1fr;
   }
 }

@@ -2,12 +2,12 @@
 
 import base64
 import binascii
-import hashlib
 import json
 import re
 from datetime import date, datetime, time, timedelta
 from urllib.parse import urlparse
 
+from django.conf import settings
 from django.db.models import Avg, Count, Q
 from django.http import JsonResponse
 from django.utils import timezone
@@ -17,7 +17,19 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from accounts.throttles import request_ip, within_limit
+from webusers.auth import session_from_request
 
+from .antifraud import (
+    ANTIFRAUD_STORE,
+    MIN_CLICK_VIEW_SECONDS,
+    REASON_LABELS,
+    compute_hashes,
+    dedup_window_for,
+    is_bot_ua,
+    mint_ad_token,
+    origin_host_valid,
+    verify_ad_token,
+)
 from .jalali import (
     FA_DAYS,
     format_jalali_full,
@@ -26,7 +38,7 @@ from .jalali import (
     parse_jalali_str,
     to_fa_digits,
 )
-from .models import AdCampaign, AdEvent, AdSlot, LANGUAGES, PLATFORMS, SLOT_IDS, SLOT_META, TONES
+from .models import AdBlockedEvent, AdCampaign, AdEvent, AdSlot, LANGUAGES, PLATFORMS, SLOT_IDS, SLOT_META, TONES
 
 MAX_IMAGE_BYTES = 5 * 1024 * 1024  # 5 MB decoded binary (supports animated GIFs)
 MAX_IMAGE_DATA_URL_LEN = 7 * 1024 * 1024  # ~5 MB binary in base64
@@ -152,9 +164,9 @@ def serialize_slot(slot: AdSlot) -> dict:
     }
 
 
-def serialize_web_ad(slot: AdSlot) -> dict:
-    """ساختار سبک و عمومی برای رندر تبلیغ در web.asandesk.ir."""
-    return {
+def serialize_web_ad(slot: AdSlot, *, token: str = "") -> dict:
+    """ساختار سبک و عمومی برای رندر تبلیغ در web.asandesk.ir (همراه توکن امضاشده ضدتقلب)."""
+    out = {
         "slotId": slot.slot_id,
         "title": slot.title,
         "subtitle": slot.subtitle,
@@ -166,6 +178,9 @@ def serialize_web_ad(slot: AdSlot) -> dict:
         "dismissible": slot.dismissible,
         "updatedAt": slot.updated_at.isoformat() if slot.updated_at else "",
     }
+    if token:
+        out["token"] = token
+    return out
 
 
 def _slot_is_live_today(slot: AdSlot, today: date) -> bool:
@@ -779,6 +794,27 @@ class AdAnalyticsView(APIView):
                 "analyticsHref": f"/ads/{scope}/analytics",
             }
 
+        # آمار سیستم ضدتقلب در همین بازه و جایگاه
+        blocked_qs = AdBlockedEvent.objects.filter(created_at__gte=start_dt, created_at__lt=end_dt)
+        if scope != "all":
+            blocked_qs = blocked_qs.filter(slot_id=scope)
+        blocked_agg = blocked_qs.aggregate(
+            total=Count("id"),
+            clicks=Count("id", filter=Q(event_type="click")),
+            impressions=Count("id", filter=Q(event_type="impression")),
+        )
+        blocked_reasons_raw = list(
+            blocked_qs.values("reason").annotate(cnt=Count("id")).order_by("-cnt")[:5]
+        )
+        blocked_reasons = [
+            {
+                "key": r["reason"],
+                "label": (REASON_LABELS.get(r["reason"], (r["reason"], r["reason"]))[1 if is_en else 0]),
+                "count": int(r["cnt"] or 0),
+            }
+            for r in blocked_reasons_raw
+        ]
+
         return Response({
             "scope": scope,
             "scopeTitle": scope_title,
@@ -812,6 +848,12 @@ class AdAnalyticsView(APIView):
                     if scope == "slot-5"
                     else None
                 ),
+                "antiFraud": {
+                    "blockedTotal": int(blocked_agg["total"] or 0),
+                    "blockedClicks": int(blocked_agg["clicks"] or 0),
+                    "blockedImpressions": int(blocked_agg["impressions"] or 0),
+                    "reasons": blocked_reasons,
+                },
             },
             "trend": trend,
             "slotComparison": slot_comparison,
@@ -830,15 +872,33 @@ class AdAnalyticsView(APIView):
 # -------------------- API عمومی کلاینت وب (/api/web/ads...) --------------------
 
 
+def _log_blocked(slot_id: str, event_type: str, reason: str, client_hash: str, ip_hash: str) -> None:
+    """ثبت امن رویداد مسدودشده برای نمایش در گزارش ضدتقلب (با سقف ساعتی برای جلوگیری از پر شدن DB)."""
+    if not ANTIFRAUD_STORE.allow_audit_log(ip_hash):
+        return
+    try:
+        AdBlockedEvent.objects.create(
+            slot_id=slot_id,
+            event_type=event_type,
+            reason=reason[:32],
+            client_hash=client_hash[:64],
+            ip_hash=ip_hash[:64],
+        )
+    except Exception:  # noqa: BLE001
+        pass
+
+
 @csrf_exempt
 def web_active_ads(request):
-    """برگرداندن فقط تبلیغ‌های فعال و معتبر برای نمایش روی web.asandesk.ir."""
+    """برگرداندن فقط تبلیغ‌های فعال و معتبر برای نمایش روی web.asandesk.ir همراه توکن ضدتقلب."""
     if request.method != "GET":
         return JsonResponse({"error": "روش درخواست مجاز نیست."}, status=405)
     lang = (request.GET.get("lang") or "fa").strip().lower()
     if lang not in LANGUAGES:
         lang = "fa"
     today = timezone.localdate()
+    ip = request_ip(request)
+    ua = request.META.get("HTTP_USER_AGENT") or ""
 
     ads: dict[str, dict] = {}
     for slot in AdSlot.objects.filter(has_banner=True, enabled=True):
@@ -852,7 +912,8 @@ def web_active_ads(request):
         langs = slot.languages if isinstance(slot.languages, list) else []
         if langs and lang not in langs:
             continue
-        ads[slot.slot_id] = serialize_web_ad(slot)
+        tok = mint_ad_token(slot.slot_id, ip, ua, settings.SECRET_KEY)
+        ads[slot.slot_id] = serialize_web_ad(slot, token=tok)
 
     resp = JsonResponse({"ads": ads})
     resp["Cache-Control"] = "no-store"
@@ -861,12 +922,12 @@ def web_active_ads(request):
 
 @csrf_exempt
 def web_ad_event(request):
-    """ثبت رویداد واقعی نمایش/کلیک/بستن از web.asandesk.ir."""
+    """ثبت رویداد واقعی نمایش/کلیک/بستن از web.asandesk.ir با فیلتر چندلایه ضدتقلب."""
     if request.method != "POST":
         return JsonResponse({"error": "روش درخواست مجاز نیست."}, status=405)
     if request.META.get(WEB_CSRF_HEADER) != "1":
         return JsonResponse({"error": "درخواست نامعتبر است."}, status=403)
-    if not within_limit("web_ad_ev", request, 240, 60):
+    if not within_limit("web_ad_ev", request, 120, 60):
         return JsonResponse({"error": "تعداد درخواست‌ها بیش از حد مجاز است."}, status=429)
     if request.body and len(request.body) > 4096:
         return JsonResponse({"error": "بدنهٔ درخواست بیش از حد بزرگ است."}, status=413)
@@ -886,13 +947,75 @@ def web_ad_event(request):
 
     slot = AdSlot.objects.filter(pk=slot_id, has_banner=True, enabled=True).first()
     if not slot:
-        return JsonResponse({"ok": True, "ignored": True})
+        return JsonResponse({"ok": True, "ignored": True, "counted": False})
+
+    ua = request.META.get("HTTP_USER_AGENT") or ""
+    web_session = session_from_request(request)
+    user_id = web_session.user_id if web_session is not None else None
+    client_hash, ip_hash = compute_hashes(ip, ua, user_id=user_id)
+
+    # ۱) بررسی Origin / Referer برای جلوگیری از ارسال جعلی کراس‌سایت
+    origin = request.META.get("HTTP_ORIGIN") or ""
+    referer = request.META.get("HTTP_REFERER") or ""
+    if not origin_host_valid(origin, referer, request.get_host()):
+        _log_blocked(slot_id, event_type, "bad_origin", client_hash, ip_hash)
+        return JsonResponse({"ok": True, "counted": False})
+
+    # ۲) مسدودسازی ربات‌ها، اسکریپت‌ها و مرورگرهای Headless
+    if is_bot_ua(ua):
+        _log_blocked(slot_id, event_type, "bot_ua", client_hash, ip_hash)
+        return JsonResponse({"ok": True, "counted": False})
+
+    # ۳) اعتبارسنجی توکن امضاشده که هنگام دریافت تبلیغ صادر شده است
+    tok_ok, tok_err = verify_ad_token(
+        str(data.get("token") or ""),
+        slot_id,
+        ip,
+        ua,
+        settings.SECRET_KEY,
+    )
+    if not tok_ok:
+        _log_blocked(slot_id, event_type, tok_err or "invalid_token", client_hash, ip_hash)
+        return JsonResponse({"ok": True, "counted": False})
 
     try:
         view_seconds = float(data.get("view_seconds") or 0.0)
     except (TypeError, ValueError):
         view_seconds = 0.0
     view_seconds = max(0.0, min(view_seconds, 3600.0))
+
+    # ۴) برای کلیک: تأیید کلیک واقعی انسان (isTrusted) و حداقل زمان دیده‌شدن (۰.۴ ثانیه)
+    if event_type == "click":
+        if data.get("trusted") is not True:
+            _log_blocked(slot_id, event_type, "untrusted_click", client_hash, ip_hash)
+            return JsonResponse({"ok": True, "counted": False})
+        if view_seconds < MIN_CLICK_VIEW_SECONDS:
+            _log_blocked(slot_id, event_type, "too_fast_click", client_hash, ip_hash)
+            return JsonResponse({"ok": True, "counted": False})
+
+    # ۵) حذف تکرار به‌ازای هر کاربر (کلیک: ۱ بار در ۲۴ ساعت | نمایش/بستن: ۱ بار در ۳۰ دقیقه)
+    dup_reason = f"dup_{event_type}"
+    if ANTIFRAUD_STORE.check_client_dup(slot_id, event_type, client_hash):
+        _log_blocked(slot_id, event_type, dup_reason, client_hash, ip_hash)
+        return JsonResponse({"ok": True, "counted": False})
+
+    # بررسی دقیق دیتابیس برای هماهنگی بین ورکرهای متعدد Gunicorn و پس از ری‌استارت
+    cutoff_dt = timezone.now() - timedelta(seconds=dedup_window_for(event_type))
+    if AdEvent.objects.filter(
+        slot_id=slot_id,
+        event_type=event_type,
+        client_hash=client_hash,
+        created_at__gte=cutoff_dt,
+    ).exists():
+        ANTIFRAUD_STORE.mark_accepted(slot_id, event_type, client_hash, ip_hash)
+        _log_blocked(slot_id, event_type, dup_reason, client_hash, ip_hash)
+        return JsonResponse({"ok": True, "counted": False})
+
+    # ۶) سقف ساعتی هر IP برای جلوگیری از تب‌های Incognito یا کلیک‌فارم
+    if ANTIFRAUD_STORE.check_ip_burst(slot_id, event_type, ip_hash):
+        burst_reason = "ip_click_burst" if event_type == "click" else "ip_imp_burst"
+        _log_blocked(slot_id, event_type, burst_reason, client_hash, ip_hash)
+        return JsonResponse({"ok": True, "counted": False})
 
     platform = str(data.get("platform") or "web").strip().lower()[:24]
     if platform not in PLATFORMS:
@@ -905,16 +1028,13 @@ def web_ad_event(request):
         theme = "light"
     client_version = str(data.get("version") or "").strip()[:32]
 
-    ua = (request.META.get("HTTP_USER_AGENT") or "")[:160]
-    day_key = timezone.localdate().isoformat()
-    client_hash = hashlib.sha256(f"{ip}|{ua}|{day_key}".encode("utf-8", "ignore")).hexdigest()[:32]
-
     campaign = (
         AdCampaign.objects.filter(slot_id=slot_id, status="active")
         .order_by("-created_at")
         .first()
     )
 
+    ANTIFRAUD_STORE.mark_accepted(slot_id, event_type, client_hash, ip_hash)
     AdEvent.objects.create(
         slot_id=slot_id,
         campaign=campaign,
@@ -926,4 +1046,4 @@ def web_ad_event(request):
         theme=theme,
         client_version=client_version,
     )
-    return JsonResponse({"ok": True})
+    return JsonResponse({"ok": True, "counted": True})

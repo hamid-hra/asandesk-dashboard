@@ -8,6 +8,19 @@ export type SlotStatus = "active" | "inactive";
 export type DismissSeverity = "low" | "medium" | "high";
 export type CampaignStatus = "active" | "scheduled" | "ended";
 
+export interface AntiFraudReason {
+  key: string;
+  label: string;
+  count: number;
+}
+
+export interface AntiFraudSummary {
+  blockedTotal: number;
+  blockedClicks: number;
+  blockedImpressions: number;
+  reasons: AntiFraudReason[];
+}
+
 export interface KpiSummary {
   impressions: number;
   uniqueImpressions: number;
@@ -28,6 +41,7 @@ export interface KpiSummary {
   avgViewDelta: number;
   avgViewSpark: number[];
   popupFocusNote?: string;
+  antiFraud?: AntiFraudSummary;
 }
 
 export interface TrendPoint {

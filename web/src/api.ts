@@ -52,6 +52,7 @@ export interface WebAd {
   tone: 'emerald' | 'sky' | 'amber' | 'violet';
   dismissible: boolean;
   updatedAt: string;
+  token?: string;
 }
 
 export class ApiError extends Error {
@@ -151,5 +152,7 @@ export const api = {
     lang?: string;
     theme?: string;
     version?: string;
-  }) => call<{ ok: boolean }>('POST', 'ads/event', { platform: 'web', ...payload }).catch(() => ({ ok: false })),
+    token?: string;
+    trusted?: boolean;
+  }) => call<{ ok: boolean; counted?: boolean }>('POST', 'ads/event', { platform: 'web', ...payload }).catch(() => ({ ok: false })),
 };

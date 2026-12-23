@@ -94,4 +94,25 @@ class AdEvent(models.Model):
         indexes = [
             models.Index(fields=["slot_id", "created_at"]),
             models.Index(fields=["event_type", "created_at"]),
+            models.Index(fields=["slot_id", "event_type", "client_hash", "created_at"]),
+        ]
+
+
+class AdBlockedEvent(models.Model):
+    """رویدادهای تکراری یا مشکوک به تقلب که توسط سیستم ضدتقلب تبلیغات مسدود شده‌اند."""
+
+    slot_id = models.CharField("جایگاه", max_length=16, db_index=True)
+    event_type = models.CharField("نوع رویداد", max_length=16, db_index=True)  # impression | click | dismiss
+    reason = models.CharField("دلیل مسدودسازی", max_length=32, db_index=True)
+    client_hash = models.CharField("شناسهٔ کاربر", max_length=64, blank=True, default="")
+    ip_hash = models.CharField("هش IP", max_length=64, blank=True, default="", db_index=True)
+    created_at = models.DateTimeField("زمان ثبت", auto_now_add=True, db_index=True)
+
+    class Meta:
+        verbose_name = "رویداد مسدودشده تبلیغ"
+        verbose_name_plural = "رویدادهای مسدودشده تبلیغ"
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["slot_id", "created_at"]),
+            models.Index(fields=["reason", "created_at"]),
         ]

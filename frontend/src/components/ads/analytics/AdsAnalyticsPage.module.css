@@ -132,6 +132,12 @@
   border: 1px solid var(--border);
 }
 
+.badgeShield {
+  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.13);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+}
+
 .editQuickBtn {
   height: 32px;
   padding: 0 11px;

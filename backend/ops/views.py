@@ -1,7 +1,9 @@
 """Settings → panel update and docker logs. Owner only: these reach the host's Docker."""
 
 import json
+import os
 import re
+import shutil
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
@@ -390,6 +392,84 @@ def _fetch_telemetry_stats() -> tuple[dict | None, str]:
         return None, "unreachable"
 
 
+def _host_live_stats(containers: list[dict]) -> dict:
+    """منابع زندهٔ خود سرور میزبان پنل (هسته‌های CPU، لود، رم کل/مصرفی، دیسک و آپتایم)."""
+    cores = int(os.cpu_count() or 1)
+    load_1 = load_5 = load_15 = 0.0
+    try:
+        with open("/proc/loadavg", "r", encoding="utf-8") as fh:
+            parts = fh.read().split()
+            if len(parts) >= 3:
+                load_1 = round(float(parts[0]), 2)
+                load_5 = round(float(parts[1]), 2)
+                load_15 = round(float(parts[2]), 2)
+    except (OSError, ValueError):
+        try:
+            l1, l5, l15 = os.getloadavg()
+            load_1, load_5, load_15 = round(l1, 2), round(l5, 2), round(l15, 2)
+        except (AttributeError, OSError):
+            pass
+
+    mem_total_kb = mem_avail_kb = 0
+    try:
+        with open("/proc/meminfo", "r", encoding="utf-8") as fh:
+            for line in fh:
+                if line.startswith("MemTotal:"):
+                    mem_total_kb = int(line.split()[1])
+                elif line.startswith("MemAvailable:"):
+                    mem_avail_kb = int(line.split()[1])
+    except (OSError, ValueError):
+        pass
+
+    mem_total_gb = round(mem_total_kb / (1024 * 1024), 2) if mem_total_kb else 0.0
+    mem_avail_gb = round(mem_avail_kb / (1024 * 1024), 2) if mem_avail_kb else 0.0
+    mem_used_gb = round(max(0.0, mem_total_gb - mem_avail_gb), 2) if mem_total_kb else 0.0
+    mem_pct = round((mem_used_gb / mem_total_gb) * 100.0, 1) if mem_total_gb > 0 else 0.0
+
+    disk_total_gb = disk_used_gb = disk_pct = 0.0
+    try:
+        du = shutil.disk_usage("/")
+        disk_total_gb = round(du.total / (1024 ** 3), 1)
+        disk_used_gb = round(du.used / (1024 ** 3), 1)
+        disk_pct = round((du.used / du.total) * 100.0, 1) if du.total else 0.0
+    except OSError:
+        pass
+
+    uptime_seconds = 0
+    try:
+        with open("/proc/uptime", "r", encoding="utf-8") as fh:
+            uptime_seconds = int(float(fh.read().split()[0]))
+    except (OSError, ValueError):
+        pass
+
+    containers_cpu_pct = round(sum(float(c.get("cpu_pct") or 0.0) for c in containers), 1)
+    cpu_util_pct = (
+        round(min(100.0, containers_cpu_pct / max(1, cores)), 1)
+        if containers
+        else round(min(100.0, (load_1 / max(1, cores)) * 100.0), 1)
+    )
+    top_c = containers[0] if containers else None
+
+    return {
+        "cpu_cores": cores,
+        "cpu_util_pct": cpu_util_pct,
+        "containers_cpu_pct": containers_cpu_pct,
+        "load_1": load_1,
+        "load_5": load_5,
+        "load_15": load_15,
+        "mem_total_gb": mem_total_gb,
+        "mem_used_gb": mem_used_gb,
+        "mem_avail_gb": mem_avail_gb,
+        "mem_pct": mem_pct,
+        "disk_total_gb": disk_total_gb,
+        "disk_used_gb": disk_used_gb,
+        "disk_pct": disk_pct,
+        "uptime_seconds": uptime_seconds,
+        "top_service": str(top_c.get("service") or "") if top_c else "",
+        "top_service_cpu": round(float(top_c.get("cpu_pct") or 0.0), 1) if top_c else 0.0,
+    }
+
+
 def _pg_live_stats() -> dict:
     """آمار سبک و زندهٔ PostgreSQL (اتصال‌ها، نرخ کش بافر و کندترین کوئری فعال)."""
     out = {
@@ -473,6 +553,7 @@ class RuntimePressureView(APIView):
         tel_stats, tel_source = _fetch_telemetry_stats()
         backend_cache = _DEV_CACHE.stats()
         pg = _pg_live_stats()
+        host = _host_live_stats(containers)
 
         # تشخیص هوشمند عامل فشار فعلی برای نمایش مستقیم به مدیر
         top_c = containers[0] if containers else None
@@ -496,6 +577,7 @@ class RuntimePressureView(APIView):
             "control_error": control_error,
             "telemetry_mode": telemetry_mode,
             "telemetry_source": tel_source,
+            "host": host,
             "telemetry": tel_stats or backend_cache,
             "backend_cache": backend_cache,
             "db": pg,

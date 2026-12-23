@@ -5,6 +5,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import useSWR from "swr";
 
 import { Icon } from "@/components/Icon";
+import { InfoTip, Tip } from "@/components/Tip";
+import {
+  type RuntimePressureData,
+  describeService,
+  formatUptimeShort,
+  runtimeTip,
+} from "@/components/server/runtimeMeta";
 import { fetcher } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { bpsText, eventTime, fmt, pctText, toFa, usedOfTotal } from "@/lib/fa";
@@ -250,6 +257,11 @@ export function TvDashboard() {
     fetcher,
     { refreshInterval: 10000 },
   );
+  const { data: runtime, mutate: mRuntime } = useSWR<RuntimePressureData>(
+    seesServer ? "/api/settings/system/runtime" : null,
+    fetcher,
+    { refreshInterval: 5000, keepPreviousData: true },
+  );
 
   const commitInterval = useCallback((raw: string) => {
     const cleaned = raw.replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d))).replace(/\D/g, "");
@@ -338,6 +350,7 @@ export function TvDashboard() {
     void mStatus();
     void mClients();
     void mHa();
+    void mRuntime();
   };
 
   const agg = live?.aggregate ?? null;
@@ -347,13 +360,10 @@ export function TvDashboard() {
   const topVersions = useMemo(() => (clientCharts?.versions ?? []).slice(0, 5), [clientCharts]);
   const topPlatforms = useMemo(() => (clientCharts?.platforms ?? []).slice(0, 4), [clientCharts]);
   const dailySeries = useMemo(() => (clientCharts?.daily ?? []).slice(-14), [clientCharts]);
-
-  // شبکه ۲۴ ساعته: اگر backend فیلد net_bps دارد بر حسب بیت/ثانیه (Mbps/Kbps) رسم می‌شود؛ وگرنه درصد خودکار بدون قفل ۱۰۰٪
-  const hasNetBps = useMemo(() => points.some((p) => p.net_bps != null && p.net_bps > 0), [points]);
-  const netPeakBps = useMemo(
-    () => points.reduce((m, p) => Math.max(m, p.net_bps ?? 0), 0),
-    [points],
-  );
+  const rtHost = runtime?.host;
+  const rtTel = runtime?.telemetry;
+  const rtDb = runtime?.db;
+  const rtContainers = runtime?.containers ?? [];
 
   const allOnline = status ? status.total > 0 && status.online === status.total && status.open_crit === 0 : true;
   const totalOnlineClients = (clientStats?.online ?? 0) + (clientStats?.online_legacy ?? 0);
@@ -463,7 +473,8 @@ export function TvDashboard() {
         </div>
       </header>
 
-      {/* ردیف ۶ کارت KPI فشرده و ثابت در همه اسلایدها */}
+      {/* ردیف ۶ کارت KPI فشرده (فقط در نمای کلی و کلاینت‌ها؛ در بخش سرورها و منابع زنده مخفی است) */}
+      {slide !== 1 && (
       <section className={s.kpiStrip}>
         <article className={`card ${s.kpi}`}>
           <div className={s.kpiTop}>
@@ -553,6 +564,7 @@ export function TvDashboard() {
           </div>
         </article>
       </section>
+      )}
 
       {/* استیج اسلاید فعال (بدون اسکرول) */}
       <main className={s.stage}>
@@ -731,12 +743,296 @@ export function TvDashboard() {
           </div>
         )}
 
-        {/* ۲. سرورها و منابع زنده (شامل کارت سرورها، نمودار واقعی شبکه ۲۴ ساعته و وضعیت HA) */}
+        {/* ۲. سرورها و منابع زنده: ۱) منابع خود سرور میزبان ۲) مصرف زنده کانتینرها با راهنما ۳) سرورهای HA */}
         {slide === 1 && (
           <div className={s.colStack} style={{ flex: 1 }}>
+            {/* ۱) نوار منابع خود سرور میزبان پنل + وضعیت کش RAM و دیتابیس */}
+            <section className={s.hostStrip}>
+              <Tip content={runtimeTip("host_cpu", isEn)} block>
+                <article className={`card ${s.hostKpi}`} title={runtimeTip("host_cpu", isEn)}>
+                  <div className={s.kpiTop}>
+                    <span>{tx("پردازنده سرور میزبان", "Host CPU & Load")}</span>
+                    <span className="mono" style={{ fontSize: 10.5, color: "var(--muted)" }}>
+                      {rtHost ? `${toFa(rtHost.cpu_cores)} ${tx("هسته", "cores")}` : "—"}
+                    </span>
+                  </div>
+                  <div className={s.hostValRow}>
+                    <b
+                      style={{
+                        color:
+                          rtHost && rtHost.cpu_util_pct >= 80
+                            ? "var(--danger)"
+                            : rtHost && rtHost.cpu_util_pct >= 55
+                              ? "var(--warn)"
+                              : "#00C888",
+                      }}
+                    >
+                      {rtHost ? pctText(rtHost.cpu_util_pct, 1) : "—"}
+                    </b>
+                    <span className="mono" dir="ltr">
+                      {rtHost ? `Load ${toFa(rtHost.load_1.toFixed(2))} / ${toFa(rtHost.load_5.toFixed(2))}` : "—"}
+                    </span>
+                  </div>
+                  <div className={s.track}>
+                    <div
+                      className={s.fill}
+                      style={{
+                        width: `${Math.min(100, rtHost?.cpu_util_pct ?? 0)}%`,
+                        background:
+                          rtHost && rtHost.cpu_util_pct >= 80
+                            ? "var(--danger)"
+                            : rtHost && rtHost.cpu_util_pct >= 55
+                              ? "var(--warn)"
+                              : "#00C888",
+                      }}
+                    />
+                  </div>
+                  <div className={s.kpiSub}>
+                    {rtHost?.top_service
+                      ? `${tx("بیشترین بار:", "Top load:")} ${rtHost.top_service} (${toFa(rtHost.top_service_cpu.toFixed(1))}%)`
+                      : tx("بار سرویس‌ها متعادل", "Load balanced")}
+                  </div>
+                </article>
+              </Tip>
+
+              <Tip content={runtimeTip("host_ram", isEn)} block>
+                <article className={`card ${s.hostKpi}`} title={runtimeTip("host_ram", isEn)}>
+                  <div className={s.kpiTop}>
+                    <span>{tx("حافظه سرور میزبان (RAM)", "Host RAM")}</span>
+                    <span className="mono" dir="ltr" style={{ fontSize: 10.5, color: "var(--muted)" }}>
+                      {rtHost ? `${toFa(rtHost.mem_total_gb.toFixed(1))} GB` : "—"}
+                    </span>
+                  </div>
+                  <div className={s.hostValRow}>
+                    <b style={{ color: "#38BDF8" }}>{rtHost ? pctText(rtHost.mem_pct, 1) : "—"}</b>
+                    <span className="mono" dir="ltr">
+                      {rtHost ? `${toFa(rtHost.mem_used_gb.toFixed(1))} / ${toFa(rtHost.mem_total_gb.toFixed(1))} GB` : "—"}
+                    </span>
+                  </div>
+                  <div className={s.track}>
+                    <div className={s.fill} style={{ width: `${Math.min(100, rtHost?.mem_pct ?? 0)}%`, background: "#38BDF8" }} />
+                  </div>
+                  <div className={s.kpiSub}>
+                    {tx("آزاد:", "Available:")}{" "}
+                    <span className="mono" dir="ltr">
+                      {rtHost ? `${toFa(rtHost.mem_avail_gb.toFixed(1))} GB` : "—"}
+                    </span>
+                  </div>
+                </article>
+              </Tip>
+
+              <Tip content={runtimeTip("host_disk", isEn)} block>
+                <article className={`card ${s.hostKpi}`} title={runtimeTip("host_disk", isEn)}>
+                  <div className={s.kpiTop}>
+                    <span>{tx("دیسک و آپتایم میزبان", "Host Disk & Uptime")}</span>
+                    <span className="mono" dir="ltr" style={{ fontSize: 10.5, color: "var(--muted)" }}>
+                      {rtHost ? `${toFa(rtHost.disk_total_gb.toFixed(0))} GB` : "—"}
+                    </span>
+                  </div>
+                  <div className={s.hostValRow}>
+                    <b style={{ color: rtHost && rtHost.disk_pct >= 85 ? "var(--danger)" : "#F59E0B" }}>
+                      {rtHost ? pctText(rtHost.disk_pct, 1) : "—"}
+                    </b>
+                    <span className="mono" dir="ltr">
+                      {rtHost ? `${toFa(rtHost.disk_used_gb.toFixed(1))} / ${toFa(rtHost.disk_total_gb.toFixed(0))} GB` : "—"}
+                    </span>
+                  </div>
+                  <div className={s.track}>
+                    <div
+                      className={s.fill}
+                      style={{
+                        width: `${Math.min(100, rtHost?.disk_pct ?? 0)}%`,
+                        background: rtHost && rtHost.disk_pct >= 85 ? "var(--danger)" : "#F59E0B",
+                      }}
+                    />
+                  </div>
+                  <div className={s.kpiSub}>
+                    {tx("آپتایم:", "Uptime:")} {rtHost ? toFa(formatUptimeShort(rtHost.uptime_seconds, isEn)) : "—"}
+                  </div>
+                </article>
+              </Tip>
+
+              <Tip content={runtimeTip("tel_cache", isEn)} block>
+                <article className={`card ${s.hostKpi}`} title={runtimeTip("tel_cache", isEn)}>
+                  <div className={s.kpiTop}>
+                    <span>{tx("کش RAM تله‌متری", "Telemetry RAM Cache")}</span>
+                    <span style={{ fontSize: 10.5, fontWeight: 700, color: runtime?.telemetry_source === "isolated" ? "var(--accent-strong)" : "var(--warn)" }}>
+                      {runtime?.telemetry_source === "isolated" ? tx("ایزوله", "Isolated") : tx("اصلی", "Main")}
+                    </span>
+                  </div>
+                  <div className={s.hostValRow}>
+                    <b style={{ color: "#00C888" }}>{rtTel ? pctText(rtTel.hit_rate_pct, 1) : "—"}</b>
+                    <span className="mono">
+                      {rtTel ? `${fmt(rtTel.rpm)} ${tx("د/دقیقه", "req/m")}` : "—"}
+                    </span>
+                  </div>
+                  <div className={s.track}>
+                    <div className={s.fill} style={{ width: `${Math.min(100, rtTel?.hit_rate_pct ?? 0)}%`, background: "#00C888" }} />
+                  </div>
+                  <div className={s.kpiSub}>
+                    {rtTel
+                      ? `${tx("قدیمی:", "Legacy:")} ${fmt(rtTel.legacy_entries)} · ${tx("جدید:", "New:")} ${fmt(rtTel.new_entries)} · ${tx("ردشده:", "Drop:")} ${fmt(rtTel.audit_dropped)}`
+                      : "—"}
+                  </div>
+                </article>
+              </Tip>
+
+              <Tip content={runtimeTip("pg_health", isEn)} block>
+                <article className={`card ${s.hostKpi}`} title={runtimeTip("pg_health", isEn)}>
+                  <div className={s.kpiTop}>
+                    <span>{tx("دیتابیس PostgreSQL", "PostgreSQL Health")}</span>
+                    <span className="mono" dir="ltr" style={{ fontSize: 10.5, color: "var(--muted)" }}>
+                      {rtDb ? `${toFa(rtDb.db_size_mb)} MB` : "—"}
+                    </span>
+                  </div>
+                  <div className={s.hostValRow}>
+                    <b style={{ color: rtDb && rtDb.cache_hit_pct >= 95 ? "#A78BFA" : "var(--warn)" }}>
+                      {rtDb ? pctText(rtDb.cache_hit_pct, 1) : "—"}
+                    </b>
+                    <span className="mono">
+                      {rtDb ? `${fmt(rtDb.total_conns)} / ${fmt(rtDb.max_conns)}` : "—"}
+                    </span>
+                  </div>
+                  <div className={s.track}>
+                    <div className={s.fill} style={{ width: `${Math.min(100, rtDb?.cache_hit_pct ?? 0)}%`, background: "#A78BFA" }} />
+                  </div>
+                  <div className={s.kpiSub}>
+                    {rtDb
+                      ? `${tx("فعال:", "Act:")} ${fmt(rtDb.active)} · ${tx("در صف:", "Wait:")} ${fmt(rtDb.waiting)} · ${tx("کندترین:", "Slow:")} ${toFa(rtDb.slowest_sec)}s`
+                      : "—"}
+                  </div>
+                </article>
+              </Tip>
+            </section>
+
+            {/* ۲) جدول مصرف زندهٔ کانتینرها (معادل docker stats) با توضیحات hover روی هر سرویس */}
+            <section className={`card ${s.panel} ${s.panelGrow}`}>
+              <div className={s.panelHead}>
+                <span className={s.panelTitle}>
+                  {tx("فشار زندهٔ سرویس‌ها و کانتینرها", "Live Service & Container Load")}
+                  <InfoTip
+                    text={tx(
+                      "نشانگر موس را روی نام هر کانتینر یا ستون ببرید تا نقش دقیق آن سرویس نمایش داده شود.",
+                      "Hover any service name or column header to see what it does.",
+                    )}
+                  />
+                </span>
+                <div className={s.legendInline}>
+                  {rtContainers.length > 0 && (
+                    <span className={s.panelTag}>
+                      {toFa(rtContainers.length)} {tx("کانتینر فعال", "containers")}
+                    </span>
+                  )}
+                  <Link href="/server" className={s.panelLink}>{tx("صفحه سرورها ←", "Servers →")}</Link>
+                  <Link href="/settings?tab=panel" className={s.panelLink}>{tx("تنظیمات منابع ←", "Settings →")}</Link>
+                </div>
+              </div>
+
+              <div className={s.rtTableWrap}>
+                {runtime && !runtime.control_online ? (
+                  <div className={s.emptyNote}>
+                    {tx("سرویس control در دسترس نیست؛ آمار زندهٔ کانتینرها دریافت نشد.", "Control service offline; live container stats unavailable.")}
+                  </div>
+                ) : rtContainers.length === 0 ? (
+                  <div className={s.emptyNote}>
+                    {tx("در حال دریافت آمار زندهٔ کانتینرها…", "Loading live container stats…")}
+                  </div>
+                ) : (
+                  <table className={s.rtTable}>
+                    <thead>
+                      <tr>
+                        <th>
+                          <Tip content={runtimeTip("col_service", isEn)}>
+                            <span className={s.helpCursor}>{tx("سرویس / کانتینر", "Service / Container")}</span>
+                          </Tip>
+                        </th>
+                        <th style={{ minWidth: 165 }}>
+                          <Tip content={runtimeTip("col_cpu", isEn)}>
+                            <span className={s.helpCursor}>{tx("مصرف CPU", "CPU Usage")}</span>
+                          </Tip>
+                        </th>
+                        <th>
+                          <Tip content={runtimeTip("col_ram", isEn)}>
+                            <span className={s.helpCursor}>{tx("حافظه RAM", "Memory")}</span>
+                          </Tip>
+                        </th>
+                        <th>
+                          <Tip content={runtimeTip("col_net", isEn)}>
+                            <span className={s.helpCursor}>{tx("شبکه (Net I/O)", "Net I/O")}</span>
+                          </Tip>
+                        </th>
+                        <th>
+                          <Tip content={runtimeTip("col_block", isEn)}>
+                            <span className={s.helpCursor}>{tx("دیسک (Block I/O)", "Block I/O")}</span>
+                          </Tip>
+                        </th>
+                        <th>
+                          <Tip content={runtimeTip("col_pids", isEn)}>
+                            <span className={s.helpCursor}>PIDs</span>
+                          </Tip>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rtContainers.map((c) => {
+                        const tone = c.cpu_pct >= 150 ? "var(--danger)" : c.cpu_pct >= 60 ? "var(--warn)" : "var(--accent)";
+                        const barW = Math.min(100, Math.max(2, (c.cpu_pct / 300) * 100));
+                        const info = describeService(c.service, isEn);
+                        const tipNode = (
+                          <div style={{ maxWidth: 300, lineHeight: 1.65 }}>
+                            <div style={{ fontWeight: 700, marginBottom: 4 }}>
+                              <span className="mono" dir="ltr">{c.service}</span> · {info.role}
+                            </div>
+                            <div style={{ fontSize: 12, opacity: 0.92 }}>{info.desc}</div>
+                          </div>
+                        );
+                        return (
+                          <tr key={c.id || c.name} title={`${c.service} — ${info.desc}`}>
+                            <td>
+                              <Tip content={tipNode} side="top">
+                                <div className={s.rtSvcCell}>
+                                  <span className={s.rtSvcLine}>
+                                    <b className="mono" dir="ltr">{c.service}</b>
+                                    <span className={s.rtSvcRole}>{info.role}</span>
+                                  </span>
+                                  <span className={`mono ${s.rtSvcRaw}`} dir="ltr">{c.name}</span>
+                                </div>
+                              </Tip>
+                            </td>
+                            <td>
+                              <div className={s.rtCpuCell}>
+                                <b className="mono" dir="ltr" style={{ color: tone }}>{toFa(c.cpu_pct.toFixed(1))}%</b>
+                                <div className={s.track} style={{ flex: 1, minWidth: 68 }}>
+                                  <div className={s.fill} style={{ width: `${barW}%`, background: tone }} />
+                                </div>
+                              </div>
+                            </td>
+                            <td className="mono" dir="ltr" style={{ whiteSpace: "nowrap" }}>
+                              <b>{c.mem_used}</b>{" "}
+                              <span style={{ color: "var(--faint)" }}>/ {c.mem_limit} ({toFa(c.mem_pct.toFixed(1))}%)</span>
+                            </td>
+                            <td className="mono" dir="ltr" style={{ whiteSpace: "nowrap", color: "var(--text-2)" }}>
+                              {c.net_io}
+                            </td>
+                            <td className="mono" dir="ltr" style={{ whiteSpace: "nowrap", color: "var(--muted)" }}>
+                              {c.block_io}
+                            </td>
+                            <td className="mono">{fmt(c.pids)}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            </section>
+
+            {/* ۳) کارت‌های سرورهای HA / پایش‌شده (ha-SUN، ha-main و ...) در پایین */}
             <div className={s.srvCardsGrid}>
               {servers.length === 0 ? (
-                <div className={`card ${s.panel}`}><div className={s.emptyNote}>{tx("هنوز سروری گزارش نداده است.", "No servers have reported yet.")}</div></div>
+                <div className={`card ${s.panel}`}>
+                  <div className={s.emptyNote}>{tx("هنوز سروری گزارش نداده است.", "No servers have reported yet.")}</div>
+                </div>
               ) : (
                 servers.slice(0, 4).map((sv) => (
                   <article key={sv.id} className={`card ${s.srvBigCard}`}>
@@ -772,113 +1068,6 @@ export function TvDashboard() {
                   </article>
                 ))
               )}
-            </div>
-
-            <div className={s.grid2}>
-              {/* مصرف تجمعی شبکه واقعی (bps/Kbps/Mbps/Gbps با مقیاس خودکار) */}
-              <section className={`card ${s.panel}`}>
-                <div className={s.panelHead}>
-                  <span className={s.panelTitle}>{tx("مصرف تجمعی شبکه (۲۴ ساعت اخیر)", "Aggregate Network Traffic (24h)")}</span>
-                  <div className={s.legendInline}>
-                    <span className={s.panelTag} dir="ltr">
-                      {agg ? bpsText(agg.net_bps) : "—"}
-                    </span>
-                    {netPeakBps > 0 && (
-                      <span className={s.panelTag}>
-                        {tx("اوج:", "Peak:")} <b className="mono" dir="ltr">{bpsText(netPeakBps)}</b>
-                      </span>
-                    )}
-                  </div>
-                </div>
-                <div className={s.chartBox}>
-                  {hasNetBps ? (
-                    <MiniAreaChart
-                      values={points.map((p) => p.net_bps ?? null)}
-                      color="#A78BFA"
-                      padLeft={58}
-                      formatTick={(v) => (v <= 0 ? "0" : bpsText(v))}
-                      emptyText={tx("دادهٔ ترافیک شبکه در ۲۴ ساعت اخیر ثبت نشده است.", "No network traffic data recorded in the last 24h.")}
-                    />
-                  ) : (
-                    <MiniAreaChart
-                      values={points.map((p) => p.net)}
-                      color="#A78BFA"
-                      padLeft={42}
-                      formatTick={(v) => pctText(v, v < 10 ? 1 : 0)}
-                      emptyText={tx("دادهٔ ترافیک شبکه در ۲۴ ساعت اخیر ثبت نشده است.", "No network traffic data recorded in the last 24h.")}
-                    />
-                  )}
-                </div>
-              </section>
-
-              {/* وضعیت HA و رویدادهای اخیر (منتقل‌شده به بخش سرورها) */}
-              <section className={`card ${s.panel}`}>
-                <div className={s.panelHead}>
-                  <span className={s.panelTitle}>{tx("وضعیت HA و رویدادهای اخیر", "HA Status & Recent Events")}</span>
-                  <Link href="/server?tab=ha" className={s.panelLink}>{tx("سرورهای HA ←", "HA Servers →")}</Link>
-                </div>
-                {!seesHa ? (
-                  <div className={s.emptyNote}>{tx("دسترسی مشاهدهٔ HA برای نقش شما فعال نیست.", "Your role does not have access to HA status.")}</div>
-                ) : !ha ? (
-                  <div className={s.emptyNote}>{tx("در حال بارگذاری وضعیت HA…", "Loading HA status…")}</div>
-                ) : (
-                  <>
-                    <div className={s.haSummary}>
-                      <div>
-                        <b style={{ fontSize: 13 }}>
-                          {isEn
-                            ? `${ha.healthy} of ${ha.total} HA servers healthy`
-                            : `${toFa(ha.healthy)} از ${toFa(ha.total)} سرور HA سالم`}
-                        </b>
-                        <div style={{ fontSize: 11, color: "var(--muted)" }}>
-                          {tx("دامنه:", "Domain:")} <span className="mono" dir="ltr">{ha.config.domain} → {ha.ip || "—"}</span>
-                        </div>
-                      </div>
-                      <span className={s.panelTag}>
-                        {tx("سرور فعال:", "Active:")} <b className="mono" dir="ltr">{ha.serving || "—"}</b>
-                      </span>
-                    </div>
-                    <div className={s.srvMiniList} style={{ flex: "none" }}>
-                      {ha.servers.slice(0, 3).map((sv) => (
-                        <div key={sv.id} className={s.srvMiniRow}>
-                          <span
-                            className={s.kpiDot}
-                            style={{ background: sv.status === "ok" ? "var(--ok)" : sv.status === "down" ? "var(--danger)" : "var(--warn)" }}
-                          />
-                          <span className={`mono ${s.srvMiniName}`} dir="ltr">{sv.name}</span>
-                          <span className={s.panelTag}>{sv.role === "primary" ? tx("اصلی", "Primary") : tx("پشتیبان", "Standby")}</span>
-                          <div className={s.srvMiniStats} dir="ltr">
-                            {sv.ports.slice(0, 2).map((p) => (
-                              <span key={p.label} className={`${s.portPill} ${p.ok ? s.portOk : s.portBad}`}>
-                                {p.label}
-                              </span>
-                            ))}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                    <div className={s.feedList}>
-                      {ha.events.length === 0 ? (
-                        <div className={s.emptyNote}>{tx("هنوز رویداد HA ثبت نشده است.", "No HA events recorded yet.")}</div>
-                      ) : (
-                        ha.events.slice(0, 3).map((e) => (
-                          <div key={e.id} className={s.feedItem}>
-                            <span
-                              className={s.kpiDot}
-                              style={{ background: e.kind === "err" ? "var(--danger)" : e.kind === "warn" ? "var(--warn)" : "var(--ok)" }}
-                            />
-                            <div className={s.feedBody}>
-                              <b>{e.title}</b>
-                              <span dir="ltr" style={{ textAlign: isEn ? "left" : "right" }}>{e.by}</span>
-                            </div>
-                            <span className={s.feedTime}>{eventTime(e.ts)}</span>
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  </>
-                )}
-              </section>
             </div>
           </div>
         )}
