@@ -16,11 +16,11 @@ import { Empty, ErrorState, errText, I, Skeleton, Switch } from "./ui";
 const TAILS = [100, 300, 1000, 2000];
 const SINCES: [string, string, string][] = [["", "از ابتدا", "From start"], ["10m", "۱۰ دقیقهٔ اخیر", "Last 10 minutes"], ["1h", "۱ ساعت اخیر", "Last 1 hour"]];
 const SERVICE_LABEL: Record<string, string> = {
-  backend: "backend (Django)", frontend: "frontend (Next.js)", nginx: "nginx", db: "دیتابیس", scheduler: "زمان‌بند", control: "control", "update-job": "کار به‌روزرسانی",
+  backend: "backend (پنل و وب)", "backend-telemetry": "telemetry (کلاینت‌ها)", frontend: "frontend (Next.js)", nginx: "nginx", db: "دیتابیس", scheduler: "زمان‌بند", control: "control", "update-job": "کار به‌روزرسانی",
   hbbs: "hbbs (سرور شناسه)", hbbr: "hbbr (رله)",
 };
 const SERVICE_LABEL_EN: Record<string, string> = {
-  backend: "backend (Django)", frontend: "frontend (Next.js)", nginx: "nginx", db: "Database", scheduler: "Scheduler", control: "control", "update-job": "Update job",
+  backend: "backend (Panel & Web)", "backend-telemetry": "telemetry (Clients)", frontend: "frontend (Next.js)", nginx: "nginx", db: "Database", scheduler: "Scheduler", control: "control", "update-job": "Update job",
   hbbs: "hbbs (ID server)", hbbr: "hbbr (Relay)",
 };
 const ERROR_RE = /\b(error|exception|traceback|fatal|critical|panic|failed)\b|\s5\d\d\s/i;
@@ -36,7 +36,7 @@ function clock(ts: string): string {
 const ALL = "all";
 /** رنگ ثابت برچسب هر سرویس در نمای «همه» */
 const SERVICE_COLOR: Record<string, string> = {
-  backend: "#5fd6a9", frontend: "#7aa7ff", nginx: "#e6c06e", db: "#c99bff", scheduler: "#ff9f7a", control: "#f08a99",
+  backend: "#5fd6a9", "backend-telemetry": "#38bdf8", frontend: "#7aa7ff", nginx: "#e6c06e", db: "#c99bff", scheduler: "#ff9f7a", control: "#f08a99",
   hbbs: "#6fd3e8", hbbr: "#e8a36f",
 };
 const colorOf = (svc: string) => SERVICE_COLOR[svc] ?? "#9fb4ad";

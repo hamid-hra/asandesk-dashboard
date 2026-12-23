@@ -21,7 +21,10 @@ async function post(path: string, body: object): Promise<Response | null> {
   try {
     return await fetch(path, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Asan-Version': WEB_VERSION,
+      },
       body: JSON.stringify(body),
       credentials: 'omit',
     });

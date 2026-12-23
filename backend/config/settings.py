@@ -163,6 +163,13 @@ SERVER_OFFLINE_AFTER_SECONDS = int(env("SERVER_OFFLINE_AFTER_SECONDS", "120"))
 # برای کاهش نوشتن روی دیتابیس، last_seen حداکثر هر ۳۰ دقیقه یک بار به‌روزرسانی می‌شود.
 CLIENT_TOUCH_INTERVAL_SECONDS = int(env("CLIENT_TOUCH_INTERVAL_SECONDS", "1800"))
 CLIENT_OFFLINE_AFTER_SECONDS = int(env("CLIENT_OFFLINE_AFTER_SECONDS", "4200"))
+# کش درون‌حافظه‌ای تله‌متری برای کاهش شدید فشار نسخه‌های قدیمی (< 1.5.5 مثل 1.5.0) روی CPU و دیتابیس
+# در حالی که گزارش‌گیری نسخه‌های جدید (>= 1.5.5) کامل و دقیق ثبت می‌شود.
+CLIENT_MIN_FULL_TELEMETRY_VERSION = env("CLIENT_MIN_FULL_TELEMETRY_VERSION", "1.5.5")
+CLIENT_LEGACY_CACHE_SECONDS = int(env("CLIENT_LEGACY_CACHE_SECONDS", "1800"))
+CLIENT_NEW_CACHE_SECONDS = int(env("CLIENT_NEW_CACHE_SECONDS", "300"))
+CLIENT_DROP_OLD_AUDIT = env_bool("CLIENT_DROP_OLD_AUDIT", True)
+CLIENT_CACHE_MAX_ENTRIES = int(env("CLIENT_CACHE_MAX_ENTRIES", "250000"))
 # «ارسال بازخورد» اپلیکیشن: متن + لاگ فشرده (gzip+base64) در یک درخواست JSON
 CLIENT_FEEDBACK_PER_HOUR = int(env("CLIENT_FEEDBACK_PER_HOUR", "5"))
 # سقف به‌ازای هر آدرس IP (دستگاه را مهاجم می‌سازد، پس سقف هر دستگاه کافی نیست): دستگاه تازه و بازخورد در ساعت

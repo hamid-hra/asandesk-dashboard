@@ -28,7 +28,18 @@ services:
     image: postgres:16-alpine
     restart: unless-stopped
     logging: *default-logging
-    command: ["postgres", "-c", "max_connections=200"]
+    # استفاده از رم آزاد سرور برای کش دیتابیس و سرعت بالای پنل و گزارش‌گیری
+    command:
+      [
+        "postgres",
+        "-c", "max_connections=200",
+        "-c", "shared_buffers=${PG_SHARED_BUFFERS:-1536MB}",
+        "-c", "effective_cache_size=${PG_EFFECTIVE_CACHE_SIZE:-4GB}",
+        "-c", "work_mem=${PG_WORK_MEM:-16MB}",
+        "-c", "maintenance_work_mem=256MB",
+        "-c", "checkpoint_completion_target=0.9",
+        "-c", "wal_buffers=16MB",
+      ]
     environment:
       <<: *db-env
       TZ: ${TZ:-Asia/Tehran}
@@ -40,6 +51,7 @@ services:
       timeout: 3s
       retries: 20
 
+  # سرویس اختصاصی پنل مدیریت، کلاینت وب و آپدیت‌ها (اولویت CPU بالا — هرگز زیر بار تله‌متری کند نمی‌شود)
   backend:
     build:
       context: ./backend
@@ -47,6 +59,7 @@ services:
       network: host
       args: *build-proxy
     restart: unless-stopped
+    cpu_shares: 1024
     logging: *default-logging
     environment:
       <<: *db-env
@@ -58,11 +71,16 @@ services:
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
       SECURE_COOKIES: ${SECURE_COOKIES:-0}
       RELEASE_MAX_FILE_MB: ${RELEASE_MAX_FILE_MB:-500}
-      # ظرفیت وب‌سرور و سقف سوءاستفاده (README: «محدودیت‌ها و حفاظت در برابر سوءاستفاده»)
-      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-4}
-      GUNICORN_THREADS: ${GUNICORN_THREADS:-8}
+      # ظرفیت وب‌سرور اختصاصی پنل و وب (جدا از تله‌متری کلاینت‌ها)
+      WEB_CONCURRENCY: ${PANEL_WEB_CONCURRENCY:-2}
+      GUNICORN_THREADS: ${PANEL_GUNICORN_THREADS:-6}
       CLIENT_TOUCH_INTERVAL_SECONDS: ${CLIENT_TOUCH_INTERVAL_SECONDS:-1800}
       CLIENT_OFFLINE_AFTER_SECONDS: ${CLIENT_OFFLINE_AFTER_SECONDS:-4200}
+      CLIENT_MIN_FULL_TELEMETRY_VERSION: ${CLIENT_MIN_FULL_TELEMETRY_VERSION:-1.5.5}
+      CLIENT_LEGACY_CACHE_SECONDS: ${CLIENT_LEGACY_CACHE_SECONDS:-1800}
+      CLIENT_NEW_CACHE_SECONDS: ${CLIENT_NEW_CACHE_SECONDS:-300}
+      CLIENT_DROP_OLD_AUDIT: ${CLIENT_DROP_OLD_AUDIT:-1}
+      CLIENT_CACHE_MAX_ENTRIES: ${CLIENT_CACHE_MAX_ENTRIES:-250000}
       CLIENT_NEW_DEVICES_PER_IP_HOUR: ${CLIENT_NEW_DEVICES_PER_IP_HOUR:-100}
       CLIENT_FEEDBACK_PER_IP_HOUR: ${CLIENT_FEEDBACK_PER_IP_HOUR:-30}
       FEEDBACK_MAX_TOTAL_MB: ${FEEDBACK_MAX_TOTAL_MB:-2048}
@@ -96,6 +114,43 @@ services:
       timeout: 10s
       retries: 18
       start_period: 60s
+
+  # سرویس ایزولهٔ تله‌متری کلاینت‌ها (api.asandesk.ir): محدودیت سخت CPU و اولویت پایین تا پنل و سیستم‌عامل همیشه روان بمانند
+  backend-telemetry:
+    build:
+      context: ./backend
+      network: host
+      args: *build-proxy
+    restart: unless-stopped
+    cpus: ${TELEMETRY_CPUS:-3.0}
+    cpu_shares: 256
+    logging: *default-logging
+    entrypoint: ["gunicorn", "config.wsgi:application", "-c", "gunicorn.conf.py"]
+    command: []
+    environment:
+      <<: *db-env
+      POSTGRES_HOST: db
+      TZ: ${TZ:-Asia/Tehran}
+      DJANGO_DEBUG: "0"
+      USE_X_ACCEL_REDIRECT: "1"
+      WEB_CONCURRENCY: ${TELEMETRY_WORKERS:-4}
+      GUNICORN_THREADS: ${TELEMETRY_THREADS:-12}
+      CLIENT_TOUCH_INTERVAL_SECONDS: ${CLIENT_TOUCH_INTERVAL_SECONDS:-1800}
+      CLIENT_OFFLINE_AFTER_SECONDS: ${CLIENT_OFFLINE_AFTER_SECONDS:-4200}
+      CLIENT_MIN_FULL_TELEMETRY_VERSION: ${CLIENT_MIN_FULL_TELEMETRY_VERSION:-1.5.5}
+      CLIENT_LEGACY_CACHE_SECONDS: ${CLIENT_LEGACY_CACHE_SECONDS:-1800}
+      CLIENT_NEW_CACHE_SECONDS: ${CLIENT_NEW_CACHE_SECONDS:-300}
+      CLIENT_DROP_OLD_AUDIT: ${CLIENT_DROP_OLD_AUDIT:-1}
+      CLIENT_CACHE_MAX_ENTRIES: ${CLIENT_CACHE_MAX_ENTRIES:-250000}
+      CLIENT_NEW_DEVICES_PER_IP_HOUR: ${CLIENT_NEW_DEVICES_PER_IP_HOUR:-100}
+      CLIENT_FEEDBACK_PER_IP_HOUR: ${CLIENT_FEEDBACK_PER_IP_HOUR:-30}
+      FEEDBACK_MAX_TOTAL_MB: ${FEEDBACK_MAX_TOTAL_MB:-2048}
+    volumes:
+      - releases:/data/releases
+      - secrets:/data/secrets:ro
+    depends_on:
+      backend:
+        condition: service_healthy
 
   # پشتیبان‌گیری خودکار، صف بازگردانی و بررسی سلامت سرورهای HA (همان ایمیج backend)
   scheduler:
@@ -136,6 +191,7 @@ services:
   nginx:
     image: nginx:1.27-alpine
     restart: unless-stopped
+    cpus: ${NGINX_CPUS:-1.5}
     logging: *default-logging
     ulimits:
       nofile:
@@ -145,12 +201,14 @@ services:
     entrypoint: ["/bin/sh", "/gate/entrypoint.sh"]
     environment:
       PANEL_KEY: ${PANEL_KEY:-}
+      # محدودیت اختیاری IP برای پنل (مثلاً 203.0.113.10,198.51.100.0/24)؛ خالی = بدون محدودیت IP
+      PANEL_ALLOW_IPS: ${PANEL_ALLOW_IPS:-}
       # آسان دسک وب: نشانی داخلی سرور شناسه و رله‌ها (nginx/gate/web-hbbs.sh، docs/ASANDESK-WEB.md)
       HBBS_LAN_IP: ${HBBS_LAN_IP:-}
       HBBR_LAN_IP: ${HBBR_LAN_IP:-}
       WEB_RELAY_LAN: ${WEB_RELAY_LAN:-}
-      # کاهش بار اضطراری: با 1 درخواست‌های heartbeat/sysinfo/audit کلاینت‌ها مستقیم در nginx با ۲٠٠ جواب داده می‌شوند (بار دیتابیس صفر)
-      IGNORE_CLIENT_TELEMETRY: ${IGNORE_CLIENT_TELEMETRY:-1}
+      # کنترل ترافیک تله‌متری کلاینت‌ها: 0 (عادی روی backend-telemetry با کش RAM) | legacy (رد کردن heartbeat/audit نسخهٔ قدیمی در nginx و ثبت کامل sysinfo و نسخه‌های جدید) | 1 (مسدودسازی کامل اضطراری)
+      IGNORE_CLIENT_TELEMETRY: ${IGNORE_CLIENT_TELEMETRY:-0}
     ports:
       - "${HTTP_PORT:-8080}:80"
     volumes:

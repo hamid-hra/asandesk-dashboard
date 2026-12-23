@@ -11,8 +11,10 @@
 """
 
 import base64
+from collections import OrderedDict
 import json
 import logging
+import threading
 import time
 import zlib
 from datetime import timedelta
@@ -38,6 +40,61 @@ from .models import (
 log = logging.getLogger(__name__)
 
 MAX_BODY = 64 * 1024
+
+
+def is_old_client_version(version: str) -> bool:
+    """آیا نسخهٔ کلاینت قدیمی‌تر از آستانهٔ تله‌متری کامل (پیش‌فرض 1.5.5) است؟"""
+    min_ver = (getattr(settings, "CLIENT_MIN_FULL_TELEMETRY_VERSION", "1.5.5") or "").strip()
+    if not min_ver or not version:
+        return False
+    return is_version_upgrade(version, min_ver)
+
+
+class _DeviceRamCache:
+    """کش LRU درون‌حافظه‌ای برای پاسخ فوق‌سریع به heartbeat/audit تکراری بدون زدن به دیتابیس.
+
+    هر ورودی ~۲۰۰ بایت رم می‌گیرد (برای ۲۵۰٬۰۰۰ دستگاه زیر ۵۰ مگابایت).
+    دستگاه‌های قدیمی (< 1.5.5 مثل 1.5.0) تا ۳۰ دقیقه از رم جواب می‌گیرند و گزارش audit/conn
+    اضافی آن‌ها رد می‌شود، اما دستگاه‌های جدید (>= 1.5.5) کامل و دقیق در دیتابیس ثبت می‌شوند.
+    """
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._data: OrderedDict[str, tuple[str, str, bool, bool, bool, float, float]] = OrderedDict()
+
+    def get(self, rd_id: str):
+        with self._lock:
+            entry = self._data.get(rd_id)
+            if entry is not None:
+                self._data.move_to_end(rd_id)
+            return entry
+
+    def put(
+        self,
+        rd_id: str,
+        *,
+        uuid_hash: str,
+        version: str,
+        blocked: bool,
+        sysinfo_ok: bool,
+        last_touch: float,
+    ) -> None:
+        now_m = time.monotonic()
+        old = is_old_client_version(version)
+        val = (uuid_hash, version, blocked, sysinfo_ok, old, now_m, last_touch)
+        cap = max(1000, int(getattr(settings, "CLIENT_CACHE_MAX_ENTRIES", 250000)))
+        with self._lock:
+            self._data[rd_id] = val
+            self._data.move_to_end(rd_id)
+            while len(self._data) > cap:
+                self._data.popitem(last=False)
+
+    def invalidate(self, rd_id: str) -> None:
+        with self._lock:
+            self._data.pop(rd_id, None)
+
+
+_DEV_CACHE = _DeviceRamCache()
 
 
 def read_json(request) -> dict:
@@ -77,7 +134,7 @@ def device(data: dict, request, create: bool, *, heartbeat_at=None) -> tuple[Cli
     else:
         clients = Client.objects.only(
             "rd_id", "uuid_hash", "blocked", "legacy", "last_seen",
-            "share_location", "ip", "sysinfo_at", "revoked_at", "initial_version",
+            "share_location", "ip", "sysinfo_at", "revoked_at", "initial_version", "version",
         ).annotate(has_sessions_to_reconcile=Exists(sessions_to_reconcile(OuterRef("pk"), heartbeat_at)))
     client = clients.filter(rd_id=rd_id).first()
     if client is None:
@@ -149,22 +206,48 @@ class ClientView(View):
 
 
 class HeartbeatView(ClientView):
-    """هر ۱۵ ثانیه (و هنگام اتصال فعال هر ۳ ثانیه). conns = شناسه اتصال‌های ورودی باز."""
+    """هر ۱۵ ثانیه در نسخه‌های قدیمی (و هر ۱ ساعت در 1.5.5+). conns = شناسه اتصال‌های ورودی باز."""
 
     def post(self, request):
         data = read_json(request)
+        rd_id = s(data, "id", 32)
+        uuid = s(data, "uuid", 200)
+        if not rd_id or not uuid:
+            return JsonResponse({"error": "invalid id/uuid"}, status=401)
+
+        modified_at = data.get("modified_at")
+        mod_val = modified_at if isinstance(modified_at, int) else 0
+        hdr_ver = (request.META.get("HTTP_X_ASAN_VERSION") or "").strip()[:32]
+        hdr_is_new = bool(hdr_ver and not is_old_client_version(hdr_ver))
+
+        # مسیر فوق‌سریع از کش RAM: برای heartbeatهای ۱۵ ثانیه‌ای نسخهٔ 1.5.0 بدون هیچ کوئری SQL
+        cached = _DEV_CACHE.get(rd_id)
+        if cached is not None:
+            c_uuid_h, c_ver, c_blocked, c_sysinfo_ok, c_old, c_at, c_touch = cached
+            if sha256(uuid) == c_uuid_h and c_sysinfo_ok and not c_blocked:
+                now_m = time.monotonic()
+                is_old = False if hdr_is_new else c_old
+                ttl = (
+                    int(getattr(settings, "CLIENT_LEGACY_CACHE_SECONDS", 1800))
+                    if is_old
+                    else int(getattr(settings, "CLIENT_NEW_CACHE_SECONDS", 300))
+                )
+                touch_gap = max(60, int(getattr(settings, "CLIENT_TOUCH_INTERVAL_SECONDS", 1800)))
+                if (now_m - c_at) < ttl and (is_old or (now_m - c_touch) < touch_gap):
+                    return JsonResponse({"modified_at": mod_val, "blocked": False})
+
         now = timezone.now()
         client, created = device(data, request, create=True, heartbeat_at=now)
         if client is None:
             return JsonResponse({"error": "invalid id/uuid"}, status=401)
         touch(client, request, now, presence_cutoff=presence_refresh_cutoff(now))
         conns = [c for c in data.get("conns") or [] if isinstance(c, int)][:256]
-        # اتصال‌هایی که دیگر در فهرست نیستند بسته شده‌اند (گزارش close ممکن است گم شده باشد)
-        if not created and client.has_sessions_to_reconcile:
+        old_ver = False if hdr_is_new else is_old_client_version(client.version)
+        # اتصال‌هایی که دیگر در فهرست نیستند بسته شده‌اند (برای 1.5.0 ترافیک اضافه را رد می‌کنیم)
+        if not created and not old_ver and client.has_sessions_to_reconcile:
             sessions_to_reconcile(client.pk, now).exclude(conn_id__in=conns).update(ended_at=now)
 
-        modified_at = data.get("modified_at")
-        rsp = {"modified_at": modified_at if isinstance(modified_at, int) else 0}
+        rsp = {"modified_at": mod_val}
         # اپلیکیشن فقط با «blocked: true» اطلاعات سرور را از دستگاه برمی‌دارد و فقط با «blocked: false»
         # (صریح) آن را برمی‌گرداند؛ پس این فیلد همیشه فرستاده می‌شود.
         rsp["blocked"] = client.blocked
@@ -173,6 +256,15 @@ class HeartbeatView(ClientView):
             rsp["sysinfo"] = True
         if client.blocked and conns:
             rsp["disconnect"] = conns
+
+        _DEV_CACHE.put(
+            client.rd_id,
+            uuid_hash=client.uuid_hash,
+            version=hdr_ver or client.version,
+            blocked=client.blocked,
+            sysinfo_ok=client.sysinfo_at is not None,
+            last_touch=time.monotonic(),
+        )
         return JsonResponse(rsp)
 
     @staticmethod
@@ -227,6 +319,14 @@ class SysinfoView(ClientView):
         if upgraded_from is not None:
             ClientUpdate.objects.create(client=client, from_version=upgraded_from, to_version=new_version, updated_at=now)
         touch(client, request)
+        _DEV_CACHE.put(
+            client.rd_id,
+            uuid_hash=client.uuid_hash,
+            version=client.version,
+            blocked=client.blocked,
+            sysinfo_ok=True,
+            last_touch=time.monotonic(),
+        )
         return text("SYSINFO_UPDATED")
 
 
@@ -244,8 +344,30 @@ class AuditConnView(ClientView):
 
     def post(self, request):
         data = read_json(request)
+        rd_id = s(data, "id", 32)
+        uuid = s(data, "uuid", 200)
+        if not rd_id or not uuid:
+            return text("")
+        hdr_ver = (request.META.get("HTTP_X_ASAN_VERSION") or "").strip()[:32]
+        hdr_is_new = bool(hdr_ver and not is_old_client_version(hdr_ver))
+        drop_old = bool(getattr(settings, "CLIENT_DROP_OLD_AUDIT", True))
+        if drop_old and not hdr_is_new:
+            cached = _DEV_CACHE.get(rd_id)
+            if cached is not None and cached[4]:
+                # نسخهٔ قدیمی (< 1.5.5 مثل 1.5.0) — بدون فشار به دیتابیس رد می‌شود
+                return text("")
         client, _ = device(data, request, create=False)
         if client is None:
+            return text("")
+        if drop_old and not hdr_is_new and is_old_client_version(client.version):
+            _DEV_CACHE.put(
+                client.rd_id,
+                uuid_hash=client.uuid_hash,
+                version=client.version,
+                blocked=client.blocked,
+                sysinfo_ok=client.sysinfo_at is not None,
+                last_touch=time.monotonic(),
+            )
             return text("")
         conn_id = data.get("conn_id")
         if not isinstance(conn_id, int):

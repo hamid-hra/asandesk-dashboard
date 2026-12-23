@@ -11,6 +11,18 @@ Texts are shown to the owner in the panel, so keep them in Persian.
 
 CHANGELOG = [
     {
+        "version": "1.20.3",
+        "date": "2026-12-23",
+        "title": "ایزوله‌سازی سرویس پنل از تله‌متری با سقف CPU، کش RAM برای مهار فشار ۱.۵.۰ و تقویت امنیت پنل",
+        "items": [
+            ("new", "جداسازی کامل سرویس پنل/وب (backend با اولویت CPU بالا) از سرویس اختصاصی تله‌متری کلاینت‌ها (backend-telemetry با سقف سخت CPU و اولویت پایین) تا پنل مدیریت تحت هیچ فشاری کند نشود"),
+            ("new", "افزودن کش درون‌حافظه‌ای (RAM Cache) در تله‌متری کلاینت‌ها: پاسخ به heartbeatهای ۱۵ ثانیه‌ای نسخهٔ قدیمی (< 1.5.5) بدون هیچ کوئری دیتابیس و حذف audit/conn اضافی آن‌ها، همراه با ثبت کامل و دقیق آمار نسخه‌های جدید (>= 1.5.5)"),
+            ("new", "افزودن حالت میانی IGNORE_CLIENT_TELEMETRY=legacy در Nginx (رد کردن heartbeat/audit کلاینت‌های قدیمی بدون هدر X-Asan-Version در خود Nginx و عبور کامل sysinfo، خطاهای اتصال و کلاینت‌های جدید) و پاسخ مستقیم /api/sysinfo_ver و /api/audit/file در Nginx"),
+            ("change", "تیونینگ کش RAM دیتابیس PostgreSQL (shared_buffers=1536MB و effective_cache_size=4GB) و تنظیم سقف CPU برای Nginx جهت استفادهٔ بهینه از رم آزاد سرور"),
+            ("new", "تقویت امنیت پنل روی اینترنت: افزودن محدودیت اختیاری IP از طریق متغیر PANEL_ALLOW_IPS در .env، محدودیت نرخ brute-force روی /admin/login/ و سرآیند X-Robots-Tag: noindex"),
+        ],
+    },
+    {
         "version": "1.20.2",
         "date": "2026-12-21",
         "title": "رفع باگ ثبت آمار تبلیغات، ایمن‌سازی آپلود تصاویر (با پشتیبانی GIF)، ترجمهٔ کامل انگلیسی پنل و بهبود تبلیغات و حساب کاربری وب",

@@ -53,7 +53,7 @@ WEB_CHANGELOG_FILE = "web/changelog.json"
 # a web client update rebuilds only `web` and `webgw`; a panel update rebuilds only panel services
 WEB_PATHS = ("web/", "webgw/")
 WEB_SERVICES = ("web", "webgw")
-PANEL_SERVICES = ("backend", "scheduler", "frontend")
+PANEL_SERVICES = ("backend", "backend-telemetry", "scheduler", "frontend")
 FIRST_CHECK_AFTER = 90  # seconds after start
 CHECK_EVERY = 6 * 3600
 FETCH_TIMEOUT = 45  # nginx cuts a panel request at 60 s
@@ -66,7 +66,7 @@ WORKDIR_RE = re.compile(r"^/[\w./@+-]{1,300}$")  # keeps ":" (extra docker -v op
 SINCE_RE = re.compile(r"^\d{1,4}[smh]$")
 ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 STAMP_RE = re.compile(r"^(\d{4}-\d\d-\d\dT[\d:.]+Z) ?(.*)$")
-SERVICE_ORDER = ["backend", "frontend", "nginx", "db", "scheduler", "control"]
+SERVICE_ORDER = ["backend", "backend-telemetry", "frontend", "nginx", "db", "scheduler", "control"]
 
 TOKEN = ""
 STATE = {"check": None, "check_error": ""}
@@ -400,7 +400,7 @@ def panel_job_script(branch: str, info: dict) -> str:
         "echo \"[3/4] جایگزینی سرویس‌های پنل بدون دست زدن به web و webgw (docker compose up -d --no-deps $TARGETS)\"",
         f"docker compose -p {proj} --ansi never up -d --no-deps $TARGETS || {{ rc=$?; echo \"FAILED: docker compose up (exit $rc)\"; exit $rc; }}",
         "echo '[4/4] بارگذاری مجدد Nginx بدون قطع ارتباط کاربران وب'",
-        f"if docker compose -p {proj} exec -T nginx sh -c 'nginx -t && nginx -s reload'; then "
+        f"if docker compose -p {proj} exec -T nginx sh -c 'sh /gate/client-telemetry.sh && nginx -t && nginx -s reload'; then "
         "echo 'Nginx با موفقیت و بدون قطعی reload شد.'; "
         f"else echo 'Reload مستقیم انجام نشد؛ در حال راه‌اندازی سرویس nginx…'; docker compose -p {proj} --ansi never up -d --no-deps nginx || {{ rc=$?; echo \"FAILED: nginx up (exit $rc)\"; exit $rc; }}; fi",
         "echo DONE",
