@@ -6,14 +6,18 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 from django.conf import settings
+from django.db import connection
+from django.utils import timezone
 
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.permissions import IsOwner
+from accounts.permissions import IsOwner, SectionPermission
+from accounts.throttles import request_ip
 from activity.service import record
 from backups.models import Operation
+from clients.client_api import _DEV_CACHE, _control_token
 from config.version import VERSION
 
 from monitoring import service_logs
@@ -367,3 +371,184 @@ class LogsView(OwnerView):
             return Response(control.call("GET", "/logs", params={"service": service, "tail": tail, "since": since}, timeout=40))
         except ControlError as e:
             return Response({"detail": e.message}, status=status.HTTP_503_SERVICE_UNAVAILABLE if e.offline else e.status)
+
+
+# ---------- مانیتور زندهٔ فشار سرویس‌ها، کش RAM و دیتابیس + تنظیمات سرور و امنیت ----------
+
+def _fetch_telemetry_stats() -> tuple[dict | None, str]:
+    """دریافت آمار زندهٔ کش RAM از کانتینر backend-telemetry در شبکهٔ داخلی داکر."""
+    tok = _control_token()
+    if not tok:
+        return None, "missing_token"
+    url = "http://backend-telemetry:8000/api/internal/telemetry-stats"
+    req = urllib.request.Request(url, headers={"X-Control-Token": tok})
+    try:
+        with urllib.request.urlopen(req, timeout=2.0) as resp:
+            data = json.loads(resp.read(16384).decode("utf-8") or "{}")
+            return (data if isinstance(data, dict) else None), "isolated"
+    except (OSError, ValueError):
+        return None, "unreachable"
+
+
+def _pg_live_stats() -> dict:
+    """آمار سبک و زندهٔ PostgreSQL (اتصال‌ها، نرخ کش بافر و کندترین کوئری فعال)."""
+    out = {
+        "active": 0,
+        "idle": 0,
+        "waiting": 0,
+        "total_conns": 0,
+        "max_conns": 200,
+        "cache_hit_pct": 0.0,
+        "db_size_mb": 0.0,
+        "slowest_sec": 0.0,
+    }
+    try:
+        with connection.cursor() as cur:
+            cur.execute("SHOW max_connections")
+            row = cur.fetchone()
+            if row and str(row[0]).isdigit():
+                out["max_conns"] = int(row[0])
+            cur.execute(
+                """
+                SELECT
+                    count(*) FILTER (WHERE state = 'active') AS active,
+                    count(*) FILTER (WHERE state = 'idle') AS idle,
+                    count(*) FILTER (WHERE wait_event_type IS NOT NULL AND state = 'active') AS waiting,
+                    count(*) AS total,
+                    coalesce(max(extract(epoch FROM (now() - query_start))) FILTER (WHERE state = 'active'), 0) AS slowest
+                FROM pg_stat_activity
+                WHERE datname = current_database()
+                """
+            )
+            r = cur.fetchone()
+            if r:
+                out["active"] = int(r[0] or 0)
+                out["idle"] = int(r[1] or 0)
+                out["waiting"] = int(r[2] or 0)
+                out["total_conns"] = int(r[3] or 0)
+                out["slowest_sec"] = round(float(r[4] or 0.0), 2)
+            cur.execute(
+                """
+                SELECT blks_hit, blks_read, pg_database_size(current_database())
+                FROM pg_stat_database
+                WHERE datname = current_database()
+                """
+            )
+            r2 = cur.fetchone()
+            if r2:
+                hit, read, sz = int(r2[0] or 0), int(r2[1] or 0), int(r2[2] or 0)
+                total_blks = hit + read
+                out["cache_hit_pct"] = round((hit / total_blks) * 100.0, 2) if total_blks else 100.0
+                out["db_size_mb"] = round(sz / (1024 * 1024), 1)
+    except Exception:  # noqa: BLE001
+        pass
+    return out
+
+
+class RuntimePressureView(APIView):
+    """نمای زندهٔ فشار کانتینرها (مثل docker stats)، کش RAM تله‌متری و سلامت PostgreSQL."""
+
+    permission_classes = [SectionPermission]
+    section = "server"
+
+    def get(self, request):
+        containers = []
+        control_online = True
+        control_error = ""
+        telemetry_mode = "0"
+        try:
+            st = control.call("GET", "/stats", timeout=15)
+            containers = st.get("containers") or []
+        except ControlError as e:
+            control_online = False
+            control_error = e.message
+
+        if control_online:
+            try:
+                env_cfg = control.call("GET", "/env-config", timeout=10)
+                telemetry_mode = str((env_cfg.get("values") or {}).get("IGNORE_CLIENT_TELEMETRY", "0"))
+            except ControlError:
+                pass
+
+        tel_stats, tel_source = _fetch_telemetry_stats()
+        backend_cache = _DEV_CACHE.stats()
+        pg = _pg_live_stats()
+
+        # تشخیص هوشمند عامل فشار فعلی برای نمایش مستقیم به مدیر
+        top_c = containers[0] if containers else None
+        backend_c = next((c for c in containers if c.get("service") == "backend"), None)
+        tel_c = next((c for c in containers if c.get("service") == "backend-telemetry"), None)
+        warnings_fa: list[str] = []
+        warnings_en: list[str] = []
+        if backend_c and tel_c and backend_c["cpu_pct"] > 50 and tel_c["cpu_pct"] < 2 and backend_cache["rpm"] > 20:
+            warnings_fa.append("ترافیک کلاینت‌ها هنوز به backend پنل می‌رسد؛ در تنظیمات سرور حالت تله‌متری را ذخیره کنید تا Nginx به backend-telemetry سوئیچ شود.")
+            warnings_en.append("Client traffic is still hitting the panel backend; save settings or reload Nginx to route telemetry to backend-telemetry.")
+        if top_c and top_c["cpu_pct"] >= 180:
+            warnings_fa.append(f"بیشترین فشار CPU فعلی روی سرویس {top_c['service']} ({top_c['cpu_pct']}٪) است.")
+            warnings_en.append(f"Highest current CPU load is on {top_c['service']} ({top_c['cpu_pct']}%).")
+        if pg["waiting"] >= 5 or pg["slowest_sec"] >= 3.0:
+            warnings_fa.append(f"دیتابیس {pg['waiting']} کوئری در انتظار دارد (کندترین: {pg['slowest_sec']} ثانیه).")
+            warnings_en.append(f"PostgreSQL has {pg['waiting']} waiting queries (slowest: {pg['slowest_sec']}s).")
+
+        return Response({
+            "ts": timezone.now().isoformat(),
+            "control_online": control_online,
+            "control_error": control_error,
+            "telemetry_mode": telemetry_mode,
+            "telemetry_source": tel_source,
+            "telemetry": tel_stats or backend_cache,
+            "backend_cache": backend_cache,
+            "db": pg,
+            "containers": containers,
+            "warnings_fa": warnings_fa,
+            "warnings_en": warnings_en,
+        })
+
+
+class PanelConfigView(OwnerView):
+    """خواندن و اعمال امن تنظیمات .env پنل، امنیت و منابع از داخل صفحهٔ تنظیمات (فقط مالک)."""
+
+    def get(self, request):
+        try:
+            raw = control.call("GET", "/env-config", timeout=15)
+        except ControlError as e:
+            return Response(
+                {"control": {"online": False, "error": e.message}, "values": {}, "defaults": {}, "your_ip": request_ip(request)},
+                status=status.HTTP_200_OK if e.offline else e.status,
+            )
+        return Response({
+            "control": {"online": True},
+            "values": raw.get("values") or {},
+            "defaults": raw.get("defaults") or {},
+            "apply_job": raw.get("apply_job"),
+            "your_ip": request_ip(request),
+            "origin": request.build_absolute_uri("/").rstrip("/"),
+        })
+
+    def post(self, request):
+        body = request.data if isinstance(request.data, dict) else {}
+        updates = body.get("values") if isinstance(body.get("values"), dict) else body
+        if not isinstance(updates, dict) or not updates:
+            return Response({"detail": "تنظیماتی برای ذخیره ارسال نشده است."}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            raw = control.call("POST", "/env-config", body=updates, timeout=25)
+        except ControlError as e:
+            return Response({"detail": e.message}, status=e.status)
+        changed = raw.get("changed_keys") or []
+        safe_keys = [k for k in changed]
+        if safe_keys:
+            record(
+                "system.config",
+                f"تنظیمات سرور و امنیت پنل را تغییر داد ({'، '.join(safe_keys)})",
+                request=request,
+            )
+        return Response({
+            "control": {"online": True},
+            "values": raw.get("values") or {},
+            "defaults": raw.get("defaults") or {},
+            "apply_job": raw.get("apply_job"),
+            "applied_services": raw.get("applied_services") or [],
+            "changed_keys": changed,
+            "your_ip": request_ip(request),
+            "origin": request.build_absolute_uri("/").rstrip("/"),
+        }, status=status.HTTP_202_ACCEPTED)

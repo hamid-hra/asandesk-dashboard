@@ -8,6 +8,7 @@ import { ActivityTab } from "@/components/settings/ActivityTab";
 import { BackupTab } from "@/components/settings/BackupTab";
 import { DockerLogsTab } from "@/components/settings/DockerLogsTab";
 import { NoticesTab } from "@/components/settings/NoticesTab";
+import { PanelConfigTab } from "@/components/settings/PanelConfigTab";
 import s from "@/components/settings/settings.module.css";
 import { I } from "@/components/settings/ui";
 import { UpdateTab } from "@/components/settings/UpdateTab";
@@ -24,6 +25,7 @@ const SUB = [
   { id: "notices", section: "users", label: "اعلان‌ها", labelEn: "Notices", icon: I.bell },
   { id: "backup", section: "backup", label: "پشتیبان‌گیری", labelEn: "Backups", icon: I.db },
   { id: "activity", section: "activity", label: "لاگ فعالیت‌ها", labelEn: "Activity Log", icon: I.activity, readOnlyTab: true },
+  { id: "panel", section: "system", label: "تنظیمات سرور و امنیت", labelEn: "Server & Security", icon: I.lock },
   { id: "update", section: "system", label: "به‌روزرسانی پنل", labelEn: "Panel Update", icon: I.cloud, readOnlyTab: true },
   { id: "logs", section: "system", label: "لاگ داکر", labelEn: "Docker Logs", icon: I.terminal, readOnlyTab: true },
   // بدون بخش دسترسی: هر کاربر رمز و کدهای بازیابی خودش را این‌جا مدیریت می‌کند
@@ -66,6 +68,7 @@ function SettingsInner() {
       {current === "notices" && <NoticesTab canEdit={canEdit} />}
       {current === "backup" && <BackupTab canEdit={canEdit} />}
       {current === "activity" && <ActivityTab />}
+      {current === "panel" && <PanelConfigTab />}
       {current === "update" && <UpdateTab />}
       {current === "logs" && <DockerLogsTab />}
       {current === "account" && <AccountTab />}

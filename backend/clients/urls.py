@@ -28,4 +28,5 @@ urlpatterns = [
     path("login-options", client_api.login_options),
     path("client/feedback", client_api.ClientFeedbackView.as_view()),
     path("client/conn-failure", client_api.ClientConnFailureView.as_view()),
+    path("internal/telemetry-stats", client_api.internal_telemetry_stats),
 ]

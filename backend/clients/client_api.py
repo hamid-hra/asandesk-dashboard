@@ -11,9 +11,11 @@
 """
 
 import base64
-from collections import OrderedDict
+from collections import OrderedDict, deque
+import hmac
 import json
 import logging
+import os
 import threading
 import time
 import zlib
@@ -61,6 +63,45 @@ class _DeviceRamCache:
     def __init__(self):
         self._lock = threading.Lock()
         self._data: OrderedDict[str, tuple[str, str, bool, bool, bool, float, float]] = OrderedDict()
+        self._started_at = time.time()
+        self._hb_total = 0
+        self._hb_ram_hits = 0
+        self._hb_db_hits = 0
+        self._audit_dropped = 0
+        self._audit_saved = 0
+        self._sysinfo_saved = 0
+        self._recent_ts: deque[float] = deque()
+
+    def _tick_rpm(self, now_m: float) -> None:
+        self._recent_ts.append(now_m)
+        cutoff = now_m - 60.0
+        while self._recent_ts and self._recent_ts[0] < cutoff:
+            self._recent_ts.popleft()
+
+    def record_hb(self, *, ram_hit: bool) -> None:
+        now_m = time.monotonic()
+        with self._lock:
+            self._hb_total += 1
+            if ram_hit:
+                self._hb_ram_hits += 1
+            else:
+                self._hb_db_hits += 1
+            self._tick_rpm(now_m)
+
+    def record_audit(self, *, dropped: bool) -> None:
+        now_m = time.monotonic()
+        with self._lock:
+            if dropped:
+                self._audit_dropped += 1
+            else:
+                self._audit_saved += 1
+            self._tick_rpm(now_m)
+
+    def record_sysinfo(self) -> None:
+        now_m = time.monotonic()
+        with self._lock:
+            self._sysinfo_saved += 1
+            self._tick_rpm(now_m)
 
     def get(self, rd_id: str):
         with self._lock:
@@ -93,8 +134,66 @@ class _DeviceRamCache:
         with self._lock:
             self._data.pop(rd_id, None)
 
+    def stats(self) -> dict:
+        now_m = time.monotonic()
+        cutoff = now_m - 60.0
+        with self._lock:
+            while self._recent_ts and self._recent_ts[0] < cutoff:
+                self._recent_ts.popleft()
+            entries = len(self._data)
+            legacy_entries = sum(1 for v in self._data.values() if v[4])
+            new_entries = entries - legacy_entries
+            hb_total = self._hb_total
+            hb_ram = self._hb_ram_hits
+            hb_db = self._hb_db_hits
+            audit_drop = self._audit_dropped
+            audit_save = self._audit_saved
+            sysinfo_save = self._sysinfo_saved
+            rpm = len(self._recent_ts)
+        hit_rate = round((hb_ram / hb_total) * 100.0, 1) if hb_total else 0.0
+        cap = max(1000, int(getattr(settings, "CLIENT_CACHE_MAX_ENTRIES", 250000)))
+        return {
+            "entries": entries,
+            "max_entries": cap,
+            "legacy_entries": legacy_entries,
+            "new_entries": new_entries,
+            "est_ram_mb": round((entries * 220) / (1024 * 1024), 2),
+            "hb_total": hb_total,
+            "hb_ram_hits": hb_ram,
+            "hb_db_hits": hb_db,
+            "hit_rate_pct": hit_rate,
+            "audit_dropped": audit_drop,
+            "audit_saved": audit_save,
+            "sysinfo_saved": sysinfo_save,
+            "rpm": rpm,
+            "min_full_version": str(getattr(settings, "CLIENT_MIN_FULL_TELEMETRY_VERSION", "1.5.5")),
+            "drop_old_audit": bool(getattr(settings, "CLIENT_DROP_OLD_AUDIT", True)),
+            "uptime_seconds": max(0, int(time.time() - self._started_at)),
+            "pid": os.getpid(),
+        }
+
 
 _DEV_CACHE = _DeviceRamCache()
+
+
+def _control_token() -> str:
+    tok = os.environ.get("CONTROL_TOKEN", "").strip()
+    if tok:
+        return tok
+    try:
+        return settings.CONTROL_TOKEN_FILE.read_text().strip()
+    except OSError:
+        return ""
+
+
+@csrf_exempt
+def internal_telemetry_stats(request):
+    """آمار زندهٔ کش RAM تله‌متری (فقط داخل شبکهٔ داکر با X-Control-Token)."""
+    tok = _control_token()
+    sent = request.META.get("HTTP_X_CONTROL_TOKEN", "")
+    if not tok or not sent or not hmac.compare_digest(sent, tok):
+        return JsonResponse({"error": "forbidden"}, status=403)
+    return JsonResponse(_DEV_CACHE.stats())
 
 
 def read_json(request) -> dict:
@@ -234,8 +333,10 @@ class HeartbeatView(ClientView):
                 )
                 touch_gap = max(60, int(getattr(settings, "CLIENT_TOUCH_INTERVAL_SECONDS", 1800)))
                 if (now_m - c_at) < ttl and (is_old or (now_m - c_touch) < touch_gap):
+                    _DEV_CACHE.record_hb(ram_hit=True)
                     return JsonResponse({"modified_at": mod_val, "blocked": False})
 
+        _DEV_CACHE.record_hb(ram_hit=False)
         now = timezone.now()
         client, created = device(data, request, create=True, heartbeat_at=now)
         if client is None:
@@ -319,6 +420,7 @@ class SysinfoView(ClientView):
         if upgraded_from is not None:
             ClientUpdate.objects.create(client=client, from_version=upgraded_from, to_version=new_version, updated_at=now)
         touch(client, request)
+        _DEV_CACHE.record_sysinfo()
         _DEV_CACHE.put(
             client.rd_id,
             uuid_hash=client.uuid_hash,
@@ -355,11 +457,13 @@ class AuditConnView(ClientView):
             cached = _DEV_CACHE.get(rd_id)
             if cached is not None and cached[4]:
                 # نسخهٔ قدیمی (< 1.5.5 مثل 1.5.0) — بدون فشار به دیتابیس رد می‌شود
+                _DEV_CACHE.record_audit(dropped=True)
                 return text("")
         client, _ = device(data, request, create=False)
         if client is None:
             return text("")
         if drop_old and not hdr_is_new and is_old_client_version(client.version):
+            _DEV_CACHE.record_audit(dropped=True)
             _DEV_CACHE.put(
                 client.rd_id,
                 uuid_hash=client.uuid_hash,
@@ -369,6 +473,7 @@ class AuditConnView(ClientView):
                 last_touch=time.monotonic(),
             )
             return text("")
+        _DEV_CACHE.record_audit(dropped=False)
         conn_id = data.get("conn_id")
         if not isinstance(conn_id, int):
             return text("")

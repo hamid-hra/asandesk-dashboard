@@ -44,6 +44,7 @@ from urllib.parse import parse_qs, urlparse
 TOKEN_FILE = Path(os.environ.get("CONTROL_TOKEN_FILE", "/run/control/token"))
 PORT = int(os.environ.get("CONTROL_PORT", "8100"))
 JOB_NAME = "asandesk-update-job"
+ENV_APPLY_JOB_NAME = "asandesk-env-apply-job"
 AGENT_JOB_NAME = "asandesk-agent-update-job"
 AGENT_LABEL = "asandesk.agent=true"
 VERSION_FILE = "backend/config/version.py"
@@ -76,6 +77,267 @@ AGENT_OWNERS: dict[str, str] = {}  # project folder → "uid:gid"
 CHECK_LOCK = threading.Lock()
 JOB_LOCK = threading.Lock()
 _info = {"at": 0.0, "value": None}
+_stats_cache = {"at": 0.0, "value": None}
+_stats_lock = threading.Lock()
+
+# کلیدهای مجاز .env برای ویرایش امن از داخل پنل مدیریت (هرگز رمز دیتابیس یا SECRET_KEY در این فهرست نیست)
+ENV_ALLOWED: dict[str, dict] = {
+    "IGNORE_CLIENT_TELEMETRY": {"default": "0", "services": ("nginx",)},
+    "CLIENT_MIN_FULL_TELEMETRY_VERSION": {"default": "1.5.5", "services": ("backend-telemetry", "backend")},
+    "CLIENT_DROP_OLD_AUDIT": {"default": "1", "services": ("backend-telemetry", "backend")},
+    "CLIENT_LEGACY_CACHE_SECONDS": {"default": "1800", "services": ("backend-telemetry", "backend")},
+    "TELEMETRY_CPUS": {"default": "3.0", "services": ("backend-telemetry",)},
+    "NGINX_CPUS": {"default": "1.5", "services": ("nginx",)},
+    "TELEMETRY_WORKERS": {"default": "4", "services": ("backend-telemetry",)},
+    "PANEL_WEB_CONCURRENCY": {"default": "2", "services": ("backend",)},
+    "PG_SHARED_BUFFERS": {"default": "1536MB", "services": ("db",)},
+    "PG_EFFECTIVE_CACHE_SIZE": {"default": "4GB", "services": ("db",)},
+    "PANEL_KEY": {"default": "", "services": ("nginx", "backend")},
+    "PANEL_ALLOW_IPS": {"default": "", "services": ("nginx",)},
+    "SECURE_COOKIES": {"default": "0", "services": ("backend",)},
+}
+_VER_RE = re.compile(r"^\d+\.\d+(?:\.\d+){0,2}$")
+_PG_SIZE_RE = re.compile(r"^\d{2,5}(?:MB|GB)$")
+_PANEL_KEY_RE = re.compile(r"^[A-Za-z0-9_-]{12,64}$")
+_IP_CIDR_RE = re.compile(r"^[0-9a-fA-F.:]+(?:/[0-9]{1,3})?$")
+
+
+def _parse_pct(raw: str) -> float:
+    try:
+        return round(float((raw or "0").strip().rstrip("%")), 2)
+    except ValueError:
+        return 0.0
+
+
+def container_stats() -> dict:
+    """آمار زندهٔ مصرف CPU، RAM، شبکه و PID تمام کانتینرهای در حال اجرا (کش ۴ ثانیه‌ای)."""
+    now = time.monotonic()
+    with _stats_lock:
+        if _stats_cache["value"] is not None and now - _stats_cache["at"] < 4.0:
+            return _stats_cache["value"]
+    info = self_info()
+    proj_prefix = f"{info['project']}-"
+    r = docker("stats", "--no-stream", "--format", "{{json .}}", timeout=15)
+    if r.returncode != 0:
+        raise ApiError("دریافت آمار کانتینرها ممکن نشد: " + clean(r.stderr)[:200])
+    rows = []
+    for line in r.stdout.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            d = json.loads(line)
+        except ValueError:
+            continue
+        name = str(d.get("Name") or "").lstrip("/")
+        svc = name
+        if name.startswith(proj_prefix):
+            svc = re.sub(r"-\d+$", "", name[len(proj_prefix):])
+        mem_parts = str(d.get("MemUsage") or "").split("/")
+        mem_used = mem_parts[0].strip() if mem_parts else ""
+        mem_limit = mem_parts[1].strip() if len(mem_parts) > 1 else ""
+        try:
+            pids = int(str(d.get("PIDs") or "0").strip())
+        except ValueError:
+            pids = 0
+        rows.append({
+            "id": str(d.get("ID") or "")[:12],
+            "name": name,
+            "service": svc,
+            "cpu_pct": _parse_pct(str(d.get("CPUPerc") or "0")),
+            "mem_pct": _parse_pct(str(d.get("MemPerc") or "0")),
+            "mem_used": mem_used,
+            "mem_limit": mem_limit,
+            "net_io": str(d.get("NetIO") or ""),
+            "block_io": str(d.get("BlockIO") or ""),
+            "pids": pids,
+        })
+    rows.sort(key=lambda x: -x["cpu_pct"])
+    out = {"containers": rows, "ts": datetime.now(timezone.utc).isoformat()}
+    with _stats_lock:
+        _stats_cache["at"] = time.monotonic()
+        _stats_cache["value"] = out
+    return out
+
+
+def _validate_env_updates(raw: dict) -> dict[str, str]:
+    cleaned: dict[str, str] = {}
+    for key, raw_val in raw.items():
+        if key not in ENV_ALLOWED:
+            continue
+        val = str("" if raw_val is None else raw_val).strip()
+        if "\n" in val or "\r" in val or "\x00" in val:
+            raise ApiError(f"مقدار نامعتبر برای {key}", 400)
+        if key == "IGNORE_CLIENT_TELEMETRY":
+            val = val.lower()
+            if val not in ("0", "legacy", "1"):
+                raise ApiError("حالت تله‌متری باید یکی از 0، legacy یا 1 باشد.", 400)
+        elif key == "CLIENT_MIN_FULL_TELEMETRY_VERSION":
+            if val and not _VER_RE.match(val):
+                raise ApiError("فرمت نسخهٔ حداقل معتبر نیست (مثلاً 1.5.5).", 400)
+        elif key in ("CLIENT_DROP_OLD_AUDIT", "SECURE_COOKIES"):
+            if val not in ("0", "1"):
+                raise ApiError(f"مقدار {key} باید 0 یا 1 باشد.", 400)
+        elif key == "CLIENT_LEGACY_CACHE_SECONDS":
+            try:
+                iv = int(val)
+            except ValueError as e:
+                raise ApiError("مدت کش باید عدد باشد.", 400) from e
+            if not (60 <= iv <= 86400):
+                raise ApiError("مدت کش باید بین ۶۰ تا ۸۶۴۰۰ ثانیه باشد.", 400)
+            val = str(iv)
+        elif key in ("TELEMETRY_CPUS", "NGINX_CPUS"):
+            try:
+                fv = float(val)
+            except ValueError as e:
+                raise ApiError(f"مقدار {key} باید عدد باشد.", 400) from e
+            if not (0.5 <= fv <= 32.0):
+                raise ApiError(f"مقدار {key} باید بین 0.5 تا 32 باشد.", 400)
+            val = f"{fv:g}"
+        elif key == "TELEMETRY_WORKERS":
+            try:
+                iv = int(val)
+            except ValueError as e:
+                raise ApiError("تعداد ورکر تله‌متری باید عدد باشد.", 400) from e
+            if not (1 <= iv <= 16):
+                raise ApiError("تعداد ورکر تله‌متری باید بین ۱ تا ۱۶ باشد.", 400)
+            val = str(iv)
+        elif key == "PANEL_WEB_CONCURRENCY":
+            try:
+                iv = int(val)
+            except ValueError as e:
+                raise ApiError("تعداد ورکر پنل باید عدد باشد.", 400) from e
+            if not (1 <= iv <= 8):
+                raise ApiError("تعداد ورکر پنل باید بین ۱ تا ۸ باشد.", 400)
+            val = str(iv)
+        elif key in ("PG_SHARED_BUFFERS", "PG_EFFECTIVE_CACHE_SIZE"):
+            val = val.upper()
+            if not _PG_SIZE_RE.match(val):
+                raise ApiError(f"مقدار {key} باید مانند 1536MB یا 4GB باشد.", 400)
+        elif key == "PANEL_KEY":
+            if val and not _PANEL_KEY_RE.match(val):
+                raise ApiError("کلید مخفی پنل باید بین ۱۲ تا ۶۴ کاراکتر (حروف انگلیسی، عدد، - و _) باشد.", 400)
+        elif key == "PANEL_ALLOW_IPS":
+            if val:
+                parts = [p.strip() for p in val.split(",") if p.strip()]
+                for p in parts:
+                    if not _IP_CIDR_RE.match(p):
+                        raise ApiError(f"نشانی IP/CIDR نامعتبر است: {p}", 400)
+                val = ",".join(parts)
+        cleaned[key] = val
+    return cleaned
+
+
+def _parse_dotenv(text: str) -> dict[str, str]:
+    found: dict[str, str] = {}
+    for line in text.splitlines():
+        s = line.strip()
+        if not s or s.startswith("#") or "=" not in s:
+            continue
+        k, v = s.split("=", 1)
+        k = k.strip()
+        v = v.strip()
+        if len(v) >= 2 and v[0] == v[-1] and v[0] in ('"', "'"):
+            v = v[1:-1]
+        if k in ENV_ALLOWED:
+            found[k] = v
+    return found
+
+
+def read_env_config() -> dict:
+    info = self_info()
+    r = git_script("if [ -f .env ]; then cat .env; fi", timeout=15, info=info)
+    if r.returncode != 0:
+        raise ApiError("خواندن فایل .env ممکن نشد: " + clean(r.stderr)[:200])
+    parsed = _parse_dotenv(r.stdout)
+    values = {k: parsed.get(k, meta["default"]) for k, meta in ENV_ALLOWED.items()}
+    return {
+        "values": values,
+        "defaults": {k: meta["default"] for k, meta in ENV_ALLOWED.items()},
+        "apply_job": job_state(with_log=False, name=ENV_APPLY_JOB_NAME),
+    }
+
+
+def write_and_apply_env(raw_updates: dict) -> dict:
+    updates = _validate_env_updates(raw_updates)
+    if not updates:
+        raise ApiError("هیچ کلید معتبری برای ذخیره ارسال نشده است.", 400)
+    with JOB_LOCK:
+        if job_state(with_log=False, name=ENV_APPLY_JOB_NAME)["state"] == "running":
+            raise ApiError("اعمال تنظیمات قبلی هنوز در حال اجراست؛ چند ثانیه صبر کنید.", 409)
+        info = self_info()
+        r = git_script("if [ -f .env ]; then cat .env; fi", timeout=15, info=info)
+        if r.returncode != 0:
+            raise ApiError("خواندن .env ممکن نشد.", 500)
+        old_text = r.stdout
+        old_parsed = _parse_dotenv(old_text)
+        changed_keys = [k for k, v in updates.items() if old_parsed.get(k, ENV_ALLOWED[k]["default"]) != v]
+
+        # به‌روزرسانی دقیق فقط کلیدهای مجاز با حفظ کامل بقیهٔ خطوط و کامنت‌های .env
+        remaining = dict(updates)
+        new_lines: list[str] = []
+        for line in old_text.splitlines():
+            stripped = line.strip()
+            if stripped and not stripped.startswith("#") and "=" in stripped:
+                k = stripped.split("=", 1)[0].strip()
+                if k in remaining:
+                    new_lines.append(f"{k}={remaining.pop(k)}")
+                    continue
+            new_lines.append(line)
+        if remaining:
+            if new_lines and new_lines[-1].strip():
+                new_lines.append("")
+            for k, v in remaining.items():
+                new_lines.append(f"{k}={v}")
+        new_content = "\n".join(new_lines) + "\n"
+
+        import base64
+        b64_env = base64.b64encode(new_content.encode("utf-8")).decode("ascii")
+        w = git_script(
+            f"python3 -c \"import base64, pathlib; pathlib.Path('.env').write_bytes(base64.b64decode('{b64_env}'))\"",
+            timeout=15,
+            info=info,
+        )
+        if w.returncode != 0:
+            raise ApiError("ذخیرهٔ فایل .env ممکن نشد: " + clean(w.stderr)[:200])
+
+        affected: list[str] = []
+        for k in (changed_keys or list(updates.keys())):
+            for svc in ENV_ALLOWED[k]["services"]:
+                if svc not in affected:
+                    affected.append(svc)
+        # ترتیب امن راه‌اندازی
+        order = ["db", "backend", "backend-telemetry", "nginx"]
+        ordered_svcs = [s for s in order if s in affected]
+
+        if ordered_svcs:
+            proj = shlex.quote(info["project"])
+            svc_str = " ".join(ordered_svcs)
+            cmds = [
+                "exec 2>&1",
+                f"echo 'اعمال تنظیمات روی سرویس‌ها: {svc_str}'",
+                f"docker compose -p {proj} --ansi never up -d --no-deps {svc_str} || {{ rc=$?; echo \"FAILED (exit $rc)\"; exit $rc; }}",
+            ]
+            if "nginx" not in ordered_svcs and "backend-telemetry" in ordered_svcs:
+                cmds.append(
+                    f"docker compose -p {proj} exec -T nginx sh -c 'sh /gate/client-telemetry.sh && nginx -t && nginx -s reload' || true"
+                )
+            cmds.append("echo DONE")
+            script = "\n".join(cmds)
+            docker("rm", "-f", ENV_APPLY_JOB_NAME)
+            host = info["workdir"]
+            run_r = docker(
+                "run", "-d", "--name", ENV_APPLY_JOB_NAME, "--network", "host", "--label", "asandesk.control=env-apply-job",
+                "-v", "/var/run/docker.sock:/var/run/docker.sock", "-v", f"{host}:{host}", "-w", host,
+                "-e", "COMPOSE_ANSI=never", info["image"], "sh", "-c", script,
+            )
+            if run_r.returncode != 0:
+                raise ApiError("اجرای اعمال تنظیمات ممکن نشد: " + clean(run_r.stderr)[:200])
+
+        out = read_env_config()
+        out["applied_services"] = ordered_svcs
+        out["changed_keys"] = changed_keys
+        return out
 
 
 class ApiError(Exception):
@@ -783,8 +1045,17 @@ class Handler(BaseHTTPRequestHandler):
     def route(self, method: str) -> None:
         url = urlparse(self.path)
         query = {k: v[0] for k, v in parse_qs(url.query).items()}
-        if method == "POST":  # bodies carry nothing we need; drain a small one
-            self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 4096))
+        body_data: dict = {}
+        if method == "POST":
+            raw_len = min(int(self.headers.get("Content-Length") or 0), 16384)
+            raw_body = self.rfile.read(raw_len) if raw_len > 0 else b""
+            if raw_body:
+                try:
+                    parsed = json.loads(raw_body.decode("utf-8"))
+                    if isinstance(parsed, dict):
+                        body_data = parsed
+                except (ValueError, UnicodeDecodeError):
+                    body_data = {}
         if method == "GET" and url.path == "/health":
             return self.send_json(200, {"ok": True})
         if not self.authorized():
@@ -825,6 +1096,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, agents_body())
             if (method, url.path) == ("GET", "/services"):
                 return self.send_json(200, {"services": services()})
+            if (method, url.path) == ("GET", "/stats"):
+                return self.send_json(200, container_stats())
+            if (method, url.path) == ("GET", "/env-config"):
+                return self.send_json(200, read_env_config())
+            if (method, url.path) == ("POST", "/env-config"):
+                return self.send_json(202, write_and_apply_env(body_data))
             if (method, url.path) == ("GET", "/logs"):
                 try:
                     tail = int(query.get("tail", 300))

@@ -19,4 +19,6 @@ urlpatterns = [
     path("logs/sources", views.LogSourcesView.as_view()),
     path("logs/services", views.ServicesView.as_view()),
     path("logs", views.LogsView.as_view()),
+    path("runtime", views.RuntimePressureView.as_view()),
+    path("config", views.PanelConfigView.as_view()),
 ]

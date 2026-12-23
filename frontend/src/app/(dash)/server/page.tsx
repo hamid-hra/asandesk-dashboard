@@ -14,6 +14,7 @@ import { LiveCard } from "@/components/server/LiveCard";
 import { RangeHeader } from "@/components/server/RangeHeader";
 import { RequestsCard } from "@/components/server/RequestsCard";
 import { ResourceChart } from "@/components/server/ResourceChart";
+import { RuntimePressureCard } from "@/components/server/RuntimePressureCard";
 import { ServersTable } from "@/components/server/ServersTable";
 import sv from "@/components/server/server.module.css";
 import { HATab } from "@/components/settings/HATab";
@@ -64,6 +65,7 @@ function ResourcesTab() {
         <LiveCard live={live} cpuAvg={cpuAvg} auto={auto} onToggleAuto={() => setAuto((v) => !v)} scope={scope} single={!!activeServer} />
       </div>
       <ResourceChart points={points} range={overview?.range ?? range} scope={scope} />
+      <RuntimePressureCard auto={auto} />
       <div className={sv.row}>
         <AlertsCard refresh={auto ? 15000 : 0} />
         <BreakdownCard breakdown={overview?.breakdown} />

@@ -2,6 +2,8 @@
 
 from collections import Counter
 from datetime import date, datetime, time, timedelta
+import threading
+import time as _time
 
 import jdatetime
 from django.conf import settings
@@ -69,8 +71,20 @@ def parse_date_range(params, *, default_days: int = 7, max_days: int = 366):
     return start_dt, end_dt, d_from, d_to, days, explicit
 
 
+_RECONCILE_LOCK = threading.Lock()
+_LAST_RECONCILE_TS = 0.0
+
+
 def close_stale_sessions():
-    """اتصال‌های باز دستگاه‌هایی که دیگر گزارش نمی‌دهند در زمان آخرین تماس بسته می‌شوند."""
+    """اتصال‌های باز دستگاه‌هایی که دیگر گزارش نمی‌دهند در زمان آخرین تماس بسته می‌شوند (حداکثر هر ۶۰ ثانیه یک‌بار)."""
+    global _LAST_RECONCILE_TS
+    now_m = _time.monotonic()
+    if now_m - _LAST_RECONCILE_TS < 60.0:
+        return
+    with _RECONCILE_LOCK:
+        if now_m - _LAST_RECONCILE_TS < 60.0:
+            return
+        _LAST_RECONCILE_TS = now_m
     cutoff = timezone.now() - timedelta(seconds=settings.CLIENT_OFFLINE_AFTER_SECONDS)
     last_seen = Client.objects.filter(pk=OuterRef("client_id")).values("last_seen")[:1]
     ConnSession.objects.filter(ended_at__isnull=True, client__last_seen__lt=cutoff).update(

@@ -1,6 +1,9 @@
 """API پنل برای تب‌های «کلاینت‌ها» و «بازخوردها» (نشست Django، نقش ناظر فقط خواندن)."""
 
 from datetime import timedelta
+import time
+
+from django.core.cache import cache
 
 from django.db.models import Count, Q
 from django.http import FileResponse, Http404
@@ -100,7 +103,13 @@ class ClientListView(APIView):
 class ClientStatsView(APIView):
     def get(self, request):
         start_dt, end_dt, start_date, end_date, days, _ = stats.parse_date_range(request.query_params, default_days=7)
-        return Response(stats.clients_summary(start_dt, end_dt, start_date, end_date, days))
+        key = f"client_stats:{start_date.isoformat()}:{end_date.isoformat()}"
+        cached = cache.get(key)
+        if cached is not None:
+            return Response(cached)
+        payload = stats.clients_summary(start_dt, end_dt, start_date, end_date, days)
+        cache.set(key, payload, 20)
+        return Response(payload)
 
 
 class ClientChartsView(APIView):
@@ -108,12 +117,19 @@ class ClientChartsView(APIView):
 
     def get(self, request):
         _, _, start_date, end_date, _, explicit = stats.parse_date_range(request.query_params, default_days=7)
+        key = f"client_charts:{'e' if explicit else 'd'}:{start_date.isoformat()}:{end_date.isoformat()}"
+        cached = cache.get(key)
+        if cached is not None:
+            return Response(cached)
         if explicit:
-            return Response({
+            payload = {
                 **stats.install_charts(start_date=start_date, end_date=end_date),
                 "failures": stats.failure_charts(start_date=start_date, end_date=end_date),
-            })
-        return Response({**stats.install_charts(), "failures": stats.failure_charts()})
+            }
+        else:
+            payload = {**stats.install_charts(), "failures": stats.failure_charts()}
+        cache.set(key, payload, 30)
+        return Response(payload)
 
 
 class ClientDetailView(APIView):
