@@ -661,8 +661,11 @@ def panel_job_script(branch: str, info: dict) -> str:
         f"docker compose -p {proj} --ansi never build --progress=plain $TARGETS || {{ rc=$?; echo \"FAILED: docker compose build (exit $rc)\"; exit $rc; }}",
         "echo \"[3/4] جایگزینی سرویس‌های پنل بدون دست زدن به web و webgw (docker compose up -d --no-deps $TARGETS)\"",
         f"docker compose -p {proj} --ansi never up -d --no-deps $TARGETS || {{ rc=$?; echo \"FAILED: docker compose up (exit $rc)\"; exit $rc; }}",
-        "echo '[4/4] بارگذاری مجدد Nginx بدون قطع ارتباط کاربران وب'",
-        f"if docker compose -p {proj} exec -T nginx sh -c 'sh /gate/client-telemetry.sh && nginx -t && nginx -s reload'; then "
+        "echo '[4/4] بارگذاری مجدد Nginx'",
+        f"if [ -n \"$BEFORE\" ] && [ \"$BEFORE\" != \"$AFTER\" ] && {git} diff --name-only \"$BEFORE\" \"$AFTER\" | grep -q '^nginx/'; then "
+        "echo 'تغییر در فایل‌های nginx شناسایی شد؛ بازساخت کانتینر nginx برای اعمال bind-mount جدید…'; "
+        f"docker compose -p {proj} --ansi never up -d --force-recreate --no-deps nginx || {{ rc=$?; echo \"FAILED: nginx recreate (exit $rc)\"; exit $rc; }}; "
+        f"elif docker compose -p {proj} exec -T nginx sh -c 'sh /gate/client-telemetry.sh && nginx -t && nginx -s reload'; then "
         "echo 'Nginx با موفقیت و بدون قطعی reload شد.'; "
         f"else echo 'Reload مستقیم انجام نشد؛ در حال راه‌اندازی سرویس nginx…'; docker compose -p {proj} --ansi never up -d --no-deps nginx || {{ rc=$?; echo \"FAILED: nginx up (exit $rc)\"; exit $rc; }}; fi",
         "echo DONE",
