@@ -4,9 +4,13 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
 
+import { Icon } from "@/components/Icon";
 import s from "@/components/clients/clients.module.css";
 import { KpiStrip } from "@/components/clients/KpiStrip";
 import { SearchBox, Seg } from "@/components/clients/SearchBox";
+import st from "@/components/settings/settings.module.css";
+import { I } from "@/components/settings/ui";
+import { SiteChatsTab } from "@/components/tickets/SiteChatsTab";
 import { TicketView } from "@/components/tickets/TicketView";
 import { fetcher } from "@/lib/api";
 import { toFa } from "@/lib/fa";
@@ -16,14 +20,14 @@ import type { TicketRow, TicketStats } from "@/lib/types";
 
 // «call» = جدیدهایی که کاربر شماره تماس گذاشته؛ پشتیبانی باید با آن‌ها تماس بگیرد
 type Filter = "open" | "call" | "closed" | "all";
+type CommTab = "chats" | "feedback";
 
-function TicketsInner() {
+function FeedbackTab() {
   const { tx } = useLang();
   const router = useRouter();
   const pathname = usePathname();
   const idParam = useSearchParams().get("id");
   const selected = idParam && /^\d+$/.test(idParam) ? Number(idParam) : null;
-  // با لینک مستقیم به یک بازخورد، فهرست «همه» نمایش داده می‌شود تا در فهرست دیده شود
   const [filter, setFilter] = useState<Filter>(selected ? "all" : "open");
   const [q, setQ] = useState("");
   const { mutate: globalMutate } = useSWRConfig();
@@ -38,39 +42,29 @@ function TicketsInner() {
   const params = new URLSearchParams({ status: filter === "call" ? "open" : filter, q });
   if (filter === "call") params.set("contact", "1");
   const { data: list, mutate } = useSWR<TicketRow[]>(`/api/tickets?${params}`, fetcher, { refreshInterval: 20000, keepPreviousData: true });
-  const { data: st, mutate: mutateStats } = useSWR<TicketStats>("/api/tickets/stats", fetcher, { refreshInterval: 30000 });
+  const { data: stats, mutate: mutateStats } = useSWR<TicketStats>("/api/tickets/stats", fetcher, { refreshInterval: 30000 });
 
-  const select = (id: number) => router.replace(`${pathname}?id=${id}`, { scroll: false });
+  const select = (id: number) => router.replace(`${pathname}?tab=feedback&id=${id}`, { scroll: false });
   const firstId = list?.[0]?.id;
   useEffect(() => {
-    // مثل طرح: اولین بازخورد فهرست از ابتدا باز است
-    if (!selected && firstId) router.replace(`${pathname}?id=${firstId}`, { scroll: false });
+    if (!selected && firstId) router.replace(`${pathname}?tab=feedback&id=${firstId}`, { scroll: false });
   }, [selected, firstId, router, pathname]);
 
   const kpis = [
-    { label: tx("بازخوردهای جدید", "New feedback"), value: st ? toFa(st.open) : "—", sub: tx("هنوز بررسی نشده", "Not reviewed yet") },
-    { label: tx("نیازمند تماس", "Needs callback"), value: st ? toFa(st.open_with_contact) : "—", sub: tx("راه تماس گذاشته‌اند", "Left contact info") },
-    { label: tx("۷ روز اخیر", "Last 7 days"), value: st ? toFa(st.last_7d) : "—", sub: tx("بازخورد رسیده", "Feedback received") },
-    { label: tx("بررسی‌شده", "Reviewed"), value: st ? toFa(st.closed) : "—", sub: tx("در مجموع", "Total") },
+    { label: tx("بازخوردهای جدید", "New feedback"), value: stats ? toFa(stats.open) : "—", sub: tx("هنوز بررسی نشده", "Not reviewed yet") },
+    { label: tx("نیازمند تماس", "Needs callback"), value: stats ? toFa(stats.open_with_contact) : "—", sub: tx("راه تماس گذاشته‌اند", "Left contact info") },
+    { label: tx("۷ روز اخیر", "Last 7 days"), value: stats ? toFa(stats.last_7d) : "—", sub: tx("بازخورد رسیده", "Feedback received") },
+    { label: tx("بررسی‌شده", "Reviewed"), value: stats ? toFa(stats.closed) : "—", sub: tx("در مجموع", "Total") },
   ];
 
   const onChanged = () => {
-    mutate();
-    mutateStats();
-    globalMutate("/api/monitoring/status");
+    void mutate();
+    void mutateStats();
+    void globalMutate("/api/monitoring/status");
   };
 
   return (
-    <div className={s.page}>
-      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-        <div className={s.title}>{tx("بازخوردها", "Feedback")}</div>
-        <div className={s.subtitle}>
-          {tx(
-            "مشکل و پیشنهادی که کاربران از داخل اپلیکیشن فرستاده‌اند؛ به کاربر پیامی فرستاده نمی‌شود و فقط با کسی که شماره گذاشته تماس می‌گیریم",
-            "Issues and suggestions submitted by users from the app; no message is sent back — we only call those who left a phone number"
-          )}
-        </div>
-      </div>
+    <>
       <KpiStrip items={kpis} />
       <div className={s.split}>
         <div className={`card ${s.tList}`}>
@@ -127,6 +121,66 @@ function TicketsInner() {
           </div>
         )}
       </div>
+    </>
+  );
+}
+
+function TicketsInner() {
+  const { tx } = useLang();
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const tabParam = searchParams.get("tab");
+  const hasFeedbackId = Boolean(searchParams.get("id"));
+  const current: CommTab = tabParam === "feedback" || (tabParam === null && hasFeedbackId) ? "feedback" : "chats";
+
+  const { data: chatStats } = useSWR<{ open: number }>("/api/tickets/chats/stats", fetcher, { refreshInterval: 30000 });
+  const { data: fbStats } = useSWR<TicketStats>("/api/tickets/stats", fetcher, { refreshInterval: 30000 });
+
+  return (
+    <div className={s.page}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+        <div className={s.title}>{tx("ارتباط با کاربران", "User Communications")}</div>
+        <div className={s.subtitle}>
+          {tx(
+            "مدیریت گفت‌وگوهای همگام‌سازی‌شده چت وب‌سایت و بازخوردهای ارسالی از داخل نرم‌افزار آسان‌دسک",
+            "Manage synced website AI chat conversations and feedback submitted from AsanDesk apps",
+          )}
+        </div>
+      </div>
+
+      <div className={st.subtabs} role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={current === "chats"}
+          onClick={() => router.replace(`${pathname}?tab=chats`, { scroll: false })}
+        >
+          <Icon d={I.users} size={16} />
+          <span>{tx("گفت‌وگوهای چت سایت", "Website Chats")}</span>
+          {!!chatStats?.open && (
+            <span className={s.chip} style={{ background: "var(--accent-soft)", color: "var(--accent-strong)" }}>
+              {toFa(chatStats.open)}
+            </span>
+          )}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={current === "feedback"}
+          onClick={() => router.replace(`${pathname}?tab=feedback`, { scroll: false })}
+        >
+          <Icon d={I.bell} size={16} />
+          <span>{tx("بازخوردهای برنامه", "App Feedback")}</span>
+          {!!fbStats?.open && (
+            <span className={s.chip} style={{ background: "var(--warn-soft)", color: "var(--warn-text)" }}>
+              {toFa(fbStats.open)}
+            </span>
+          )}
+        </button>
+      </div>
+
+      {current === "chats" ? <SiteChatsTab /> : <FeedbackTab />}
     </div>
   );
 }

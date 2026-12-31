@@ -98,6 +98,9 @@ services:
       BALE_VERIFY_BOT_URL: ${BALE_VERIFY_BOT_URL:-https://ble.ir/@verification_code_bot}
       WEB_UNVERIFIED_TRIAL_SECONDS: ${WEB_UNVERIFIED_TRIAL_SECONDS:-900}
       WEB_DELETE_COOLDOWN_DAYS: ${WEB_DELETE_COOLDOWN_DAYS:-14}
+      # هوش مصنوعی پشتیبانی (اختیاری؛ قابل تنظیم و رمزنگاری مستقیم از پنل مدیریت ← هوش مصنوعی)
+      AI_PROVIDER_API_KEY: ${AI_PROVIDER_API_KEY:-}
+      AI_PROVIDER_BASE_URL: ${AI_PROVIDER_BASE_URL:-https://console.paasta.cloud/api/ai/v1}
     volumes:
       - releases:/data/releases
       - static:/data/static

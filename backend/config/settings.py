@@ -62,6 +62,7 @@ INSTALLED_APPS = [
     "notices",
     "webusers",
     "ads",
+    "ai",
 ]
 
 MIDDLEWARE = [
@@ -219,6 +220,10 @@ WEB_UNVERIFIED_TRIAL_SECONDS = int(env("WEB_UNVERIFIED_TRIAL_SECONDS", "900"))
 WEB_DELETE_COOLDOWN_DAYS = int(env("WEB_DELETE_COOLDOWN_DAYS", "14"))
 WEB_OTP_TTL_SECONDS = int(env("WEB_OTP_TTL_SECONDS", "180"))
 WEB_OTP_RESEND_SECONDS = int(env("WEB_OTP_RESEND_SECONDS", "60"))
+
+# هوش مصنوعی پشتیبانی (اختیاری در .env؛ توصیه می‌شود از داخل پنل مدیریت ← هوش مصنوعی ذخیره رمزنگاری‌شده شود)
+AI_PROVIDER_API_KEY = env("AI_PROVIDER_API_KEY", "") or env("PAASTA_API_KEY", "")
+AI_PROVIDER_BASE_URL = env("AI_PROVIDER_BASE_URL", "") or env("PAASTA_BASE_URL", "https://console.paasta.cloud/api/ai/v1")
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 

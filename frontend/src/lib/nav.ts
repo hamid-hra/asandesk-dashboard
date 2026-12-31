@@ -5,6 +5,7 @@ export const ICONS = {
   clients:
     "M16 20v-1a4 4 0 00-4-4H7a4 4 0 00-4 4v1M9.5 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM21 20v-1a4 4 0 00-3-3.87M16 4.13a3.5 3.5 0 010 6.75",
   ads: "M3 11v2a1 1 0 001 1h2l5 4V6L6 10H4a1 1 0 00-1 1zM15 8.5a5 5 0 010 7M18 6a8.5 8.5 0 010 12",
+  ai: "M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3zM19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9L19 16zM5 3l.7 1.8L7.5 5.5 5.7 6.2 5 8l-.7-1.8L2.5 5.5l1.8-.7L5 3z",
   ha: "M3 5h8v6H3zM13 13h8v6h-8zM6 11v4h7M18 13V9h-7",
   web: "M12 21a9 9 0 100-18 9 9 0 000 18zM3 12h18M12 3c2.5 2.7 3.5 5.7 3.5 9s-1 6.3-3.5 9c-2.5-2.7-3.5-5.7-3.5-9s1-6.3 3.5-9z",
   ticket:
@@ -29,8 +30,9 @@ export const TABS: Tab[] = [
   { href: "/releases", label: "نسخه‌ها", labelEn: "Releases", icon: ICONS.release, sections: ["release"] },
   { href: "/clients", label: "کلاینت‌ها", labelEn: "Clients", icon: ICONS.clients, sections: ["clients"] },
   { href: "/webusers", label: "کاربران وب", labelEn: "Web Users", icon: ICONS.web, sections: ["clients"] },
-  { href: "/tickets", label: "بازخوردها", labelEn: "Feedback", icon: ICONS.ticket, sections: ["tickets"] },
+  { href: "/tickets", label: "ارتباط با کاربران", labelEn: "Communications", icon: ICONS.ticket, sections: ["tickets"] },
   { href: "/ads", label: "تبلیغات", labelEn: "Ads", icon: ICONS.ads, sections: ["ads"] },
+  { href: "/ai", label: "هوش مصنوعی", labelEn: "AI", icon: ICONS.ai, sections: ["ai"] },
   { href: "/settings", label: "تنظیمات", labelEn: "Settings", icon: ICONS.settings, sections: [] },
 ];
 

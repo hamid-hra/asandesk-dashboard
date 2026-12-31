@@ -1,6 +1,7 @@
 from django.contrib import admin
 from django.urls import include, path
 
+from ai.views import AIConversationListView
 from monitoring.views import IngestView, LogsIngestView, OnlineIngestView, PeersIngestView
 from releases.views import ReleaseListView
 
@@ -28,6 +29,9 @@ urlpatterns = [
     path("api/web/", include("webusers.urls")),
     path("api/web/", include("ads.web_urls")),
     path("api/ads/", include("ads.urls")),
+    path("api/ai/", include("ai.urls")),
+    path("api/tickets/chats", AIConversationListView.as_view()),
+    path("api/tickets/chats/", include("ai.chats_urls")),
     path("api/", include("webusers.panel_urls")),
     path("api/", include("clients.urls")),
 ]

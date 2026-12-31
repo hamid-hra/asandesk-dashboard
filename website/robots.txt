@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /download/thanks/
+
+Sitemap: https://asandesk.ir/sitemap_index.xml
+Sitemap: https://asandesk.ir/sitemap.xml

@@ -24,8 +24,9 @@ export const SECTIONS: [string, string][] = [
   ["server", "سرور و منابع"],
   ["release", "نسخه‌ها"],
   ["clients", "کلاینت‌ها"],
-  ["tickets", "بازخوردها"],
+  ["tickets", "ارتباط با کاربران"],
   ["ads", "تبلیغات"],
+  ["ai", "هوش مصنوعی"],
   ["users", "تنظیمات ← کاربران"],
   ["backup", "تنظیمات ← پشتیبان‌گیری"],
   ["ha", "سرورهای HA"],
@@ -36,8 +37,9 @@ export const SECTIONS_EN: Record<string, string> = {
   server: "Server & Resources",
   release: "Releases",
   clients: "Clients",
-  tickets: "Feedback",
+  tickets: "Communications",
   ads: "Ads",
+  ai: "AI Assistant",
   users: "Settings → Users",
   backup: "Settings → Backups",
   ha: "HA Servers",
@@ -46,11 +48,13 @@ export const SECTIONS_EN: Record<string, string> = {
 
 /** توضیح زیر نام بخش در ماتریس دسترسی، جایی که «مشاهده» و «ویرایش» معنای ویژه‌ای دارند */
 export const SECTION_HINT: Record<string, string> = {
+  ai: "«مشاهده» فقط گزارش و دانشنامه را نشان می‌دهد؛ مدیریت کلیدهای API، مدل‌ها و تست چت «ویرایش» می‌خواهد",
   backup: "«مشاهده» فقط فهرست را نشان می‌دهد؛ دانلود، ساخت و بازگردانی پشتیبان «ویرایش» می‌خواهد (پشتیبان = کپی کل دیتابیس)",
   users: "«مشاهده» فهرست کاربران؛ ساخت، تغییر رمز و حذف «ویرایش» می‌خواهد",
 };
 
 export const SECTION_HINT_EN: Record<string, string> = {
+  ai: "\"View\" shows logs and knowledge base; managing API keys, models, and live chat testing requires \"Edit\".",
   backup: "\"View\" only shows the list; downloading, creating, and restoring backups require \"Edit\" (backup = full database copy).",
   users: "\"View\" lists users; creating, changing passwords, and deleting require \"Edit\".",
 };
@@ -72,9 +76,9 @@ export const LEVELS_EN: Record<Level, string> = {
 
 /** باید با PRESETS در backend/accounts/models.py یکی باشد */
 export const PRESET: Record<"owner" | "admin" | "viewer", Perms> = {
-  owner: { server: "edit", release: "edit", clients: "edit", tickets: "edit", ads: "edit", users: "edit", backup: "edit", ha: "edit", activity: "edit", system: "edit" },
-  admin: { server: "edit", release: "edit", clients: "edit", tickets: "edit", ads: "edit", users: "none", backup: "none", ha: "none", activity: "none", system: "none" },
-  viewer: { server: "view", release: "view", clients: "view", tickets: "view", ads: "view", users: "none", backup: "none", ha: "none", activity: "none", system: "none" },
+  owner: { server: "edit", release: "edit", clients: "edit", tickets: "edit", ads: "edit", ai: "edit", users: "edit", backup: "edit", ha: "edit", activity: "edit", system: "edit" },
+  admin: { server: "edit", release: "edit", clients: "edit", tickets: "edit", ads: "edit", ai: "none", users: "none", backup: "none", ha: "none", activity: "none", system: "none" },
+  viewer: { server: "view", release: "view", clients: "view", tickets: "view", ads: "view", ai: "none", users: "none", backup: "none", ha: "none", activity: "none", system: "none" },
 };
 
 export const ROLE_CARDS: { id: "admin" | "viewer" | "custom"; label: string; labelEn: string; desc: string; descEn: string }[] = [
@@ -329,12 +333,13 @@ export const ACTIVITY_CATEGORY: Record<string, [string, string, string]> = {
   users: ["کاربران", "var(--warn-soft)", "var(--warn-text)"],
   release: ["نسخه‌ها", "var(--accent-soft)", "var(--accent-strong)"],
   clients: ["کلاینت‌ها", "var(--info-soft)", "var(--info-text)"],
-  tickets: ["بازخوردها", "var(--beta-soft)", "var(--beta-text)"],
+  tickets: ["ارتباط با کاربران", "var(--beta-soft)", "var(--beta-text)"],
   backup: ["پشتیبان‌گیری", "var(--subtle)", "var(--text-2)"],
   ha: ["HA", "var(--beta-soft)", "var(--beta-text)"],
   server: ["سرور", "var(--subtle)", "var(--text-2)"],
   system: ["سیستم", "var(--danger-soft)", "var(--danger-text)"],
   notices: ["اعلان‌ها", "var(--accent-soft)", "var(--accent-strong)"],
+  ai: ["هوش مصنوعی", "var(--accent-soft)", "var(--accent-strong)"],
   other: ["سایر", "var(--subtle)", "var(--muted)"],
 };
 
@@ -343,12 +348,13 @@ export const ACTIVITY_CATEGORY_EN: Record<string, string> = {
   users: "Users",
   release: "Releases",
   clients: "Clients",
-  tickets: "Feedback",
+  tickets: "Communications",
   backup: "Backups",
   ha: "HA",
   server: "Server",
   system: "System",
   notices: "Notices",
+  ai: "AI",
   other: "Other",
 };
 

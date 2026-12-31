@@ -10,6 +10,7 @@ PATH_SECTIONS = (
     ("/api/clients", "clients"),
     ("/api/tickets", "tickets"),
     ("/api/ads", "ads"),
+    ("/api/ai/", "ai"),
     ("/api/settings/users", "users"),
     ("/api/settings/backups", "backup"),
     ("/api/settings/ha", "ha"),

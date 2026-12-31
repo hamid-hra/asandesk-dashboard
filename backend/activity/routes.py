@@ -78,6 +78,21 @@ ROUTES: dict[tuple[str, str], tuple[str, Label] | None] = {
     ("ops.WebUpdateCheckView", "POST"): None,
     ("ops.WebUpdateStartView", "POST"): None,  # خود ویو می‌نویسد
     ("ops.AgentsStartView", "POST"): None,
+    # هوش مصنوعی
+    ("ai.AISettingsView", "PATCH"): ("ai.settings", "تنظیمات هوش مصنوعی را به‌روزرسانی کرد"),
+    ("ai.AIModelsView", "PUT"): ("ai.models", "فهرست و اولویت مدل‌های هوش مصنوعی را تغییر داد"),
+    ("ai.AIProviderTestView", "POST"): None,
+    ("ai.AITestChatView", "POST"): None,
+    ("ai.AIApiKeyListView", "POST"): ("ai.key_create", "کلید API هوش مصنوعی «{d[name]}» را ساخت"),
+    ("ai.AIApiKeyDetailView", "PATCH"): ("ai.key_update", "کلید API هوش مصنوعی شمارهٔ {kw[pk]} را ویرایش کرد"),
+    ("ai.AIApiKeyDetailView", "DELETE"): ("ai.key_delete", "کلید API هوش مصنوعی شمارهٔ {kw[pk]} را حذف کرد"),
+    ("ai.AIApiKeyRotateView", "POST"): ("ai.key_rotate", "کلید API هوش مصنوعی شمارهٔ {kw[pk]} را بازتولید کرد"),
+    ("ai.AIKnowledgeListView", "POST"): ("ai.kb_create", "مقاله دانشنامه «{d[title]}» را اضافه کرد"),
+    ("ai.AIKnowledgeDetailView", "PATCH"): ("ai.kb_update", "مقاله دانشنامه شمارهٔ {kw[pk]} را ویرایش کرد"),
+    ("ai.AIKnowledgeDetailView", "DELETE"): ("ai.kb_delete", "مقاله دانشنامه شمارهٔ {kw[pk]} را حذف کرد"),
+    ("ai.AIKnowledgeResetDefaultsView", "POST"): ("ai.kb_reset", "مقالات پیش‌فرض دانشنامه را بازیابی کرد"),
+    ("ai.AIConversationDetailView", "PATCH"): ("tickets.chat_update", "گفت‌وگوی چت سایت شمارهٔ {kw[pk]} را به‌روزرسانی کرد"),
+    ("ai.AIConversationReplyView", "POST"): ("tickets.chat_reply", "به گفت‌وگوی چت سایت شمارهٔ {kw[pk]} پاسخ داد"),
 }
 
 # درخواست‌های ثبت‌نشده با این عمل و یک خط عمومی نوشته می‌شوند
