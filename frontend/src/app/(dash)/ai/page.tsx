@@ -60,7 +60,10 @@ function AIPageInner() {
             )}
           </div>
         </div>
-        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <span className={a.pill} data-tone="info">
+            {tx(`سرویس فعال: ${data.settings.provider_name}`, `Provider: ${data.settings.provider_name}`)}
+          </span>
           <span className={a.pill} data-tone={data.settings.enabled && data.settings.has_api_key ? "ok" : "warn"}>
             {!data.settings.enabled
               ? tx("سرویس غیرفعال", "Service Paused")

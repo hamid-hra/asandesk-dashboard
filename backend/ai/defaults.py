@@ -1,11 +1,121 @@
 """مقادیر پیش‌فرض مدل‌ها و دانشنامه کامل آسان‌دسک (وب‌سایت + کلاینت دسکتاپ + نسخه وب)."""
 
 DEFAULT_BASE_URL = "https://console.paasta.cloud/api/ai/v1"
+AVALAI_BASE_URL = "https://api.avalai.ir/v1"
 DEFAULT_SUPPORT_LINK = "https://ble.ir/asandesk_bot"
 DEFAULT_FALLBACK_ERROR = (
     "پاسخ‌گویی هوشمند در این لحظه موقتاً در دسترس نیست. لطفاً چند ثانیه دیگر دوباره تلاش کنید "
     "یا از طریق پیام‌رسان بله (https://ble.ir/asandesk_bot) با پشتیبانی آسان‌دسک در ارتباط باشید."
 )
+
+PROVIDER_IDS = ("paasta", "avalai")
+
+AVALAI_DEFAULT_MODELS = [
+    {
+        "id": "gpt-6.2-sol",
+        "name": "OpenAI GPT-6.2 Sol",
+        "shortName": "GPT-6.2 Sol",
+        "badge": "مدل اصلی • OpenAI",
+        "provider": "OpenAI (AvalAI)",
+        "inputCostPer1M": 200000,
+        "outputCostPer1M": 1000000,
+        "minimalReasoning": True,
+        "supportsVision": True,
+        "recommended": True,
+        "enabled": True,
+        "priority": 1,
+    },
+    {
+        "id": "deepseek-v4.1-flash",
+        "name": "DeepSeek V4.1 Flash",
+        "shortName": "DeepSeek V4.1 Flash",
+        "badge": "سریع و اقتصادی • پشتیبان ۱",
+        "provider": "DeepSeek (AvalAI)",
+        "inputCostPer1M": 15000,
+        "outputCostPer1M": 60000,
+        "minimalReasoning": False,
+        "supportsVision": True,
+        "recommended": False,
+        "enabled": True,
+        "priority": 2,
+    },
+    {
+        "id": "deepseek-v4-flash",
+        "name": "DeepSeek V4 Flash",
+        "shortName": "DeepSeek V4 Flash",
+        "badge": "سریع • پشتیبان ۲",
+        "provider": "DeepSeek (AvalAI)",
+        "inputCostPer1M": 22000,
+        "outputCostPer1M": 66000,
+        "minimalReasoning": False,
+        "supportsVision": True,
+        "recommended": False,
+        "enabled": True,
+        "priority": 3,
+    },
+    {
+        "id": "deepseek-chat",
+        "name": "DeepSeek Chat",
+        "shortName": "DeepSeek Chat",
+        "badge": "پایدار • اقتصادی",
+        "provider": "DeepSeek (AvalAI)",
+        "inputCostPer1M": 22000,
+        "outputCostPer1M": 66000,
+        "minimalReasoning": False,
+        "supportsVision": False,
+        "recommended": False,
+        "enabled": True,
+        "priority": 4,
+    },
+    {
+        "id": "deepseek-v4-pro",
+        "name": "DeepSeek V4 Pro",
+        "shortName": "DeepSeek V4 Pro",
+        "badge": "دقت بالا",
+        "provider": "DeepSeek (AvalAI)",
+        "inputCostPer1M": 66000,
+        "outputCostPer1M": 198000,
+        "minimalReasoning": False,
+        "supportsVision": False,
+        "recommended": False,
+        "enabled": True,
+        "priority": 5,
+    },
+    {
+        "id": "deepseek-reasoner",
+        "name": "DeepSeek Reasoner",
+        "shortName": "DeepSeek Reasoner",
+        "badge": "استدلالی",
+        "provider": "DeepSeek (AvalAI)",
+        "inputCostPer1M": 66000,
+        "outputCostPer1M": 198000,
+        "minimalReasoning": False,
+        "supportsVision": False,
+        "recommended": False,
+        "enabled": True,
+        "priority": 6,
+    },
+    {
+        "id": "deepseek-v3.1",
+        "name": "DeepSeek V3.1",
+        "shortName": "DeepSeek V3.1",
+        "badge": "پشتیبان",
+        "provider": "DeepSeek (AvalAI)",
+        "inputCostPer1M": 66000,
+        "outputCostPer1M": 198000,
+        "minimalReasoning": False,
+        "supportsVision": False,
+        "recommended": False,
+        "enabled": True,
+        "priority": 7,
+    },
+]
+
+AVALAI_AUDIO_MODEL_CHAIN = [
+    "gpt-4o-mini-transcribe",
+    "gpt-4o-transcribe",
+    "whisper-1",
+]
 
 DEFAULT_MODELS = [
     {
@@ -106,6 +216,9 @@ def find_model_meta(catalog: list[dict], model_id: str) -> dict:
     for m in catalog or []:
         if isinstance(m, dict) and m.get("id") == model_id:
             return m
+    for m in AVALAI_DEFAULT_MODELS:
+        if m["id"] == model_id:
+            return m
     for m in DEFAULT_MODELS:
         if m["id"] == model_id:
             return m
@@ -122,6 +235,37 @@ def find_model_meta(catalog: list[dict], model_id: str) -> dict:
         "recommended": False,
         "enabled": True,
         "priority": 99,
+    }
+
+
+def build_default_provider_profiles(
+    *,
+    paasta_name: str = "Paasta Cloud",
+    paasta_base_url: str = DEFAULT_BASE_URL,
+    paasta_key_enc: str = "",
+    paasta_key_hint: str = "",
+    paasta_models: list[dict] | None = None,
+    paasta_audio: list[str] | None = None,
+) -> dict:
+    return {
+        "paasta": {
+            "id": "paasta",
+            "name": (paasta_name or "Paasta Cloud").strip()[:80],
+            "base_url": (paasta_base_url or DEFAULT_BASE_URL).strip()[:300],
+            "api_key_enc": paasta_key_enc or "",
+            "api_key_hint": paasta_key_hint or "",
+            "models_catalog": [dict(m) for m in (paasta_models or DEFAULT_MODELS)],
+            "audio_model_chain": list(paasta_audio or DEFAULT_AUDIO_MODEL_CHAIN),
+        },
+        "avalai": {
+            "id": "avalai",
+            "name": "AvalAI (اول ای‌آی)",
+            "base_url": AVALAI_BASE_URL,
+            "api_key_enc": "",
+            "api_key_hint": "",
+            "models_catalog": [dict(m) for m in AVALAI_DEFAULT_MODELS],
+            "audio_model_chain": list(AVALAI_AUDIO_MODEL_CHAIN),
+        },
     }
 
 

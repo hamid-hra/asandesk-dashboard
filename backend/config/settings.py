@@ -224,6 +224,7 @@ WEB_OTP_RESEND_SECONDS = int(env("WEB_OTP_RESEND_SECONDS", "60"))
 # هوش مصنوعی پشتیبانی (اختیاری در .env؛ توصیه می‌شود از داخل پنل مدیریت ← هوش مصنوعی ذخیره رمزنگاری‌شده شود)
 AI_PROVIDER_API_KEY = env("AI_PROVIDER_API_KEY", "") or env("PAASTA_API_KEY", "")
 AI_PROVIDER_BASE_URL = env("AI_PROVIDER_BASE_URL", "") or env("PAASTA_BASE_URL", "https://console.paasta.cloud/api/ai/v1")
+AI_AVALAI_API_KEY = env("AI_AVALAI_API_KEY", "") or env("AVALAI_API_KEY", "")
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 

@@ -79,6 +79,7 @@ FORBIDDEN_LEAK_REGEXES = [
     re.compile(r"\bhbbs\b", re.IGNORECASE),
     re.compile(r"\bhbbr\b", re.IGNORECASE),
     re.compile(r"\bpaasta_ai_[a-z0-9_-]+", re.IGNORECASE),
+    re.compile(r"\baa-[a-z0-9_-]{16,}", re.IGNORECASE),
     re.compile(r"\badk_(?:live|sec)_[a-z0-9_-]+", re.IGNORECASE),
     re.compile(r"\bsk-[a-z0-9_-]{16,}", re.IGNORECASE),
     re.compile(r"\basandesk-dashboard\b", re.IGNORECASE),

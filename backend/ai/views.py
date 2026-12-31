@@ -17,7 +17,7 @@ from rest_framework.views import APIView
 
 from .client import test_provider_connection
 from .crypto import generate_api_key, generate_signing_secret, mask_secret
-from .defaults import DEFAULT_AUDIO_MODEL_CHAIN, DEFAULT_BASE_URL, DEFAULT_MODELS
+from .defaults import AVALAI_BASE_URL, DEFAULT_AUDIO_MODEL_CHAIN, DEFAULT_BASE_URL, DEFAULT_MODELS, PROVIDER_IDS
 from .models import AIApiKey, AIChatLog, AIConversation, AIConversationMessage, AIKnowledgeArticle, AISettings
 from .security import authenticate_public_request, hash_visitor_ip
 from .service import (
@@ -90,28 +90,52 @@ def _validate_origin_list(entries: list[str]) -> tuple[list[str], str | None]:
     return cleaned, None
 
 
-def _serialize_settings(cfg: AISettings) -> dict:
-    db_has_key = bool(cfg.provider_api_key_enc)
-    env_key = (getattr(settings, "AI_PROVIDER_API_KEY", "") or "").strip()
+def _serialize_provider_profile(cfg: AISettings, pid: str) -> dict:
+    prof = cfg.get_profile(pid)
+    db_has_key = bool(prof.get("api_key_enc"))
+    env_var = "AI_AVALAI_API_KEY" if pid == "avalai" else "AI_PROVIDER_API_KEY"
+    env_key = (getattr(settings, env_var, "") or "").strip()
     if db_has_key:
         key_source = "database"
-        key_hint = cfg.provider_api_key_hint or "••••••"
+        key_hint = prof.get("api_key_hint") or "••••••"
     elif env_key:
         key_source = "env"
         key_hint = mask_secret(env_key)
     else:
         key_source = "none"
         key_hint = ""
+    catalog = prof.get("models_catalog") or []
+    active_count = sum(1 for m in catalog if isinstance(m, dict) and m.get("id") and m.get("enabled", True))
+    return {
+        "id": pid,
+        "name": prof.get("name") or ("AvalAI (اول ای‌آی)" if pid == "avalai" else "Paasta Cloud"),
+        "base_url": cfg.effective_base_url(pid),
+        "has_api_key": bool(db_has_key or env_key),
+        "api_key_hint": key_hint,
+        "key_source": key_source,
+        "models_catalog": catalog,
+        "audio_model_chain": prof.get("audio_model_chain") or [],
+        "active_models_count": active_count,
+        "is_active": cfg.active_provider == pid,
+    }
+
+
+def _serialize_settings(cfg: AISettings) -> dict:
+    cfg.ensure_provider_profiles()
+    providers = [_serialize_provider_profile(cfg, pid) for pid in PROVIDER_IDS]
+    active_prof = next((p for p in providers if p["id"] == cfg.active_provider), providers[0])
 
     return {
         "enabled": cfg.enabled,
-        "provider_name": cfg.provider_name,
-        "provider_base_url": cfg.effective_base_url(),
-        "has_api_key": cfg.has_api_key(),
-        "provider_api_key_hint": key_hint,
-        "key_source": key_source,
-        "models_catalog": cfg.models_catalog or [dict(m) for m in DEFAULT_MODELS],
-        "audio_model_chain": cfg.audio_model_chain or list(DEFAULT_AUDIO_MODEL_CHAIN),
+        "active_provider": cfg.active_provider,
+        "providers": providers,
+        "provider_name": active_prof["name"],
+        "provider_base_url": active_prof["base_url"],
+        "has_api_key": active_prof["has_api_key"],
+        "provider_api_key_hint": active_prof["api_key_hint"],
+        "key_source": active_prof["key_source"],
+        "models_catalog": active_prof["models_catalog"] or [dict(m) for m in DEFAULT_MODELS],
+        "audio_model_chain": active_prof["audio_model_chain"] or list(DEFAULT_AUDIO_MODEL_CHAIN),
         "temperature": cfg.temperature,
         "max_tokens": cfg.max_tokens,
         "max_history_messages": cfg.max_history_messages,
@@ -264,22 +288,39 @@ class AISettingsView(APIView):
 
         if "enabled" in data:
             cfg.enabled = bool(data["enabled"])
+
+        # تغییر سرویس‌دهنده فعال (Paasta Cloud یا AvalAI)
+        if "active_provider" in data:
+            req_active = str(data["active_provider"] or "").strip().lower()
+            if req_active not in PROVIDER_IDS:
+                return Response({"active_provider": "سرویس‌دهنده انتخاب‌شده معتبر نیست."}, status=400)
+            cfg.switch_active_provider(req_active)
+
+        target_pid = str(data.get("provider_id") or cfg.active_provider).strip().lower()
+        if target_pid not in PROVIDER_IDS:
+            return Response({"provider_id": "شناسه سرویس‌دهنده معتبر نیست."}, status=400)
+
+        prof_updates: dict = {}
         if "provider_name" in data:
-            cfg.provider_name = str(data["provider_name"] or "Paasta Cloud").strip()[:80]
+            default_name = "AvalAI (اول ای‌آی)" if target_pid == "avalai" else "Paasta Cloud"
+            prof_updates["name"] = str(data["provider_name"] or default_name).strip()[:80]
         if "provider_base_url" in data:
             url = str(data["provider_base_url"] or "").strip()
             if url:
                 parsed = urlparse(url)
                 if parsed.scheme not in ("https", "http") or not parsed.hostname:
                     return Response({"provider_base_url": "آدرس پایه سرویس‌دهنده معتبر نیست."}, status=400)
-                cfg.provider_base_url = url[:300]
+                prof_updates["base_url"] = url[:300]
             else:
-                cfg.provider_base_url = DEFAULT_BASE_URL
+                prof_updates["base_url"] = AVALAI_BASE_URL if target_pid == "avalai" else DEFAULT_BASE_URL
+
+        if prof_updates:
+            cfg.update_profile(target_pid, **prof_updates)
 
         if data.get("clear_provider_api_key"):
-            cfg.set_provider_api_key("")
+            cfg.set_provider_api_key("", provider_id=target_pid)
         elif isinstance(data.get("provider_api_key"), str) and data["provider_api_key"].strip():
-            cfg.set_provider_api_key(data["provider_api_key"])
+            cfg.set_provider_api_key(data["provider_api_key"], provider_id=target_pid)
 
         if "temperature" in data:
             try:
@@ -341,10 +382,14 @@ class AIProviderTestView(APIView):
     def post(self, request):
         cfg = AISettings.load()
         data = request.data if isinstance(request.data, dict) else {}
-        api_key = str(data.get("provider_api_key") or "").strip() or cfg.get_provider_api_key()
-        base_url = str(data.get("provider_base_url") or "").strip() or cfg.effective_base_url()
-        active = cfg.active_model_chain()
-        model_id = str(data.get("model_id") or "").strip() or (active[0]["id"] if active else DEFAULT_MODELS[0]["id"])
+        pid = str(data.get("provider_id") or cfg.active_provider).strip().lower()
+        if pid not in PROVIDER_IDS:
+            pid = cfg.active_provider
+        api_key = str(data.get("provider_api_key") or "").strip() or cfg.get_provider_api_key(pid)
+        base_url = str(data.get("provider_base_url") or "").strip() or cfg.effective_base_url(pid)
+        active = cfg.active_model_chain(pid)
+        fallback_model = "gpt-6.2-sol" if pid == "avalai" else DEFAULT_MODELS[0]["id"]
+        model_id = str(data.get("model_id") or "").strip() or (active[0]["id"] if active else fallback_model)
         result = test_provider_connection(api_key=api_key, base_url=base_url, model_id=model_id)
         return Response(result, status=200 if result.get("ok") else 400)
 
@@ -355,6 +400,9 @@ class AIModelsView(APIView):
     def put(self, request):
         cfg = AISettings.load()
         data = request.data if isinstance(request.data, dict) else {}
+        pid = str(data.get("provider_id") or cfg.active_provider).strip().lower()
+        if pid not in PROVIDER_IDS:
+            return Response({"provider_id": "شناسه سرویس‌دهنده معتبر نیست."}, status=400)
         raw_models = data.get("models_catalog")
         if not isinstance(raw_models, list) or not raw_models:
             return Response({"detail": "فهرست مدل‌ها نمی‌تواند خالی باشد."}, status=400)
@@ -386,12 +434,13 @@ class AIModelsView(APIView):
         if not cleaned_models or not any(m["enabled"] for m in cleaned_models):
             return Response({"detail": "حداقل یک مدل باید فعال باشد."}, status=400)
 
-        cfg.models_catalog = cleaned_models
+        updates: dict = {"models_catalog": cleaned_models}
         if "audio_model_chain" in data:
             audio = _clean_str_list(data["audio_model_chain"], max_items=12, max_len=120)
             if audio:
-                cfg.audio_model_chain = audio
-        cfg.save(update_fields=["models_catalog", "audio_model_chain", "updated_at"])
+                updates["audio_model_chain"] = audio
+        cfg.update_profile(pid, **updates)
+        cfg.save()
         return Response(_serialize_settings(cfg))
 
 

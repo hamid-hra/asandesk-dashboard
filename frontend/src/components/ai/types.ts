@@ -13,8 +13,25 @@ export interface AIModelItem {
   priority: number;
 }
 
+export type AIProviderId = "paasta" | "avalai";
+
+export interface AIProviderProfile {
+  id: AIProviderId;
+  name: string;
+  base_url: string;
+  has_api_key: boolean;
+  api_key_hint: string;
+  key_source: "database" | "env" | "none";
+  models_catalog: AIModelItem[];
+  audio_model_chain: string[];
+  active_models_count: number;
+  is_active: boolean;
+}
+
 export interface AISettingsData {
   enabled: boolean;
+  active_provider: AIProviderId;
+  providers: AIProviderProfile[];
   provider_name: string;
   provider_base_url: string;
   has_api_key: boolean;

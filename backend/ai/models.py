@@ -5,11 +5,16 @@ from django.db import models
 
 from .crypto import decrypt_secret, encrypt_secret, mask_secret
 from .defaults import (
+    AVALAI_AUDIO_MODEL_CHAIN,
+    AVALAI_BASE_URL,
+    AVALAI_DEFAULT_MODELS,
     DEFAULT_AUDIO_MODEL_CHAIN,
     DEFAULT_BASE_URL,
     DEFAULT_FALLBACK_ERROR,
     DEFAULT_MODELS,
     DEFAULT_SUPPORT_LINK,
+    PROVIDER_IDS,
+    build_default_provider_profiles,
 )
 
 
@@ -22,9 +27,16 @@ def default_audio_chain():
 
 
 class AISettings(models.Model):
-    """تنظیمات کلی هوش مصنوعی (تک‌رکوردی با pk=1)."""
+    """تنظیمات کلی هوش مصنوعی (تک‌رکوردی با pk=1) با پشتیبانی چند سرویس‌دهنده (Paasta Cloud و AvalAI)."""
 
     enabled = models.BooleanField("فعال بودن سرویس هوش مصنوعی", default=True)
+    active_provider = models.CharField("سرویس‌دهنده فعال", max_length=32, default="paasta")
+    provider_profiles = models.JSONField(
+        "پروفایل سرویس‌دهنده‌ها (کلید رمزنگاری‌شده و مدل‌های مجزا)",
+        default=dict,
+        blank=True,
+    )
+
     provider_name = models.CharField("نام سرویس‌دهنده", max_length=80, default="Paasta Cloud")
     provider_base_url = models.CharField("آدرس پایه API سرویس‌دهنده", max_length=300, default=DEFAULT_BASE_URL)
     provider_api_key_enc = models.TextField("کلید رمزنگاری‌شده سرویس‌دهنده", blank=True, default="")
@@ -59,40 +71,124 @@ class AISettings(models.Model):
     @classmethod
     def load(cls) -> "AISettings":
         obj, _ = cls.objects.get_or_create(pk=1)
+        changed = False
         if not obj.models_catalog:
             obj.models_catalog = default_models_catalog()
-            obj.save(update_fields=["models_catalog"])
+            changed = True
         if not obj.audio_model_chain:
             obj.audio_model_chain = default_audio_chain()
-            obj.save(update_fields=["audio_model_chain"])
+            changed = True
+        if obj.ensure_provider_profiles():
+            changed = True
+        if changed:
+            obj.save()
         return obj
 
-    def set_provider_api_key(self, plaintext: str) -> None:
-        clean = (plaintext or "").strip()
-        if not clean:
-            self.provider_api_key_enc = ""
-            self.provider_api_key_hint = ""
-        else:
-            self.provider_api_key_enc = encrypt_secret(clean)
-            self.provider_api_key_hint = mask_secret(clean)
+    def ensure_provider_profiles(self) -> bool:
+        """پروفایل‌های Paasta و AvalAI را بدون از بین بردن داده‌های قبلی تضمین می‌کند."""
+        changed = False
+        profiles = dict(self.provider_profiles) if isinstance(self.provider_profiles, dict) else {}
+        defaults = build_default_provider_profiles(
+            paasta_name=self.provider_name or "Paasta Cloud",
+            paasta_base_url=self.provider_base_url or DEFAULT_BASE_URL,
+            paasta_key_enc=self.provider_api_key_enc or "",
+            paasta_key_hint=self.provider_api_key_hint or "",
+            paasta_models=self.models_catalog or default_models_catalog(),
+            paasta_audio=self.audio_model_chain or default_audio_chain(),
+        )
+        for pid in PROVIDER_IDS:
+            if not isinstance(profiles.get(pid), dict):
+                profiles[pid] = defaults[pid]
+                changed = True
+            else:
+                prof = dict(profiles[pid])
+                for k, v in defaults[pid].items():
+                    if k not in prof or (k in ("models_catalog", "audio_model_chain") and not prof.get(k)):
+                        prof[k] = v
+                        changed = True
+                prof["id"] = pid
+                profiles[pid] = prof
 
-    def get_provider_api_key(self) -> str:
-        from_db = decrypt_secret(self.provider_api_key_enc)
+        if self.active_provider not in profiles:
+            self.active_provider = "paasta"
+            changed = True
+
+        self.provider_profiles = profiles
+        return changed
+
+    def get_profile(self, provider_id: str | None = None) -> dict:
+        self.ensure_provider_profiles()
+        pid = provider_id if (provider_id in self.provider_profiles) else self.active_provider
+        return dict(self.provider_profiles[pid])
+
+    def update_profile(self, provider_id: str, **updates) -> dict:
+        self.ensure_provider_profiles()
+        pid = provider_id if provider_id in self.provider_profiles else self.active_provider
+        profiles = dict(self.provider_profiles)
+        prof = dict(profiles[pid])
+        for k, v in updates.items():
+            prof[k] = v
+        prof["id"] = pid
+        profiles[pid] = prof
+        self.provider_profiles = profiles
+        if pid == self.active_provider:
+            self._sync_active_fields_from_profile(prof)
+        return prof
+
+    def _sync_active_fields_from_profile(self, prof: dict) -> None:
+        self.provider_name = str(prof.get("name") or "Paasta Cloud")[:80]
+        default_url = AVALAI_BASE_URL if self.active_provider == "avalai" else DEFAULT_BASE_URL
+        self.provider_base_url = str(prof.get("base_url") or default_url)[:300]
+        self.provider_api_key_enc = str(prof.get("api_key_enc") or "")
+        self.provider_api_key_hint = str(prof.get("api_key_hint") or "")[:48]
+        default_models = AVALAI_DEFAULT_MODELS if self.active_provider == "avalai" else DEFAULT_MODELS
+        default_audio = AVALAI_AUDIO_MODEL_CHAIN if self.active_provider == "avalai" else DEFAULT_AUDIO_MODEL_CHAIN
+        self.models_catalog = prof.get("models_catalog") or [dict(m) for m in default_models]
+        self.audio_model_chain = prof.get("audio_model_chain") or list(default_audio)
+
+    def switch_active_provider(self, provider_id: str) -> None:
+        self.ensure_provider_profiles()
+        if provider_id not in self.provider_profiles:
+            return
+        self.active_provider = provider_id
+        self._sync_active_fields_from_profile(self.provider_profiles[provider_id])
+
+    def set_provider_api_key(self, plaintext: str, provider_id: str | None = None) -> None:
+        self.ensure_provider_profiles()
+        pid = provider_id if (provider_id in self.provider_profiles) else self.active_provider
+        clean = (plaintext or "").strip()
+        enc = encrypt_secret(clean) if clean else ""
+        hint = mask_secret(clean) if clean else ""
+        self.update_profile(pid, api_key_enc=enc, api_key_hint=hint)
+
+    def get_provider_api_key(self, provider_id: str | None = None) -> str:
+        prof = self.get_profile(provider_id)
+        pid = prof.get("id") or self.active_provider
+        from_db = decrypt_secret(prof.get("api_key_enc") or "")
         if from_db:
             return from_db
-        return (getattr(settings, "AI_PROVIDER_API_KEY", "") or "").strip()
+        if pid == "paasta":
+            return (getattr(settings, "AI_PROVIDER_API_KEY", "") or "").strip()
+        if pid == "avalai":
+            return (getattr(settings, "AI_AVALAI_API_KEY", "") or "").strip()
+        return ""
 
-    def effective_base_url(self) -> str:
-        url = (self.provider_base_url or "").strip()
+    def effective_base_url(self, provider_id: str | None = None) -> str:
+        prof = self.get_profile(provider_id)
+        pid = prof.get("id") or self.active_provider
+        url = (prof.get("base_url") or "").strip()
         if url:
             return url
+        if pid == "avalai":
+            return AVALAI_BASE_URL
         return (getattr(settings, "AI_PROVIDER_BASE_URL", "") or DEFAULT_BASE_URL).strip()
 
-    def has_api_key(self) -> bool:
-        return bool(self.get_provider_api_key())
+    def has_api_key(self, provider_id: str | None = None) -> bool:
+        return bool(self.get_provider_api_key(provider_id))
 
-    def active_model_chain(self) -> list[dict]:
-        catalog = self.models_catalog if isinstance(self.models_catalog, list) else default_models_catalog()
+    def active_model_chain(self, provider_id: str | None = None) -> list[dict]:
+        prof = self.get_profile(provider_id)
+        catalog = prof.get("models_catalog") if isinstance(prof.get("models_catalog"), list) else default_models_catalog()
         enabled = [m for m in catalog if isinstance(m, dict) and m.get("id") and m.get("enabled", True)]
         return sorted(enabled, key=lambda m: int(m.get("priority", 999)))
 
