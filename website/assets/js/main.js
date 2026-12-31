@@ -19,8 +19,13 @@
   if (menuBtn && drawer) {
     var burgerSvg = menuBtn.innerHTML;
     var closeSvg = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>';
+    var backdrop = document.createElement('div');
+    backdrop.className = 'mobile-drawer-backdrop';
+    document.body.appendChild(backdrop);
     function setDrawer(open) {
       drawer.classList.toggle('open', open);
+      backdrop.classList.toggle('open', open);
+      document.body.classList.toggle('drawer-open', open);
       menuBtn.setAttribute('aria-expanded', String(open));
       menuBtn.setAttribute('aria-label', open ? 'بستن منو' : 'باز کردن منو');
       menuBtn.innerHTML = open ? closeSvg : burgerSvg;
@@ -28,11 +33,7 @@
     menuBtn.addEventListener('click', function () {
       setDrawer(!drawer.classList.contains('open'));
     });
-    document.addEventListener('click', function (e) {
-      if (drawer.classList.contains('open') && !drawer.contains(e.target) && !menuBtn.contains(e.target)) {
-        setDrawer(false);
-      }
-    });
+    backdrop.addEventListener('click', function () { setDrawer(false); });
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' && drawer.classList.contains('open')) setDrawer(false);
     });
@@ -73,6 +74,7 @@
       plat = navigator.userAgentData.platform.toLowerCase();
     }
     if (ua.indexOf('android') !== -1) return 'android';
+    if (/iphone|ipad|ipod/.test(ua)) return 'android';
     if (plat.indexOf('mac') !== -1 || ua.indexOf('macintosh') !== -1) return 'mac';
     if (plat.indexOf('linux') !== -1 || ua.indexOf('linux') !== -1 || ua.indexOf('ubuntu') !== -1 || ua.indexOf('x11') !== -1) return 'linux';
     return 'win';
@@ -80,7 +82,7 @@
 
   var OS_INFO = {
     win: {
-      label: 'دانلود نسخه ویندوز (۱.۵.۵.۲)',
+      label: 'دانلود نسخه ویندوز',
       shortLabel: 'دانلود نسخه ویندوز',
       title: 'آسان دسک نسخه ویندوز ۶۴ بیتی (۱.۵.۵.۲)',
       file: 'AsanDesk-1.5.5.2-win64.exe',
@@ -89,7 +91,7 @@
       icon: '<svg class="icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.55L10.35 4.55V11.6H3V5.55ZM11.35 4.41L21 3V11.6H11.35V4.41ZM3 12.6H10.35V19.66L3 18.65V12.6ZM11.35 12.6H21V21L11.35 19.79V12.6Z"/></svg>'
     },
     linux: {
-      label: 'دانلود نسخه لینوکس (۱.۵.۵.۲)',
+      label: 'دانلود نسخه لینوکس',
       shortLabel: 'دانلود نسخه لینوکس',
       title: 'آسان دسک نسخه لینوکس — اوبونتو / دبین (۱.۵.۵.۲)',
       file: 'asandesk-1.5.5.2-x86_64.deb',
@@ -98,7 +100,7 @@
       icon: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>'
     },
     win32: {
-      label: 'دانلود نسخه ویندوز ۳۲ بیتی (۱.۵.۵.۲)',
+      label: 'دانلود نسخه ویندوز ۳۲ بیتی',
       shortLabel: 'دانلود نسخه ویندوز ۳۲ بیتی',
       title: 'آسان دسک نسخه ویندوز ۳۲ بیتی (۱.۵.۵.۲)',
       file: 'AsanDesk-1.5.5.2-win32.exe',
@@ -107,7 +109,7 @@
       icon: '<svg class="icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.55L10.35 4.55V11.6H3V5.55ZM11.35 4.41L21 3V11.6H11.35V4.41ZM3 12.6H10.35V19.66L3 18.65V12.6ZM11.35 12.6H21V21L11.35 19.79V12.6Z"/></svg>'
     },
     mac: {
-      label: 'دانلود نسخه مک (۱.۵.۵.۲)',
+      label: 'دانلود نسخه مک',
       shortLabel: 'دانلود نسخه مک',
       title: 'آسان دسک نسخه مک (۱.۵.۵.۲)',
       file: 'AsanDesk-1.5.5.2-mac.dmg',
@@ -116,13 +118,13 @@
       icon: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>'
     },
     android: {
-      label: 'دانلود نسخه اندروید (۱.۵.۵.۲)',
+      label: 'دانلود نسخه موبایل (اندروید)',
       shortLabel: 'دانلود نسخه اندروید',
-      title: 'آسان دسک نسخه اندروید (۱.۵.۵.۲)',
-      file: 'AsanDesk-1.5.5.2-android.apk',
+      title: 'آسان دسک نسخه اندروید',
+      file: 'AsanDesk-android.apk',
       url: 'https://asandesk.ir/download/android/',
       query: 'android',
-      icon: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>'
+      icon: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>'
     }
   };
 
@@ -244,6 +246,57 @@
   if (mockReload) {
     mockReload.addEventListener('click', function () {
       showToast('اتصال با سرور rd.asandesk.ir برقرار است');
+    });
+  }
+
+  // تعامل‌های ماکاپ اپلیکیشن اندروید (موبایل)
+  var amTabs = $$('[data-am-tab]');
+  var amScreens = $$('[data-am-screen]');
+  function setAmTab(name) {
+    amTabs.forEach(function (t) { t.classList.toggle('active', t.getAttribute('data-am-tab') === name); });
+    amScreens.forEach(function (sc) { sc.classList.toggle('active', sc.getAttribute('data-am-screen') === name); });
+  }
+  if (amTabs.length && amScreens.length) {
+    amTabs.forEach(function (t) {
+      t.addEventListener('click', function () {
+        setAmTab(t.getAttribute('data-am-tab') || 'share');
+      });
+    });
+    $$('[data-am-goto]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        setAmTab(b.getAttribute('data-am-goto') || 'connect');
+      });
+    });
+  }
+  var amOtpText = $('#am-otp-text');
+  var amOtpEye = $('#am-otp-eye');
+  var amOtpRefresh = $('#am-otp-refresh');
+  if (amOtpText && amOtpEye) {
+    var amVis = false;
+    var amOtpVal = 'as48k9';
+    amOtpEye.addEventListener('click', function () {
+      amVis = !amVis;
+      amOtpText.textContent = amVis ? amOtpVal : '••••••';
+    });
+    if (amOtpRefresh) {
+      amOtpRefresh.addEventListener('click', function () {
+        var chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+        var o = '';
+        for (var i = 0; i < 6; i++) o += chars[Math.floor(Math.random() * chars.length)];
+        amOtpVal = o;
+        amVis = true;
+        amOtpText.textContent = amOtpVal;
+        showToast('رمز یک‌بارمصرف جدید ساخته شد');
+      });
+    }
+  }
+  var amForm = $('#am-connect-form');
+  var amPeer = $('#am-peer-input');
+  if (amForm) {
+    amForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var code = amPeer ? amPeer.value.trim() : '';
+      showToast(code ? 'برای اتصال به ' + code + '، نسخه موبایل یا وب آسان دسک را باز کنید' : 'برای اتصال واقعی، اپلیکیشن یا نسخه وب آسان دسک را باز کنید');
     });
   }
 

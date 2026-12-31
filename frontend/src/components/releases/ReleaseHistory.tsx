@@ -12,7 +12,7 @@ import { useLang } from "@/lib/i18n";
 import type { Channel, Release } from "@/lib/types";
 
 import s from "./releases.module.css";
-import { extractSha256, isValidSha256, releaseHashes, virusTotalUrl } from "./virustotal";
+import { extractSha256, isValidSha256, platformLabel, releaseHashes, virusTotalUrl } from "./virustotal";
 
 const SHIELD_PATH = "M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6l7-3z";
 
@@ -167,11 +167,11 @@ export function ReleaseHistory({
                   const a = assets.get(p);
                   return a ? (
                     <a key={p} className={s.plat} href={`/api/releases/${r.version}/download/${p.toLowerCase()}`} title={tx(`دانلود ${a.filename}`, `Download ${a.filename}`)}>
-                      ↓ {p}
+                      ↓ {platformLabel(p)}
                     </a>
                   ) : (
                     <span key={p} className={s.plat}>
-                      {p}
+                      {platformLabel(p)}
                     </span>
                   );
                 })}

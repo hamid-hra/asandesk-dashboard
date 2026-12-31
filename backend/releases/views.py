@@ -82,9 +82,15 @@ class ReleaseListView(APIView):
             "bale_url": request.data.get("bale_url", DEFAULT_BALE_URL),
             "bale_id": request.data.get("bale_id", ""),
             "sha256_windows": request.data.get("sha256_windows", ""),
+            "sha256_windows_msi": request.data.get("sha256_windows_msi", ""),
             "sha256_linux": request.data.get("sha256_linux", ""),
+            "sha256_linux_appimage": request.data.get("sha256_linux_appimage", ""),
+            "sha256_android": request.data.get("sha256_android", ""),
             "size_windows": _optional_int(request.data.get("size_windows")),
+            "size_windows_msi": _optional_int(request.data.get("size_windows_msi")),
             "size_linux": _optional_int(request.data.get("size_linux")),
+            "size_linux_appimage": _optional_int(request.data.get("size_linux_appimage")),
+            "size_android": _optional_int(request.data.get("size_android")),
             "links": parse_links(request.data.get("links")),
         }
         ser = ReleaseCreateSerializer(data=data)
@@ -119,50 +125,50 @@ class ReleaseListView(APIView):
                     bale_url=d["bale_url"],
                     bale_id=d["bale_id"],
                     sha256_windows=d["sha256_windows"],
+                    sha256_windows_msi=d["sha256_windows_msi"],
                     sha256_linux=d["sha256_linux"],
+                    sha256_linux_appimage=d["sha256_linux_appimage"],
+                    sha256_android=d["sha256_android"],
                     size_windows=d["size_windows"],
+                    size_windows_msi=d["size_windows_msi"],
                     size_linux=d["size_linux"],
+                    size_linux_appimage=d["size_linux_appimage"],
+                    size_android=d["size_android"],
                     created_by=request.user,
                 )
                 auto_updates: list[str] = []
+                meta_fields = {
+                    "Windows": ("sha256_windows", "size_windows"),
+                    "WindowsMSI": ("sha256_windows_msi", "size_windows_msi"),
+                    "Linux": ("sha256_linux", "size_linux"),
+                    "LinuxAppImage": ("sha256_linux_appimage", "size_linux_appimage"),
+                    "Android": ("sha256_android", "size_android"),
+                }
+
+                def _fill_meta(plat: str, sha_val: str, size_val: int):
+                    pair = meta_fields.get(plat)
+                    if not pair:
+                        return
+                    sha_f, size_f = pair
+                    if not getattr(release, sha_f) and sha_val:
+                        setattr(release, sha_f, sha_val)
+                        auto_updates.append(sha_f)
+                    if not getattr(release, size_f) and size_val:
+                        setattr(release, size_f, size_val)
+                        auto_updates.append(size_f)
+
                 for platform, f in d["files_by_platform"].items():
                     h = file_sha256(f)
                     ReleaseAsset.objects.create(
                         release=release, platform=platform, file=f, size=f.size, sha256=h
                     )
-                    if platform == "Windows":
-                        if not release.sha256_windows and h:
-                            release.sha256_windows = h
-                            auto_updates.append("sha256_windows")
-                        if not release.size_windows and f.size:
-                            release.size_windows = f.size
-                            auto_updates.append("size_windows")
-                    elif platform == "Linux":
-                        if not release.sha256_linux and h:
-                            release.sha256_linux = h
-                            auto_updates.append("sha256_linux")
-                        if not release.size_linux and f.size:
-                            release.size_linux = f.size
-                            auto_updates.append("size_linux")
+                    _fill_meta(platform, h, f.size)
                 for platform, f in downloaded.items():
                     ReleaseAsset.objects.create(
                         release=release, platform=platform, file=f, size=f.size, sha256=f.sha256,
                         source_url=d["links"][platform],
                     )
-                    if platform == "Windows":
-                        if not release.sha256_windows and f.sha256:
-                            release.sha256_windows = f.sha256
-                            auto_updates.append("sha256_windows")
-                        if not release.size_windows and f.size:
-                            release.size_windows = f.size
-                            auto_updates.append("size_windows")
-                    elif platform == "Linux":
-                        if not release.sha256_linux and f.sha256:
-                            release.sha256_linux = f.sha256
-                            auto_updates.append("sha256_linux")
-                        if not release.size_linux and f.size:
-                            release.size_linux = f.size
-                            auto_updates.append("size_linux")
+                    _fill_meta(platform, f.sha256, f.size)
                 if auto_updates:
                     release.save(update_fields=list(dict.fromkeys(auto_updates)))
         finally:

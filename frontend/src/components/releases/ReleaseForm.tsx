@@ -8,17 +8,19 @@ import { useLang } from "@/lib/i18n";
 import type { Channel, Platform, Release } from "@/lib/types";
 
 import s from "./releases.module.css";
-import { computeFileSha256, extractSha256, isValidSha256, virusTotalUrl } from "./virustotal";
+import { computeFileSha256, extractSha256, isValidSha256, platformLabel, virusTotalUrl } from "./virustotal";
 
-const PLATFORMS: Platform[] = ["Windows", "macOS", "Linux", "Android"];
+const PLATFORMS: Platform[] = ["Windows", "WindowsMSI", "Linux", "LinuxAppImage", "Android", "macOS"];
 const VERSION_RE = /^\d+\.\d+\.\d+(\.\d+)?(-[a-z]+\.?\d*)?$/i;
 const POS_INT_RE = /^[1-9]\d*$/;
 // اپلیکیشن فقط این لینک‌ها را می‌پذیرد: https روی asandesk.ir یا زیردامنه‌هایش
 const LINK_RE = /^https:\/\/([a-z0-9-]+\.)*asandesk\.ir(\/\S*)?$/i;
 const EXT: [RegExp, Platform][] = [
-  [/\.(exe|msi)$/i, "Windows"],
+  [/\.exe$/i, "Windows"],
+  [/\.msi$/i, "WindowsMSI"],
+  [/\.(deb|rpm)$/i, "Linux"],
+  [/\.appimage$/i, "LinuxAppImage"],
   [/\.(dmg|pkg)$/i, "macOS"],
-  [/\.(deb|rpm|appimage)$/i, "Linux"],
   [/\.apk$/i, "Android"],
 ];
 const platformOf = (name: string) => EXT.find(([re]) => re.test(name))?.[1];
@@ -43,9 +45,15 @@ export function ReleaseForm({ existing, onPublished }: { existing: string[]; onP
   const [baleUrl, setBaleUrl] = useState(DEFAULT_BALE_URL);
   const [baleId, setBaleId] = useState("");
   const [sha256Windows, setSha256Windows] = useState("");
+  const [sha256WindowsMsi, setSha256WindowsMsi] = useState("");
   const [sha256Linux, setSha256Linux] = useState("");
+  const [sha256LinuxAppImage, setSha256LinuxAppImage] = useState("");
+  const [sha256Android, setSha256Android] = useState("");
   const [sizeWindows, setSizeWindows] = useState("");
+  const [sizeWindowsMsi, setSizeWindowsMsi] = useState("");
   const [sizeLinux, setSizeLinux] = useState("");
+  const [sizeLinuxAppImage, setSizeLinuxAppImage] = useState("");
+  const [sizeAndroid, setSizeAndroid] = useState("");
   const [maintenance, setMaintenance] = useState(false);
   const [enabled, setEnabled] = useState(true);
   const [links, setLinks] = useState<Partial<Record<Platform, string>>>({});
@@ -64,9 +72,15 @@ export function ReleaseForm({ existing, onPublished }: { existing: string[]; onP
     setBaleUrl(DEFAULT_BALE_URL);
     setBaleId("");
     setSha256Windows("");
+    setSha256WindowsMsi("");
     setSha256Linux("");
+    setSha256LinuxAppImage("");
+    setSha256Android("");
     setSizeWindows("");
+    setSizeWindowsMsi("");
     setSizeLinux("");
+    setSizeLinuxAppImage("");
+    setSizeAndroid("");
     setMaintenance(false);
     setEnabled(true);
     setLinks({});
@@ -90,14 +104,19 @@ export function ReleaseForm({ existing, onPublished }: { existing: string[]; onP
       const p = platformOf(f.name);
       if (p === "Windows") {
         setSizeWindows((cur) => cur || String(f.size));
-        void computeFileSha256(f).then((h) => {
-          if (h) setSha256Windows((cur) => cur || h);
-        });
+        void computeFileSha256(f).then((h) => { if (h) setSha256Windows((cur) => cur || h); });
+      } else if (p === "WindowsMSI") {
+        setSizeWindowsMsi((cur) => cur || String(f.size));
+        void computeFileSha256(f).then((h) => { if (h) setSha256WindowsMsi((cur) => cur || h); });
       } else if (p === "Linux") {
         setSizeLinux((cur) => cur || String(f.size));
-        void computeFileSha256(f).then((h) => {
-          if (h) setSha256Linux((cur) => cur || h);
-        });
+        void computeFileSha256(f).then((h) => { if (h) setSha256Linux((cur) => cur || h); });
+      } else if (p === "LinuxAppImage") {
+        setSizeLinuxAppImage((cur) => cur || String(f.size));
+        void computeFileSha256(f).then((h) => { if (h) setSha256LinuxAppImage((cur) => cur || h); });
+      } else if (p === "Android") {
+        setSizeAndroid((cur) => cur || String(f.size));
+        void computeFileSha256(f).then((h) => { if (h) setSha256Android((cur) => cur || h); });
       }
     }
   };
@@ -116,17 +135,19 @@ export function ReleaseForm({ existing, onPublished }: { existing: string[]; onP
     const ps = files.map((f) => platformOf(f.name));
     if (new Set(ps).size !== ps.length) return tx("برای هر پلتفرم فقط یک فایل می‌توانید بارگذاری کنید.", "You can upload only one file per platform.");
     if (build.trim() && !/^\d{1,9}$/.test(build.trim())) return tx("شماره بیلد باید عدد باشد.", "Build number must be numeric.");
-    if (sha256Windows.trim() && !isValidSha256(sha256Windows)) {
-      return tx("هش SHA-256 ویندوز باید ۶۴ کاراکتر هگزادسیمال یا لینک معتبر VirusTotal باشد.", "Windows SHA-256 must be 64 hex characters or a valid VirusTotal URL.");
-    }
-    if (sha256Linux.trim() && !isValidSha256(sha256Linux)) {
-      return tx("هش SHA-256 لینوکس باید ۶۴ کاراکتر هگزادسیمال یا لینک معتبر VirusTotal باشد.", "Linux SHA-256 must be 64 hex characters or a valid VirusTotal URL.");
-    }
-    if (sizeWindows.trim() && !POS_INT_RE.test(sizeWindows.trim())) {
-      return tx("حجم فایل ویندوز باید عدد صحیح مثبت (بایت) باشد.", "Windows file size must be a positive integer (bytes).");
-    }
-    if (sizeLinux.trim() && !POS_INT_RE.test(sizeLinux.trim())) {
-      return tx("حجم فایل لینوکس باید عدد صحیح مثبت (بایت) باشد.", "Linux file size must be a positive integer (bytes).");
+    for (const [label, shaVal, sizeVal] of [
+      [tx("ویندوز EXE", "Windows EXE"), sha256Windows, sizeWindows],
+      [tx("ویندوز MSI", "Windows MSI"), sha256WindowsMsi, sizeWindowsMsi],
+      [tx("لینوکس DEB", "Linux DEB"), sha256Linux, sizeLinux],
+      [tx("لینوکس AppImage", "Linux AppImage"), sha256LinuxAppImage, sizeLinuxAppImage],
+      [tx("اندروید APK", "Android APK"), sha256Android, sizeAndroid],
+    ] as const) {
+      if (shaVal.trim() && !isValidSha256(shaVal)) {
+        return tx(`هش SHA-256 ${label} باید ۶۴ کاراکتر هگزادسیمال یا لینک معتبر VirusTotal باشد.`, `${label} SHA-256 must be 64 hex characters or a valid VirusTotal URL.`);
+      }
+      if (sizeVal.trim() && !POS_INT_RE.test(sizeVal.trim())) {
+        return tx(`حجم فایل ${label} باید عدد صحیح مثبت (بایت) باشد.`, `${label} file size must be a positive integer (bytes).`);
+      }
     }
     for (const [p, url] of Object.entries(activeLinks())) {
       if (!LINK_RE.test(url)) return tx(`لینک ${p} باید با https شروع شود و روی asandesk.ir یا زیردامنه‌هایش باشد.`, `${p} URL must start with https and be on asandesk.ir or its subdomains.`);
@@ -152,9 +173,15 @@ export function ReleaseForm({ existing, onPublished }: { existing: string[]; onP
     form.append("bale_url", baleUrl.trim());
     form.append("bale_id", baleId.trim());
     form.append("sha256_windows", extractSha256(sha256Windows));
+    form.append("sha256_windows_msi", extractSha256(sha256WindowsMsi));
     form.append("sha256_linux", extractSha256(sha256Linux));
+    form.append("sha256_linux_appimage", extractSha256(sha256LinuxAppImage));
+    form.append("sha256_android", extractSha256(sha256Android));
     if (sizeWindows.trim()) form.append("size_windows", sizeWindows.trim());
+    if (sizeWindowsMsi.trim()) form.append("size_windows_msi", sizeWindowsMsi.trim());
     if (sizeLinux.trim()) form.append("size_linux", sizeLinux.trim());
+    if (sizeLinuxAppImage.trim()) form.append("size_linux_appimage", sizeLinuxAppImage.trim());
+    if (sizeAndroid.trim()) form.append("size_android", sizeAndroid.trim());
     form.append("maintenance", String(maintenance));
     form.append("enabled", String(enabled));
     form.append("links", JSON.stringify(activeLinks()));
@@ -237,7 +264,7 @@ export function ReleaseForm({ existing, onPublished }: { existing: string[]; onP
                   }}
                 >
                   <span className={s.check}>{on ? "✓" : ""}</span>
-                  {p}
+                  {platformLabel(p)}
                 </button>
               );
             })}
@@ -254,7 +281,7 @@ export function ReleaseForm({ existing, onPublished }: { existing: string[]; onP
                 className={`${s.input} mono`}
                 style={{ fontSize: 12.5 }}
                 value={links[p] ?? ""}
-                placeholder={`${p}: https://update.asandesk.ir/releases/…`}
+                placeholder={`${platformLabel(p)}: https://update.asandesk.ir/releases/…`}
                 onChange={(e) => {
                   setLinks((cur) => ({ ...cur, [p]: e.target.value }));
                   setError("");
@@ -427,6 +454,66 @@ export function ReleaseForm({ existing, onPublished }: { existing: string[]; onP
             />
           </label>
         </div>
+
+        {platforms.includes("WindowsMSI") && (
+          <div className={s.two}>
+            <label className={s.field}>
+              <span className={s.label} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+                <span>{tx("SHA-256 / ویروس‌چک ویندوز MSI", "Windows MSI SHA-256 / VirusTotal")}</span>
+                {isValidSha256(sha256WindowsMsi) && (
+                  <a className={s.vtInline} href={virusTotalUrl(sha256WindowsMsi)} target="_blank" rel="noopener noreferrer">
+                    {tx("VirusTotal ↗", "VirusTotal ↗")}
+                  </a>
+                )}
+              </span>
+              <input dir="ltr" className={`${s.input} mono`} style={{ fontSize: 12 }} value={sha256WindowsMsi} maxLength={256} placeholder={tx("هش SHA-256 یا لینک VirusTotal فایل MSI", "MSI SHA-256 hash or VirusTotal URL")} onChange={(e) => { setSha256WindowsMsi(extractSha256(e.target.value)); setError(""); }} />
+            </label>
+            <label className={s.field}>
+              <span className={s.label}>{tx("حجم فایل ویندوز MSI (بایت)", "Windows MSI size (bytes)")}</span>
+              <input dir="ltr" inputMode="numeric" className={`${s.input} mono`} value={sizeWindowsMsi} placeholder={tx("اختیاری", "Optional")} onChange={(e) => { setSizeWindowsMsi(e.target.value); setError(""); }} />
+            </label>
+          </div>
+        )}
+
+        {platforms.includes("LinuxAppImage") && (
+          <div className={s.two}>
+            <label className={s.field}>
+              <span className={s.label} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+                <span>{tx("SHA-256 / ویروس‌چک لینوکس AppImage", "Linux AppImage SHA-256 / VirusTotal")}</span>
+                {isValidSha256(sha256LinuxAppImage) && (
+                  <a className={s.vtInline} href={virusTotalUrl(sha256LinuxAppImage)} target="_blank" rel="noopener noreferrer">
+                    {tx("VirusTotal ↗", "VirusTotal ↗")}
+                  </a>
+                )}
+              </span>
+              <input dir="ltr" className={`${s.input} mono`} style={{ fontSize: 12 }} value={sha256LinuxAppImage} maxLength={256} placeholder={tx("هش SHA-256 یا لینک VirusTotal فایل AppImage", "AppImage SHA-256 hash or VirusTotal URL")} onChange={(e) => { setSha256LinuxAppImage(extractSha256(e.target.value)); setError(""); }} />
+            </label>
+            <label className={s.field}>
+              <span className={s.label}>{tx("حجم فایل AppImage (بایت)", "Linux AppImage size (bytes)")}</span>
+              <input dir="ltr" inputMode="numeric" className={`${s.input} mono`} value={sizeLinuxAppImage} placeholder={tx("اختیاری", "Optional")} onChange={(e) => { setSizeLinuxAppImage(e.target.value); setError(""); }} />
+            </label>
+          </div>
+        )}
+
+        {platforms.includes("Android") && (
+          <div className={s.two}>
+            <label className={s.field}>
+              <span className={s.label} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+                <span>{tx("SHA-256 / ویروس‌چک اندروید APK", "Android APK SHA-256 / VirusTotal")}</span>
+                {isValidSha256(sha256Android) && (
+                  <a className={s.vtInline} href={virusTotalUrl(sha256Android)} target="_blank" rel="noopener noreferrer">
+                    {tx("VirusTotal ↗", "VirusTotal ↗")}
+                  </a>
+                )}
+              </span>
+              <input dir="ltr" className={`${s.input} mono`} style={{ fontSize: 12 }} value={sha256Android} maxLength={256} placeholder={tx("هش SHA-256 یا لینک VirusTotal فایل APK", "Android APK SHA-256 hash or VirusTotal URL")} onChange={(e) => { setSha256Android(extractSha256(e.target.value)); setError(""); }} />
+            </label>
+            <label className={s.field}>
+              <span className={s.label}>{tx("حجم فایل اندروید APK (بایت)", "Android APK size (bytes)")}</span>
+              <input dir="ltr" inputMode="numeric" className={`${s.input} mono`} value={sizeAndroid} placeholder={tx("اختیاری", "Optional")} onChange={(e) => { setSizeAndroid(e.target.value); setError(""); }} />
+            </label>
+          </div>
+        )}
 
         <label className={s.file} data-has={files.length > 0}>
           <input

@@ -150,8 +150,15 @@ def delete_release(release: Release) -> None:
 # فایل update.json اپلیکیشن (src/asandesk.rs ← parse_update_manifest)
 # ---------------------------------------------------------------------------
 
-# اپلیکیشن فقط این سیستم‌عامل‌ها را در downloads.<os> می‌خواند
-UPDATE_OS_KEYS = {"Windows": "windows", "macOS": "macos", "Linux": "linux"}
+# اپلیکیشن و کلاینت موبایل این کلیدها را در downloads.<os> می‌خوانند
+UPDATE_OS_KEYS = {
+    "Windows": "windows",
+    "WindowsMSI": "windows_msi",
+    "macOS": "macos",
+    "Linux": "linux",
+    "LinuxAppImage": "linux_appimage",
+    "Android": "android",
+}
 CLIENT_VERSION_RE = re.compile(r"^\d+\.\d+\.\d+(\.\d+)?$")
 
 
@@ -173,21 +180,26 @@ def update_manifest(release: Release) -> dict:
         key = UPDATE_OS_KEYS.get(a.platform)
         if key:
             downloads[key] = asset_download_url(release, a)
-            if key in ("windows", "linux"):
+            if key in ("windows", "windows_msi", "linux", "linux_appimage", "android"):
                 asset_hash = (a.sha256 or "").strip().lower()
                 if asset_hash and SHA256_RE.fullmatch(asset_hash):
                     sha256[key] = asset_hash
                 if a.size and a.size > 0:
                     size[key] = int(a.size)
 
-    if release.sha256_windows:
-        sha256["windows"] = release.sha256_windows.strip().lower()
-    if release.sha256_linux:
-        sha256["linux"] = release.sha256_linux.strip().lower()
-    if release.size_windows and release.size_windows > 0:
-        size["windows"] = int(release.size_windows)
-    if release.size_linux and release.size_linux > 0:
-        size["linux"] = int(release.size_linux)
+    for key, sha_field, size_field in (
+        ("windows", "sha256_windows", "size_windows"),
+        ("windows_msi", "sha256_windows_msi", "size_windows_msi"),
+        ("linux", "sha256_linux", "size_linux"),
+        ("linux_appimage", "sha256_linux_appimage", "size_linux_appimage"),
+        ("android", "sha256_android", "size_android"),
+    ):
+        sha_val = getattr(release, sha_field, "") or ""
+        if sha_val:
+            sha256[key] = sha_val.strip().lower()
+        size_val = getattr(release, size_field, None)
+        if size_val and size_val > 0:
+            size[key] = int(size_val)
 
     data = {
         "app": "AsanDesk",

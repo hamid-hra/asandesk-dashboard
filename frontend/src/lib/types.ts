@@ -164,7 +164,7 @@ export interface Alert {
 }
 
 export type Channel = "stable" | "beta";
-export type Platform = "Windows" | "macOS" | "Linux" | "Android";
+export type Platform = "Windows" | "WindowsMSI" | "Linux" | "LinuxAppImage" | "macOS" | "Android";
 
 export interface Release {
   id: number;
@@ -193,9 +193,15 @@ export interface Release {
   bale_id: string;
   /** هش SHA-256 و حجم فایل نصب برای بررسی یکپارچگی در کلاینت (>= 1.5.5) */
   sha256_windows: string;
+  sha256_windows_msi?: string;
   sha256_linux: string;
+  sha256_linux_appimage?: string;
+  sha256_android?: string;
   size_windows: number | null;
+  size_windows_msi?: number | null;
   size_linux: number | null;
+  size_linux_appimage?: number | null;
+  size_android?: number | null;
   /** چیزهایی که باعث می‌شود اپلیکیشن پیشنهاد دانلود را نشان ندهد */
   update_warnings: string[];
   assets: { platform: Platform; filename: string; size: number; sha256: string; source_url: string }[];

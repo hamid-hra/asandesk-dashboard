@@ -50,9 +50,15 @@ function Editor({ release, onSaved }: { release: Release; onSaved: () => void })
   const [baleUrl, setBaleUrl] = useState(release.bale_url);
   const [baleId, setBaleId] = useState(release.bale_id);
   const [sha256Windows, setSha256Windows] = useState(release.sha256_windows || "");
+  const [sha256WindowsMsi, setSha256WindowsMsi] = useState(release.sha256_windows_msi || "");
   const [sha256Linux, setSha256Linux] = useState(release.sha256_linux || "");
+  const [sha256LinuxAppImage, setSha256LinuxAppImage] = useState(release.sha256_linux_appimage || "");
+  const [sha256Android, setSha256Android] = useState(release.sha256_android || "");
   const [sizeWindows, setSizeWindows] = useState(release.size_windows != null ? String(release.size_windows) : "");
+  const [sizeWindowsMsi, setSizeWindowsMsi] = useState(release.size_windows_msi != null ? String(release.size_windows_msi) : "");
   const [sizeLinux, setSizeLinux] = useState(release.size_linux != null ? String(release.size_linux) : "");
+  const [sizeLinuxAppImage, setSizeLinuxAppImage] = useState(release.size_linux_appimage != null ? String(release.size_linux_appimage) : "");
+  const [sizeAndroid, setSizeAndroid] = useState(release.size_android != null ? String(release.size_android) : "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -63,14 +69,29 @@ function Editor({ release, onSaved }: { release: Release; onSaved: () => void })
   const text = preview ? JSON.stringify(preview, null, 2) : "";
 
   const winAsset = release.assets.find((a) => a.platform === "Windows");
+  const winMsiAsset = release.assets.find((a) => a.platform === "WindowsMSI");
   const linAsset = release.assets.find((a) => a.platform === "Linux");
-  const hasAssetMeta = Boolean(winAsset?.sha256 || winAsset?.size || linAsset?.sha256 || linAsset?.size);
+  const linAppAsset = release.assets.find((a) => a.platform === "LinuxAppImage");
+  const androidAsset = release.assets.find((a) => a.platform === "Android");
+  const hasAssetMeta = Boolean(
+    winAsset?.sha256 || winAsset?.size ||
+    winMsiAsset?.sha256 || winMsiAsset?.size ||
+    linAsset?.sha256 || linAsset?.size ||
+    linAppAsset?.sha256 || linAppAsset?.size ||
+    androidAsset?.sha256 || androidAsset?.size
+  );
 
   const fillFromAssets = () => {
     if (winAsset?.sha256) setSha256Windows(winAsset.sha256.toLowerCase());
     if (winAsset?.size) setSizeWindows(String(winAsset.size));
+    if (winMsiAsset?.sha256) setSha256WindowsMsi(winMsiAsset.sha256.toLowerCase());
+    if (winMsiAsset?.size) setSizeWindowsMsi(String(winMsiAsset.size));
     if (linAsset?.sha256) setSha256Linux(linAsset.sha256.toLowerCase());
     if (linAsset?.size) setSizeLinux(String(linAsset.size));
+    if (linAppAsset?.sha256) setSha256LinuxAppImage(linAppAsset.sha256.toLowerCase());
+    if (linAppAsset?.size) setSizeLinuxAppImage(String(linAppAsset.size));
+    if (androidAsset?.sha256) setSha256Android(androidAsset.sha256.toLowerCase());
+    if (androidAsset?.size) setSizeAndroid(String(androidAsset.size));
     setError("");
     flash(tx("هش و حجم فایل‌ها از فایل‌های ثبت‌شده پر شد", "File hashes and sizes filled from uploaded assets"));
   };
@@ -86,17 +107,19 @@ function Editor({ release, onSaved }: { release: Release; onSaved: () => void })
     if (minVersion.trim() && !/^\d+\.\d+\.\d+(\.\d+)?$/.test(minVersion.trim())) {
       return setError(tx("حداقل نسخه مجاز باید سه یا چهاربخشی عددی باشد (مثال: 1.5.5).", "Minimum version must be a 3- or 4-part numeric version (e.g. 1.5.5)."));
     }
-    if (sha256Windows.trim() && !isValidSha256(sha256Windows)) {
-      return setError(tx("هش SHA-256 ویندوز باید ۶۴ کاراکتر هگزادسیمال یا لینک معتبر VirusTotal باشد.", "Windows SHA-256 must be 64 hex characters or a valid VirusTotal URL."));
-    }
-    if (sha256Linux.trim() && !isValidSha256(sha256Linux)) {
-      return setError(tx("هش SHA-256 لینوکس باید ۶۴ کاراکتر هگزادسیمال یا لینک معتبر VirusTotal باشد.", "Linux SHA-256 must be 64 hex characters or a valid VirusTotal URL."));
-    }
-    if (sizeWindows.trim() && !POS_INT_RE.test(sizeWindows.trim())) {
-      return setError(tx("حجم فایل ویندوز باید عدد صحیح مثبت (بایت) باشد.", "Windows file size must be a positive integer (bytes)."));
-    }
-    if (sizeLinux.trim() && !POS_INT_RE.test(sizeLinux.trim())) {
-      return setError(tx("حجم فایل لینوکس باید عدد صحیح مثبت (بایت) باشد.", "Linux file size must be a positive integer (bytes)."));
+    for (const [label, shaVal, sizeVal] of [
+      [tx("ویندوز EXE", "Windows EXE"), sha256Windows, sizeWindows],
+      [tx("ویندوز MSI", "Windows MSI"), sha256WindowsMsi, sizeWindowsMsi],
+      [tx("لینوکس DEB", "Linux DEB"), sha256Linux, sizeLinux],
+      [tx("لینوکس AppImage", "Linux AppImage"), sha256LinuxAppImage, sizeLinuxAppImage],
+      [tx("اندروید APK", "Android APK"), sha256Android, sizeAndroid],
+    ] as const) {
+      if (shaVal.trim() && !isValidSha256(shaVal)) {
+        return setError(tx(`هش SHA-256 ${label} باید ۶۴ کاراکتر هگزادسیمال یا لینک معتبر VirusTotal باشد.`, `${label} SHA-256 must be 64 hex characters or a valid VirusTotal URL.`));
+      }
+      if (sizeVal.trim() && !POS_INT_RE.test(sizeVal.trim())) {
+        return setError(tx(`حجم فایل ${label} باید عدد صحیح مثبت (بایت) باشد.`, `${label} file size must be a positive integer (bytes).`));
+      }
     }
     setBusy(true);
     setError("");
@@ -115,9 +138,15 @@ function Editor({ release, onSaved }: { release: Release; onSaved: () => void })
           bale_url: baleUrl.trim(),
           bale_id: baleId.trim(),
           sha256_windows: extractSha256(sha256Windows),
+          sha256_windows_msi: extractSha256(sha256WindowsMsi),
           sha256_linux: extractSha256(sha256Linux),
+          sha256_linux_appimage: extractSha256(sha256LinuxAppImage),
+          sha256_android: extractSha256(sha256Android),
           size_windows: sizeWindows.trim() ? Number(sizeWindows.trim()) : null,
+          size_windows_msi: sizeWindowsMsi.trim() ? Number(sizeWindowsMsi.trim()) : null,
           size_linux: sizeLinux.trim() ? Number(sizeLinux.trim()) : null,
+          size_linux_appimage: sizeLinuxAppImage.trim() ? Number(sizeLinuxAppImage.trim()) : null,
+          size_android: sizeAndroid.trim() ? Number(sizeAndroid.trim()) : null,
         },
       });
       await mutate();
@@ -264,6 +293,37 @@ function Editor({ release, onSaved }: { release: Release; onSaved: () => void })
             placeholder={linAsset?.size ? tx(`خودکار از فایل: ${linAsset.size}`, `Auto from file: ${linAsset.size}`) : tx("مثال: 22100000", "e.g. 22100000")}
             onChange={(e) => setSizeLinux(e.target.value)}
           />
+        </label>
+      </div>
+
+      <div className={s.two}>
+        <label className={s.field}>
+          <span className={s.label}>{tx("SHA-256 / ویروس‌چک ویندوز MSI", "Windows MSI SHA-256 / VirusTotal")}</span>
+          <input dir="ltr" className={`${s.input} mono`} style={{ fontSize: 12 }} value={sha256WindowsMsi} maxLength={256} disabled={!canEdit} placeholder={winMsiAsset?.sha256 ? tx(`خودکار: ${winMsiAsset.sha256.slice(0, 16)}…`, `Auto: ${winMsiAsset.sha256.slice(0, 16)}…`) : tx("اختیاری", "Optional")} onChange={(e) => setSha256WindowsMsi(extractSha256(e.target.value))} />
+        </label>
+        <label className={s.field}>
+          <span className={s.label}>{tx("حجم فایل ویندوز MSI (بایت)", "Windows MSI size (bytes)")}</span>
+          <input dir="ltr" inputMode="numeric" className={`${s.input} mono`} value={sizeWindowsMsi} disabled={!canEdit} placeholder={winMsiAsset?.size ? String(winMsiAsset.size) : tx("اختیاری", "Optional")} onChange={(e) => setSizeWindowsMsi(e.target.value)} />
+        </label>
+      </div>
+      <div className={s.two}>
+        <label className={s.field}>
+          <span className={s.label}>{tx("SHA-256 / ویروس‌چک لینوکس AppImage", "Linux AppImage SHA-256 / VirusTotal")}</span>
+          <input dir="ltr" className={`${s.input} mono`} style={{ fontSize: 12 }} value={sha256LinuxAppImage} maxLength={256} disabled={!canEdit} placeholder={linAppAsset?.sha256 ? tx(`خودکار: ${linAppAsset.sha256.slice(0, 16)}…`, `Auto: ${linAppAsset.sha256.slice(0, 16)}…`) : tx("اختیاری", "Optional")} onChange={(e) => setSha256LinuxAppImage(extractSha256(e.target.value))} />
+        </label>
+        <label className={s.field}>
+          <span className={s.label}>{tx("حجم فایل لینوکس AppImage (بایت)", "Linux AppImage size (bytes)")}</span>
+          <input dir="ltr" inputMode="numeric" className={`${s.input} mono`} value={sizeLinuxAppImage} disabled={!canEdit} placeholder={linAppAsset?.size ? String(linAppAsset.size) : tx("اختیاری", "Optional")} onChange={(e) => setSizeLinuxAppImage(e.target.value)} />
+        </label>
+      </div>
+      <div className={s.two}>
+        <label className={s.field}>
+          <span className={s.label}>{tx("SHA-256 / ویروس‌چک اندروید APK", "Android APK SHA-256 / VirusTotal")}</span>
+          <input dir="ltr" className={`${s.input} mono`} style={{ fontSize: 12 }} value={sha256Android} maxLength={256} disabled={!canEdit} placeholder={androidAsset?.sha256 ? tx(`خودکار: ${androidAsset.sha256.slice(0, 16)}…`, `Auto: ${androidAsset.sha256.slice(0, 16)}…`) : tx("اختیاری", "Optional")} onChange={(e) => setSha256Android(extractSha256(e.target.value))} />
+        </label>
+        <label className={s.field}>
+          <span className={s.label}>{tx("حجم فایل اندروید APK (بایت)", "Android APK size (bytes)")}</span>
+          <input dir="ltr" inputMode="numeric" className={`${s.input} mono`} value={sizeAndroid} disabled={!canEdit} placeholder={androidAsset?.size ? String(androidAsset.size) : tx("اختیاری", "Optional")} onChange={(e) => setSizeAndroid(e.target.value)} />
         </label>
       </div>
 

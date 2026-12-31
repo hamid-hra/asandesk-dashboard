@@ -33,7 +33,7 @@
   <link rel="preload" href="assets/fonts/Vazirmatn-VF.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="icon" type="image/svg+xml" href="assets/images/logo.svg" />
   <link rel="apple-touch-icon" href="assets/images/logo.png" />
-  <link rel="stylesheet" href="assets/css/style.css?v=20261231b" />
+  <link rel="stylesheet" href="assets/css/style.css?v=20261231c" />
   <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -203,7 +203,11 @@
           <div class="hero-cta-row">
             <a href="download/thanks/?os=win" data-os-download-btn data-thanks-base="download/thanks/" class="btn btn-lg btn-primary">
               <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-              <span>دانلود نسخه ویندوز (۱.۵.۵.۲)</span>
+              <span>دانلود نسخه ویندوز</span>
+            </a>
+            <a href="https://web.asandesk.ir/" target="_blank" rel="noopener" class="btn btn-lg btn-outline mobile-only-web-cta">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+              <span>نسخه وب بدون نصب</span>
             </a>
             <a href="download/" class="icon-link">
               <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
@@ -212,8 +216,101 @@
           </div>
         </div>
 
-        <!-- ماکاپ تعاملی محیط نرم‌افزار آسان دسک -->
+        <!-- ماکاپ تعاملی محیط نرم‌افزار آسان دسک (دسکتاپ: ویندوز | موبایل: کلاینت واقعی اندروید) -->
         <div>
+          <div class="android-mockup" aria-label="محیط اپلیکیشن اندروید آسان دسک">
+            <div class="am-topbar">
+              <div class="am-brand">
+                <img src="assets/images/logo.svg" alt="آسان دسک" width="26" height="26" />
+                <span>آسان دسک</span>
+                <span class="am-online-pill">آنلاین</span>
+              </div>
+              <div class="am-top-icons" aria-hidden="true">
+                <span class="am-icon-chip">EN</span>
+                <span class="am-icon-chip">☾</span>
+              </div>
+            </div>
+
+            <!-- تب اشتراک صفحه (نمای پیش‌فرض اندروید) -->
+            <div class="am-screen active" data-am-screen="share">
+              <div class="am-share-card">
+                <div class="am-share-head">
+                  <span>کد شما برای اتصال دیگران</span>
+                  <span class="am-online-pill">آنلاین</span>
+                </div>
+                <div class="am-id-row">
+                  <button type="button" class="am-id-num ltr tabular-nums" data-copy="123456789" data-copy-msg="کد 123 456 789 کپی شد">123 456 789</button>
+                  <button type="button" class="am-copy-btn" data-copy="123456789" data-copy-msg="کد 123 456 789 کپی شد" aria-label="کپی کد">
+                    <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                  </button>
+                </div>
+                <div class="am-otp-pill ltr">
+                  <button type="button" id="am-otp-refresh" aria-label="رمز جدید"><svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg></button>
+                  <span id="am-otp-text">••••••</span>
+                  <button type="button" id="am-otp-eye" aria-label="نمایش رمز"><svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+                </div>
+                <div class="am-qr-row">
+                  <button type="button" class="am-qr-btn" data-copy="123456789" data-copy-msg="کد اتصال برای اشتراک QR کپی شد">نمایش QR</button>
+                  <button type="button" class="am-qr-btn" data-am-goto="connect">اسکن QR</button>
+                </div>
+              </div>
+
+              <div class="am-perms">
+                <div class="am-perms-title">سرویس و مجوزهای اندروید</div>
+                <label class="am-perm-row">
+                  <span>اشتراک‌گذاری صفحه</span>
+                  <input type="checkbox" checked class="am-switch" aria-label="اشتراک‌گذاری صفحه" />
+                </label>
+                <label class="am-perm-row">
+                  <span>کنترل ورودی و لمس</span>
+                  <input type="checkbox" checked class="am-switch" aria-label="کنترل ورودی و لمس" />
+                </label>
+                <label class="am-perm-row">
+                  <span>انتقال فایل</span>
+                  <input type="checkbox" class="am-switch" aria-label="انتقال فایل" />
+                </label>
+              </div>
+            </div>
+
+            <!-- تب اتصال (نمای اتصال اندروید) -->
+            <div class="am-screen" data-am-screen="connect">
+              <div class="am-connect-card">
+                <div class="am-connect-title">اتصال به دستگاه دیگر</div>
+                <form id="am-connect-form" class="am-connect-form">
+                  <input id="am-peer-input" type="text" inputmode="numeric" maxlength="13" class="am-input ltr" placeholder="123 456 789" aria-label="کد دستگاه مقصد" />
+                  <div class="am-connect-btns">
+                    <button type="submit" class="am-btn-primary">← اتصال</button>
+                    <button type="button" class="am-btn-ghost" data-copy="123456789" data-copy-msg="انتقال فایل در اپلیکیشن اندروید و دسکتاپ فعال است">انتقال فایل</button>
+                  </div>
+                </form>
+              </div>
+              <div class="am-devs">
+                <div class="am-perms-title">دستگاه‌های شما</div>
+                <button type="button" class="am-dev-row" data-copy="111222333" data-copy-msg="کد 111 222 333 کپی شد">
+                  <div>
+                    <div class="am-dev-name ltr">office@win</div>
+                    <div class="am-dev-code ltr">111 222 333</div>
+                  </div>
+                  <span class="am-dev-cta">اتصال</span>
+                </button>
+                <button type="button" class="am-dev-row" data-copy="444555666" data-copy-msg="کد 444 555 666 کپی شد">
+                  <div>
+                    <div class="am-dev-name ltr">server@linux</div>
+                    <div class="am-dev-code ltr">444 555 666</div>
+                  </div>
+                  <span class="am-dev-cta">اتصال</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="am-bottom-nav" role="tablist" aria-label="بخش‌های اپلیکیشن اندروید">
+              <button type="button" class="am-nav-btn" data-am-tab="connect">اتصال</button>
+              <button type="button" class="am-nav-btn active" data-am-tab="share">اشتراک صفحه</button>
+              <button type="button" class="am-nav-btn" data-open-chat>چت</button>
+              <button type="button" class="am-nav-btn" data-am-tab="share">تنظیمات</button>
+            </div>
+          </div>
+
           <div class="light-mockup" aria-label="محیط نرم‌افزار آسان دسک">
             <div class="lm-topbar">
               <div class="lm-menu-icon" aria-hidden="true"><span></span><span></span><span></span></div>
@@ -592,6 +689,6 @@
   </div>
 
   <div id="copy-toast" class="toast" role="status" aria-live="polite">کپی شد</div>
-  <script src="assets/js/main.js?v=20261231b" defer></script>
+  <script src="assets/js/main.js?v=20261231c" defer></script>
 </body>
 </html>

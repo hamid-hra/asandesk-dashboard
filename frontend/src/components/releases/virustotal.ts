@@ -30,6 +30,19 @@ export interface ReleaseHashItem {
   filename?: string;
 }
 
+export const PLATFORM_LABEL: Record<Platform, string> = {
+  Windows: "Windows (.exe)",
+  WindowsMSI: "Windows (.msi)",
+  Linux: "Linux (.deb)",
+  LinuxAppImage: "Linux (AppImage)",
+  macOS: "macOS",
+  Android: "Android (.apk)",
+};
+
+export function platformLabel(p: Platform): string {
+  return PLATFORM_LABEL[p] ?? p;
+}
+
 /** فهرست یکتای هش‌های SHA-256 ثبت‌شده برای هر پلتفرم در یک نسخه (هم از فیلدهای نسخه و هم از فایل‌های آپلودشده) */
 export function releaseHashes(release: Release): ReleaseHashItem[] {
   const map = new Map<Platform, ReleaseHashItem>();
@@ -43,24 +56,25 @@ export function releaseHashes(release: Release): ReleaseHashItem[] {
       });
     }
   }
-  if (release.sha256_windows && SHA256_RE.test(release.sha256_windows.trim())) {
-    const prev = map.get("Windows");
-    map.set("Windows", {
-      platform: "Windows",
-      sha256: release.sha256_windows.trim().toLowerCase(),
-      filename: prev?.filename,
-    });
-  }
-  if (release.sha256_linux && SHA256_RE.test(release.sha256_linux.trim())) {
-    const prev = map.get("Linux");
-    map.set("Linux", {
-      platform: "Linux",
-      sha256: release.sha256_linux.trim().toLowerCase(),
-      filename: prev?.filename,
-    });
+  const explicit: [Platform, string | undefined][] = [
+    ["Windows", release.sha256_windows],
+    ["WindowsMSI", release.sha256_windows_msi],
+    ["Linux", release.sha256_linux],
+    ["LinuxAppImage", release.sha256_linux_appimage],
+    ["Android", release.sha256_android],
+  ];
+  for (const [plat, val] of explicit) {
+    if (val && SHA256_RE.test(val.trim())) {
+      const prev = map.get(plat);
+      map.set(plat, {
+        platform: plat,
+        sha256: val.trim().toLowerCase(),
+        filename: prev?.filename,
+      });
+    }
   }
 
-  const order: Platform[] = ["Windows", "Linux", "macOS", "Android"];
+  const order: Platform[] = ["Windows", "WindowsMSI", "Linux", "LinuxAppImage", "Android", "macOS"];
   return order.map((p) => map.get(p)).filter((x): x is ReleaseHashItem => Boolean(x));
 }
 

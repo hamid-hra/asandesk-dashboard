@@ -23,20 +23,22 @@ class Channel(models.TextChoices):
 
 
 class Platform(models.TextChoices):
-    WINDOWS = "Windows", "Windows"
+    WINDOWS = "Windows", "Windows (.exe)"
+    WINDOWS_MSI = "WindowsMSI", "Windows (.msi)"
+    LINUX = "Linux", "Linux (.deb)"
+    LINUX_APPIMAGE = "LinuxAppImage", "Linux (AppImage)"
     MACOS = "macOS", "macOS"
-    LINUX = "Linux", "Linux"
-    ANDROID = "Android", "Android"
+    ANDROID = "Android", "Android (.apk)"
 
 
 PLATFORM_EXTENSIONS = {
     ".exe": Platform.WINDOWS,
-    ".msi": Platform.WINDOWS,
+    ".msi": Platform.WINDOWS_MSI,
     ".dmg": Platform.MACOS,
     ".pkg": Platform.MACOS,
     ".deb": Platform.LINUX,
     ".rpm": Platform.LINUX,
-    ".appimage": Platform.LINUX,
+    ".appimage": Platform.LINUX_APPIMAGE,
     ".apk": Platform.ANDROID,
 }
 
@@ -76,10 +78,16 @@ class Release(models.Model):
     bale_url = models.CharField("لینک کانال بله", max_length=200, blank=True, default=DEFAULT_BALE_URL)
     bale_id = models.CharField("آیدی بله", max_length=64, blank=True)
     # هش SHA-256 و حجم فایل نصب برای بررسی یکپارچگی در کلاینت (>= 1.5.5)
-    sha256_windows = models.CharField("SHA-256 ویندوز", max_length=64, blank=True, default="", validators=[SHA256_VALIDATOR])
-    sha256_linux = models.CharField("SHA-256 لینوکس", max_length=64, blank=True, default="", validators=[SHA256_VALIDATOR])
-    size_windows = models.PositiveBigIntegerField("حجم فایل ویندوز (بایت)", null=True, blank=True, validators=[MinValueValidator(1)])
-    size_linux = models.PositiveBigIntegerField("حجم فایل لینوکس (بایت)", null=True, blank=True, validators=[MinValueValidator(1)])
+    sha256_windows = models.CharField("SHA-256 ویندوز (EXE)", max_length=64, blank=True, default="", validators=[SHA256_VALIDATOR])
+    sha256_windows_msi = models.CharField("SHA-256 ویندوز (MSI)", max_length=64, blank=True, default="", validators=[SHA256_VALIDATOR])
+    sha256_linux = models.CharField("SHA-256 لینوکس (DEB)", max_length=64, blank=True, default="", validators=[SHA256_VALIDATOR])
+    sha256_linux_appimage = models.CharField("SHA-256 لینوکس (AppImage)", max_length=64, blank=True, default="", validators=[SHA256_VALIDATOR])
+    sha256_android = models.CharField("SHA-256 اندروید (APK)", max_length=64, blank=True, default="", validators=[SHA256_VALIDATOR])
+    size_windows = models.PositiveBigIntegerField("حجم فایل ویندوز EXE (بایت)", null=True, blank=True, validators=[MinValueValidator(1)])
+    size_windows_msi = models.PositiveBigIntegerField("حجم فایل ویندوز MSI (بایت)", null=True, blank=True, validators=[MinValueValidator(1)])
+    size_linux = models.PositiveBigIntegerField("حجم فایل لینوکس DEB (بایت)", null=True, blank=True, validators=[MinValueValidator(1)])
+    size_linux_appimage = models.PositiveBigIntegerField("حجم فایل لینوکس AppImage (بایت)", null=True, blank=True, validators=[MinValueValidator(1)])
+    size_android = models.PositiveBigIntegerField("حجم فایل اندروید APK (بایت)", null=True, blank=True, validators=[MinValueValidator(1)])
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -90,10 +98,10 @@ class Release(models.Model):
 
     def clean(self):
         super().clean()
-        if self.sha256_windows:
-            self.sha256_windows = self.sha256_windows.strip().lower()
-        if self.sha256_linux:
-            self.sha256_linux = self.sha256_linux.strip().lower()
+        for field in ("sha256_windows", "sha256_windows_msi", "sha256_linux", "sha256_linux_appimage", "sha256_android"):
+            val = getattr(self, field, "")
+            if val:
+                setattr(self, field, val.strip().lower())
 
     def __str__(self):
         return self.version
@@ -109,7 +117,7 @@ def asset_upload_to(instance, filename):
 
 class ReleaseAsset(models.Model):
     release = models.ForeignKey(Release, on_delete=models.CASCADE, related_name="assets")
-    platform = models.CharField(max_length=16, choices=Platform.choices)
+    platform = models.CharField(max_length=24, choices=Platform.choices)
     file = models.FileField(upload_to=asset_upload_to, max_length=255)
     size = models.BigIntegerField(default=0)
     sha256 = models.CharField(max_length=64, blank=True)

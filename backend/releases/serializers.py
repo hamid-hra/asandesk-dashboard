@@ -34,7 +34,9 @@ class ReleaseSerializer(serializers.ModelSerializer):
         fields = ("id", "version", "channel", "date", "published_on", "platforms", "notes", "mandatory",
                   "rollout", "downloads", "devices", "build", "min_version", "why_update", "message",
                   "notice_title", "maintenance", "enabled",
-                  "bale_url", "bale_id", "sha256_windows", "sha256_linux", "size_windows", "size_linux",
+                  "bale_url", "bale_id",
+                  "sha256_windows", "sha256_windows_msi", "sha256_linux", "sha256_linux_appimage", "sha256_android",
+                  "size_windows", "size_windows_msi", "size_linux", "size_linux_appimage", "size_android",
                   "update_warnings", "assets", "created_at")
 
     def get_devices(self, obj):
@@ -113,9 +115,15 @@ class ReleaseUpdateSerializer(serializers.Serializer):
     bale_url = serializers.CharField(max_length=200, allow_blank=True, required=False)
     bale_id = serializers.CharField(max_length=64, allow_blank=True, required=False)
     sha256_windows = serializers.CharField(max_length=256, allow_blank=True, required=False)
+    sha256_windows_msi = serializers.CharField(max_length=256, allow_blank=True, required=False)
     sha256_linux = serializers.CharField(max_length=256, allow_blank=True, required=False)
+    sha256_linux_appimage = serializers.CharField(max_length=256, allow_blank=True, required=False)
+    sha256_android = serializers.CharField(max_length=256, allow_blank=True, required=False)
     size_windows = serializers.IntegerField(min_value=1, max_value=2**63 - 1, required=False, allow_null=True)
+    size_windows_msi = serializers.IntegerField(min_value=1, max_value=2**63 - 1, required=False, allow_null=True)
     size_linux = serializers.IntegerField(min_value=1, max_value=2**63 - 1, required=False, allow_null=True)
+    size_linux_appimage = serializers.IntegerField(min_value=1, max_value=2**63 - 1, required=False, allow_null=True)
+    size_android = serializers.IntegerField(min_value=1, max_value=2**63 - 1, required=False, allow_null=True)
 
     def validate_notes(self, v):
         return clean_notes(v)
@@ -135,7 +143,16 @@ class ReleaseUpdateSerializer(serializers.Serializer):
     def validate_sha256_windows(self, v):
         return clean_sha256(v)
 
+    def validate_sha256_windows_msi(self, v):
+        return clean_sha256(v)
+
     def validate_sha256_linux(self, v):
+        return clean_sha256(v)
+
+    def validate_sha256_linux_appimage(self, v):
+        return clean_sha256(v)
+
+    def validate_sha256_android(self, v):
         return clean_sha256(v)
 
     def validate_message(self, v):
@@ -176,9 +193,15 @@ class ReleaseCreateSerializer(serializers.Serializer):
     bale_url = serializers.CharField(max_length=200, allow_blank=True, required=False, default=DEFAULT_BALE_URL)
     bale_id = serializers.CharField(max_length=64, allow_blank=True, required=False, default="")
     sha256_windows = serializers.CharField(max_length=256, allow_blank=True, required=False, default="")
+    sha256_windows_msi = serializers.CharField(max_length=256, allow_blank=True, required=False, default="")
     sha256_linux = serializers.CharField(max_length=256, allow_blank=True, required=False, default="")
+    sha256_linux_appimage = serializers.CharField(max_length=256, allow_blank=True, required=False, default="")
+    sha256_android = serializers.CharField(max_length=256, allow_blank=True, required=False, default="")
     size_windows = serializers.IntegerField(min_value=1, max_value=2**63 - 1, required=False, allow_null=True, default=None)
+    size_windows_msi = serializers.IntegerField(min_value=1, max_value=2**63 - 1, required=False, allow_null=True, default=None)
     size_linux = serializers.IntegerField(min_value=1, max_value=2**63 - 1, required=False, allow_null=True, default=None)
+    size_linux_appimage = serializers.IntegerField(min_value=1, max_value=2**63 - 1, required=False, allow_null=True, default=None)
+    size_android = serializers.IntegerField(min_value=1, max_value=2**63 - 1, required=False, allow_null=True, default=None)
     # {"Windows": "https://…/AsanDesk-1.4.9.4-x86_64-install.exe"}؛ داشبورد فایل را از لینک می‌گیرد
     links = serializers.DictField(child=serializers.CharField(allow_blank=True), required=False, default=dict)
 
@@ -191,7 +214,16 @@ class ReleaseCreateSerializer(serializers.Serializer):
     def validate_sha256_windows(self, v):
         return clean_sha256(v)
 
+    def validate_sha256_windows_msi(self, v):
+        return clean_sha256(v)
+
     def validate_sha256_linux(self, v):
+        return clean_sha256(v)
+
+    def validate_sha256_linux_appimage(self, v):
+        return clean_sha256(v)
+
+    def validate_sha256_android(self, v):
         return clean_sha256(v)
 
     def validate_version(self, v):
