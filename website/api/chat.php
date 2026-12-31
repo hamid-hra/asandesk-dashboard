@@ -40,11 +40,22 @@ $config = [
 $docRoot = rtrim((string)($_SERVER['DOCUMENT_ROOT'] ?? ''), '/\\');
 $candidateSecretPaths = array_filter([
     getenv('ASANDESK_AI_CONFIG_PATH') ?: '',
+    // cPanel: /home/USER/asandesk-secrets/ai-config.php | DirectAdmin: /home/USER/domains/DOMAIN/asandesk-secrets/ai-config.php
     $docRoot ? dirname($docRoot) . '/asandesk-secrets/ai-config.php' : '',
-    dirname(__DIR__, 2) . '/asandesk-secrets/ai-config.php',
+    // DirectAdmin home root: /home/USER/asandesk-secrets/ai-config.php (3 levels above domains/DOMAIN/public_html)
+    $docRoot ? dirname($docRoot, 3) . '/asandesk-secrets/ai-config.php' : '',
+    dirname($docRoot ?: __DIR__, 2) . '/asandesk-secrets/ai-config.php',
+    // Fallback walk up outside public_html (works even inside subfolders like public_html/new/api/chat.php)
+    dirname(__DIR__, 3) . '/asandesk-secrets/ai-config.php',
+    dirname(__DIR__, 4) . '/asandesk-secrets/ai-config.php',
+    dirname(__DIR__, 5) . '/asandesk-secrets/ai-config.php',
 ]);
 
-foreach ($candidateSecretPaths as $secretPath) {
+foreach (array_unique($candidateSecretPaths) as $secretPath) {
+    // هرگز فایل داخل public_html خوانده نشود
+    if ($docRoot !== '' && strpos(str_replace('\\', '/', $secretPath), str_replace('\\', '/', $docRoot) . '/') === 0) {
+        continue;
+    }
     if ($secretPath !== '' && is_file($secretPath) && is_readable($secretPath)) {
         $loaded = require $secretPath;
         if (is_array($loaded)) {

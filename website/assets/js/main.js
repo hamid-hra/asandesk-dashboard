@@ -325,10 +325,18 @@
   'use strict';
 
   var metaEndpoint = document.querySelector('meta[name="asandesk-chat-endpoint"]');
+  var scriptBaseEndpoint = '/api/chat.php';
+  try {
+    var curScript = document.currentScript || document.querySelector('script[src*="assets/js/main.js"]');
+    if (curScript && curScript.src) {
+      var u = new URL(curScript.src, window.location.href);
+      scriptBaseEndpoint = u.pathname.replace(/\/assets\/js\/main\.js.*$/, '/api/chat.php');
+    }
+  } catch (e) {}
   var CHAT_API_URL =
     (typeof window.ASANDESK_CHAT_ENDPOINT === 'string' && window.ASANDESK_CHAT_ENDPOINT.trim()) ||
     (metaEndpoint && metaEndpoint.getAttribute('content')) ||
-    '/api/chat.php';
+    scriptBaseEndpoint;
   var CHAT_KEY = 'asandesk_ai_chat_v3';
   var PROFILE_KEY = 'asandesk_ai_visitor_v1';
 

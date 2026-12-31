@@ -13,4 +13,5 @@ frontend/out/
 frontend/next-env.d.ts
 web/dist/
 website/asandesk-secrets/
+website-upload/
 /ai-config.php
