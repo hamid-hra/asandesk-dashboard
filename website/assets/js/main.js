@@ -325,12 +325,14 @@
   'use strict';
 
   var metaEndpoint = document.querySelector('meta[name="asandesk-chat-endpoint"]');
+  var siteBasePath = '';
   var scriptBaseEndpoint = '/api/chat.php';
   try {
     var curScript = document.currentScript || document.querySelector('script[src*="assets/js/main.js"]');
     if (curScript && curScript.src) {
       var u = new URL(curScript.src, window.location.href);
-      scriptBaseEndpoint = u.pathname.replace(/\/assets\/js\/main\.js.*$/, '/api/chat.php');
+      siteBasePath = u.pathname.replace(/\/assets\/js\/main\.js.*$/, '');
+      scriptBaseEndpoint = siteBasePath + '/api/chat.php';
     }
   } catch (e) {}
   var CHAT_API_URL =
@@ -353,9 +355,95 @@
   var prompts = document.getElementById('chat-prompts');
   var sendBtn = form ? form.querySelector('button[type="submit"]') : null;
 
+  // یکدست‌سازی عنوان هدر چت (ساده و دوستانه)
+  var headerTexts = panel.querySelectorAll('.chat-header-brand > div > div');
+  if (headerTexts.length >= 2) {
+    headerTexts[0].textContent = 'پشتیبانی آسان دسک';
+    headerTexts[1].textContent = 'پاسخگویی سریع و آنلاین';
+  }
+
+  // دکمه بزرگ‌نمایی یک‌کلیکی در هدر چت
+  var headerBtnsWrap = resetBtn ? resetBtn.parentElement : null;
+  var expandBtn = null;
+  var isExpanded = false;
+  if (headerBtnsWrap) {
+    expandBtn = document.createElement('button');
+    expandBtn.id = 'chat-expand-btn';
+    expandBtn.type = 'button';
+    expandBtn.className = 'chat-expand-btn';
+    expandBtn.setAttribute('aria-label', 'بزرگ‌نمایی پنجره چت');
+    expandBtn.setAttribute('title', 'بزرگ‌نمایی / کوچک‌نمایی');
+    expandBtn.innerHTML = '<svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>';
+    headerBtnsWrap.insertBefore(expandBtn, resetBtn);
+    expandBtn.addEventListener('click', function () {
+      isExpanded = !isExpanded;
+      panel.classList.toggle('expanded', isExpanded);
+      panel.style.width = '';
+      panel.style.height = '';
+      expandBtn.setAttribute('aria-label', isExpanded ? 'کوچک‌نمایی پنجره چت' : 'بزرگ‌نمایی پنجره چت');
+    });
+  }
+
+  // دستگیره کشیدنی گوشه بالا-راست کادر چت برای بزرگ و کوچک کردن آزادانه
+  var resizeHandle = document.createElement('div');
+  resizeHandle.className = 'chat-resize-handle';
+  resizeHandle.setAttribute('title', 'برای تغییر اندازه بکشید');
+  resizeHandle.setAttribute('aria-hidden', 'true');
+  panel.appendChild(resizeHandle);
+
+  (function initResize() {
+    var dragging = false;
+    var startX = 0, startY = 0, startW = 0, startH = 0;
+    resizeHandle.addEventListener('pointerdown', function (e) {
+      if (window.innerWidth <= 640) return;
+      dragging = true;
+      isExpanded = false;
+      panel.classList.remove('expanded');
+      panel.classList.add('resizing');
+      startX = e.clientX;
+      startY = e.clientY;
+      var rect = panel.getBoundingClientRect();
+      startW = rect.width;
+      startH = rect.height;
+      if (resizeHandle.setPointerCapture) resizeHandle.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    });
+    window.addEventListener('pointermove', function (e) {
+      if (!dragging) return;
+      // ویجت در پایین-چپ قرار دارد؛ کشیدن به سمت راست عرض را بیشتر و کشیدن به بالا ارتفاع را بیشتر می‌کند
+      var nextW = Math.max(330, Math.min(Math.min(760, window.innerWidth - 32), startW + (e.clientX - startX)));
+      var nextH = Math.max(420, Math.min(Math.min(760, window.innerHeight - 96), startH + (startY - e.clientY)));
+      panel.style.width = Math.round(nextW) + 'px';
+      panel.style.height = Math.round(nextH) + 'px';
+    });
+    window.addEventListener('pointerup', function () {
+      if (!dragging) return;
+      dragging = false;
+      panel.classList.remove('resizing');
+    });
+  })();
+
+  // ربات کوچولوی دست و پا دار بالای دکمه «سوال دارید؟»
+  var botStage = document.createElement('button');
+  botStage.type = 'button';
+  botStage.className = 'chat-bot-stage';
+  botStage.setAttribute('aria-label', 'باز کردن گفت‌وگو با پشتیبانی آسان دسک');
+  botStage.innerHTML =
+    '<span class="chat-bot-walker">' +
+      '<img src="' + siteBasePath + '/assets/images/asandesk-bot-mascot.png" alt="ربات پشتیبانی آسان دسک" class="chat-bot-img" />' +
+    '</span>';
+  widget.insertBefore(botStage, launcher);
+  var botImg = botStage.querySelector('img');
+  if (botImg) {
+    botImg.addEventListener('error', function () { botStage.style.display = 'none'; });
+  }
+  botStage.addEventListener('click', function () {
+    launcher.click();
+  });
+
   var greeting = {
     role: 'assistant',
-    text: 'سلام! دستیار هوشمند پشتیبانی آسان دسک هستم. درباره دانلود، نصب، دریافت کد اتصال یا کد تایید بله، دسترسی دائمی، انتقال فایل و نسخه وب هر سوالی دارید بپرسید.',
+    text: 'سلام! در خدمت شما هستم. هر سوالی درباره دانلود، نصب، دریافت کد، دسترسی دائمی یا نسخه وب دارید بپرسید.',
     time: 'الان'
   };
 
@@ -471,13 +559,13 @@
   var onboardEl = document.createElement('div');
   onboardEl.className = 'chat-onboard';
   onboardEl.innerHTML =
-    '<div class="chat-onboard-title">شروع گفت‌وگو با پشتیبان هوشمند</div>' +
-    '<p class="chat-onboard-sub">برای ذخیره و بازیابی گفت‌وگوهای قبلی‌تان، نام و شماره موبایل خود را وارد کنید.</p>' +
+    '<div class="chat-onboard-title">چت آنلاین پشتیبانی</div>' +
+    '<p class="chat-onboard-sub">برای شروع گفت‌وگو، نام و شماره تماس خود را وارد کنید.</p>' +
     '<form id="chat-onboard-form" class="chat-onboard-form">' +
       '<label><span>نام و نام خانوادگی</span><input id="chat-visitor-name" type="text" required minlength="2" maxlength="80" placeholder="مثلاً: علی رضایی" autocomplete="name" /></label>' +
       '<label><span>شماره موبایل</span><input id="chat-visitor-phone" type="tel" dir="ltr" required inputmode="tel" maxlength="20" placeholder="09123456789" autocomplete="tel" /></label>' +
       '<div id="chat-onboard-err" class="chat-onboard-err" style="display:none;"></div>' +
-      '<button id="chat-onboard-submit" type="submit" class="chat-onboard-btn">شروع و همگام‌سازی گفت‌وگو</button>' +
+      '<button id="chat-onboard-submit" type="submit" class="chat-onboard-btn">شروع گفت‌وگو</button>' +
     '</form>';
   panel.insertBefore(onboardEl, msgList);
 
@@ -491,7 +579,7 @@
     if (!Array.isArray(serverMsgs) || serverMsgs.length === 0) {
       return [{
         role: 'assistant',
-        text: 'سلام ' + (visitorName ? visitorName + ' عزیز' : '') + '! دستیار هوشمند پشتیبانی آسان دسک هستم. هر سوالی درباره دانلود، نصب، دریافت کد، دسترسی دائمی یا نسخه وب دارید بپرسید.',
+        text: 'سلام ' + (visitorName ? visitorName + ' عزیز' : '') + '! در خدمت شما هستم. هر سوالی درباره دانلود، نصب، دریافت کد، دسترسی دائمی یا نسخه وب دارید بپرسید.',
         time: formatTime()
       }];
     }
@@ -626,7 +714,7 @@
         return;
       }
       onboardSubmit.disabled = true;
-      onboardSubmit.textContent = 'در حال اتصال و بازیابی گفت‌وگو...';
+      onboardSubmit.textContent = 'در حال اتصال...';
       try {
         var res = await postProxy({
           action: 'session',
@@ -655,7 +743,7 @@
         onboardErr.style.display = 'block';
       } finally {
         onboardSubmit.disabled = false;
-        onboardSubmit.textContent = 'شروع و همگام‌سازی گفت‌وگو';
+        onboardSubmit.textContent = 'شروع گفت‌وگو';
       }
     });
   }
@@ -701,7 +789,7 @@
 
     if (typingEl.parentNode) typingEl.parentNode.removeChild(typingEl);
     if (!replyText) {
-      replyText = 'در حال حاضر ارتباط با سرور هوش مصنوعی برقرار نشد. لطفاً چند ثانیه دیگر دوباره تلاش کنید یا در پیام‌رسان بله (https://ble.ir/asandesk_bot) با پشتیبانی در ارتباط باشید.';
+      replyText = 'در حال حاضر ارتباط با سرور برقرار نشد. لطفاً چند ثانیه دیگر دوباره تلاش کنید یا در پیام‌رسان بله (https://ble.ir/asandesk_bot) با پشتیبانی در ارتباط باشید.';
     }
 
     messages.push({ role: 'assistant', text: replyText, time: formatTime() });
@@ -715,8 +803,9 @@
     render();
   }
 
-  launcher.addEventListener('click', function () {
-    var open = panel.classList.toggle('open');
+  function setChatOpen(open) {
+    panel.classList.toggle('open', open);
+    widget.classList.toggle('chat-is-open', open);
     launcher.setAttribute('aria-expanded', String(open));
     if (open) {
       render();
@@ -727,10 +816,19 @@
         nameInput.focus();
       }
     }
+  }
+
+  launcher.addEventListener('click', function () {
+    setChatOpen(!panel.classList.contains('open'));
   });
   if (closeBtn) closeBtn.addEventListener('click', function () {
-    panel.classList.remove('open');
-    launcher.setAttribute('aria-expanded', 'false');
+    setChatOpen(false);
+  });
+  // باز کردن چت از دکمه‌های داخل صفحات (مثل بخش سوالات متداول)
+  document.addEventListener('click', function (e) {
+    if (e.target.closest('[data-open-chat]')) {
+      setChatOpen(true);
+    }
   });
   if (resetBtn) {
     resetBtn.setAttribute('title', 'تغییر شماره یا شروع مجدد');

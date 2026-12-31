@@ -1720,3 +1720,195 @@ img { max-width: 100%; display: block; }
   line-height: 1.35;
   color: #163329;
 }
+
+/* ==========================================================================
+   تغییر اندازه کادر چت (کشیدن + بزرگ‌نمایی یک‌کلیکی) + ربات متحرک + بهینه‌سازی موبایل
+   ========================================================================== */
+.chat-panel {
+  position: relative;
+  width: 390px;
+  height: 520px;
+  min-width: 320px;
+  min-height: 400px;
+  transition: width 180ms ease, height 180ms ease;
+}
+.chat-panel.resizing {
+  transition: none;
+  user-select: none;
+}
+.chat-panel.expanded {
+  width: min(580px, calc(100vw - 36px));
+  height: min(700px, calc(100vh - 104px));
+}
+.chat-expand-btn {
+  padding: 6px;
+  color: #a5d3c0;
+  cursor: pointer;
+}
+.chat-expand-btn:hover { color: #ffffff; }
+
+.chat-resize-handle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 18px;
+  height: 18px;
+  cursor: nesw-resize;
+  z-index: 6;
+}
+.chat-resize-handle::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 8px;
+  height: 8px;
+  border-top: 2px solid rgba(165, 211, 192, 0.7);
+  border-right: 2px solid rgba(165, 211, 192, 0.7);
+  border-top-right-radius: 3px;
+}
+.chat-resize-handle:hover::after {
+  border-color: #ffffff;
+}
+
+/* ربات کوچولوی متحرک بالای دکمه «سوال دارید؟» */
+.chat-bot-stage {
+  position: relative;
+  width: 126px;
+  height: 58px;
+  margin-bottom: -6px;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  overflow: visible;
+  pointer-events: auto;
+}
+.chat-widget.chat-is-open .chat-bot-stage {
+  display: none;
+}
+.chat-bot-walker {
+  position: absolute;
+  bottom: 0;
+  left: 8px;
+  width: 56px;
+  height: 56px;
+  display: block;
+  animation: asanBotWalk 6.5s ease-in-out infinite;
+}
+.chat-bot-stage:hover .chat-bot-walker {
+  animation-play-state: paused;
+}
+.chat-bot-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  filter: drop-shadow(0 6px 10px rgba(13, 47, 35, 0.18));
+  animation: asanBotWave 1.8s ease-in-out infinite;
+  transform-origin: bottom center;
+}
+@keyframes asanBotWalk {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(0); }
+  50% { transform: translateX(52px); }
+  70% { transform: translateX(52px); }
+}
+@keyframes asanBotWave {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  25% { transform: translateY(-4px) rotate(-4deg); }
+  50% { transform: translateY(0) rotate(0deg); }
+  75% { transform: translateY(-3px) rotate(4deg); }
+}
+
+/* کارت ربات در صفحه سوالات متداول (FAQ) */
+.faq-bot-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 18px 22px;
+  margin-bottom: 24px;
+  border-radius: 18px;
+  border: 1px solid var(--brand-border);
+  background: linear-gradient(135deg, #f1fbf7 0%, #ffffff 100%);
+}
+.faq-bot-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.faq-bot-avatar {
+  width: 68px;
+  height: 68px;
+  flex-shrink: 0;
+  object-fit: contain;
+  filter: drop-shadow(0 6px 12px rgba(13, 47, 35, 0.16));
+  animation: asanBotWave 2.4s ease-in-out infinite;
+  transform-origin: bottom center;
+}
+@media (max-width: 640px) {
+  html, body { overflow-x: clip; }
+  .faq-bot-banner {
+    flex-direction: column;
+    text-align: center;
+    padding: 18px 16px;
+  }
+  .faq-bot-left {
+    flex-direction: column;
+    gap: 8px;
+  }
+  .chat-widget {
+    bottom: 12px;
+    left: 12px;
+  }
+  .chat-bot-stage {
+    width: 108px;
+    height: 48px;
+  }
+  .chat-bot-walker {
+    width: 46px;
+    height: 46px;
+  }
+  .chat-launcher {
+    padding: 10px 15px;
+    font-size: 13px;
+    border-radius: 14px;
+  }
+  .chat-widget.chat-is-open .chat-launcher {
+    display: none;
+  }
+  .chat-panel.open {
+    position: fixed;
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    margin-bottom: 0;
+    width: auto !important;
+    max-width: none;
+    height: min(84dvh, 640px) !important;
+    min-width: 0;
+    border-radius: 20px;
+  }
+  .chat-resize-handle,
+  .chat-expand-btn {
+    display: none;
+  }
+  .chat-input-bar input,
+  .chat-onboard-form input {
+    font-size: 16px;
+  }
+  .chat-input-bar {
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
+  }
+  .hero-cta-row {
+    width: 100%;
+  }
+  .hero-cta-row .btn {
+    width: 100%;
+    justify-content: center;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-bot-walker, .chat-bot-img, .faq-bot-avatar { animation: none; }
+}

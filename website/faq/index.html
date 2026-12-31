@@ -16,12 +16,16 @@
   <meta property="og:url" content="https://asandesk.ir/faq/" />
   <meta property="og:title" content="سوالات متداول و راهنمای تنظیم کلید آسان دسک" />
   <meta property="og:description" content="پاسخ به سوالات پرتکرار درباره نصب، تنظیم سرور و کلید اختصاصی، امنیت، پورت‌ها، نسخه وب و پشتیبانی آسان دسک." />
-  <meta property="og:image" content="https://asandesk.ir/assets/images/logo.png" />
+  <meta property="og:image" content="https://asandesk.ir/assets/images/og-cover.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:type" content="image/jpeg" />
+  <meta property="og:image:alt" content="آسان دسک — سوالات متداول" />
 
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="سوالات متداول و راهنمای تنظیم کلید آسان دسک" />
   <meta name="twitter:description" content="پاسخ به سوالات پرتکرار درباره نصب، تنظیم سرور و کلید اختصاصی، امنیت، پورت‌ها، نسخه وب و پشتیبانی آسان دسک." />
-  <meta name="twitter:image" content="https://asandesk.ir/assets/images/logo.png" />
+  <meta name="twitter:image" content="https://asandesk.ir/assets/images/og-cover.jpg" />
 
   <link rel="icon" type="image/svg+xml" href="../assets/images/logo.svg" />
   <link rel="apple-touch-icon" href="../assets/images/logo.png" />
@@ -149,6 +153,20 @@
             <input id="faq-search-input" type="search" placeholder="جستجو در سوالات..." aria-label="جستجو در سوالات متداول" style="width:100%;border-radius:14px;border:1px solid var(--border-strong);background:#fff;padding:13px 44px 13px 16px;font-size:14.5px;outline:none;" />
           </div>
         </div>
+        <div class="faq-bot-banner">
+          <div class="faq-bot-left">
+            <img src="../assets/images/asandesk-bot-mascot.png" alt="ربات پشتیبانی آسان دسک" class="faq-bot-avatar" />
+            <div>
+              <div style="font-size:15.5px;font-weight:800;color:#0d1f19;margin-bottom:3px;">پاسخ سوالتان را پیدا نکردید؟</div>
+              <div style="font-size:13.5px;color:#4b635b;">همین حالا از پشتیبانی آنلاین آسان دسک بپرسید تا مرحله‌به‌مرحله راهنمایی‌تان کند.</div>
+            </div>
+          </div>
+          <button type="button" data-open-chat class="btn btn-primary">
+            <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>
+            <span>شروع گفت‌وگو</span>
+          </button>
+        </div>
+
         <div id="faq-accordion-list" style="display:flex;flex-direction:column;gap:12px;">
           <div class="accordion-item open">
             <button type="button" class="accordion-trigger" aria-expanded="true">
@@ -256,15 +274,15 @@
     </div>
   </footer>
 
-  <!-- ویجت چت هوشمند آسان دسک (آماده اتصال به API هوش مصنوعی) -->
+  <!-- ویجت چت پشتیبانی آسان دسک -->
   <div id="ai-chat-widget" class="chat-widget">
-    <div id="chat-panel" class="chat-panel" role="dialog" aria-label="چت هوشمند پشتیبانی آسان دسک">
+    <div id="chat-panel" class="chat-panel" role="dialog" aria-label="پشتیبانی آنلاین آسان دسک">
       <div class="chat-header">
         <div class="chat-header-brand">
           <img src="../assets/images/logo.png" alt="پشتیبانی آسان دسک" />
           <div>
-            <div style="font-size:13px;font-weight:800;">پشتیبان هوشمند آسان دسک</div>
-            <div style="font-size:11px;color:#9edac2;">پاسخگویی سریع با هوش مصنوعی</div>
+            <div style="font-size:13px;font-weight:800;">پشتیبانی آسان دسک</div>
+            <div style="font-size:11px;color:#9edac2;">پاسخگویی سریع و آنلاین</div>
           </div>
         </div>
         <div style="display:flex;gap:4px;">
@@ -284,7 +302,7 @@
       </form>
     </div>
 
-    <button id="chat-launcher-btn" type="button" class="chat-launcher" aria-expanded="false" aria-label="باز کردن چت هوشمند">
+    <button id="chat-launcher-btn" type="button" class="chat-launcher" aria-expanded="false" aria-label="باز کردن گفت‌وگوی پشتیبانی">
       <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>
       <span>سوال دارید؟</span>
     </button>
