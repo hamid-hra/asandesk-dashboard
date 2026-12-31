@@ -165,23 +165,12 @@
   }
 
   /* ------------------------------------------------------------------------
-     ۵. کد رندوم برای ماکاپ وایت‌مد و یادداشت زرد
+     ۵. تعامل‌های ماکاپ محیط نرم‌افزار آسان دسک (کد ثابت رند 123 456 789)
      ------------------------------------------------------------------------ */
-  var a = Math.floor(100 + Math.random() * 899);
-  var b = Math.floor(100 + Math.random() * 899);
-  var c = Math.floor(100 + Math.random() * 899);
-  var formattedId = a + ' ' + b + ' ' + c;
-
-  var randIdEl = $('#mockup-random-id');
-  var randCopyBtn = $('#mockup-copy-id');
-  if (randIdEl) {
-    randIdEl.textContent = formattedId;
-    if (randCopyBtn) randCopyBtn.setAttribute('data-copy', '' + a + b + c);
-  }
-
   var otpText = $('#mockup-otp-text');
   var otpEye = $('#mockup-otp-eye');
   var otpRefresh = $('#mockup-otp-refresh');
+  var otpCopy = $('#mockup-otp-copy');
   if (otpText && otpEye) {
     var otpVisible = false;
     function genOtp() {
@@ -190,7 +179,7 @@
       for (var i = 0; i < 6; i++) out += chars[Math.floor(Math.random() * chars.length)];
       return out;
     }
-    var currentOtp = genOtp();
+    var currentOtp = 'as48k9';
     function renderOtp() {
       otpText.textContent = otpVisible ? currentOtp : '••••••';
       otpEye.setAttribute('aria-label', otpVisible ? 'پنهان کردن رمز' : 'نمایش رمز');
@@ -202,10 +191,60 @@
     if (otpRefresh) {
       otpRefresh.addEventListener('click', function () {
         currentOtp = genOtp();
+        otpVisible = true;
         renderOtp();
+        showToast('رمز یک‌بارمصرف جدید ساخته شد');
+      });
+    }
+    if (otpCopy) {
+      otpCopy.addEventListener('click', function () {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(currentOtp).catch(function () {});
+        }
+        showToast('رمز یک‌بارمصرف کپی شد');
       });
     }
     renderOtp();
+  }
+
+  // فرم اتصال تعاملی داخل ماکاپ
+  var mockForm = $('#mockup-connect-form');
+  var mockInput = $('#mockup-peer-input');
+  var mockFileBtn = $('#mockup-file-btn');
+  if (mockForm) {
+    mockForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var code = mockInput ? mockInput.value.trim() : '';
+      showToast(code ? 'برای اتصال واقعی به ' + code + '، آسان دسک را دانلود یا نسخه وب را باز کنید' : 'برای اتصال واقعی، آسان دسک را دانلود یا نسخه وب را باز کنید');
+    });
+  }
+  if (mockFileBtn) {
+    mockFileBtn.addEventListener('click', function () {
+      showToast('انتقال فایل مستقیم در نسخه دسکتاپ آسان دسک در دسترس است');
+    });
+  }
+
+  // تب‌های فیلتر «دستگاه‌های شما» داخل ماکاپ
+  var mockTabs = $$('[data-lm-tab]');
+  var mockDevs = $$('#mockup-dev-grid .lm-dev');
+  if (mockTabs.length && mockDevs.length) {
+    mockTabs.forEach(function (tab) {
+      tab.addEventListener('click', function () {
+        var cat = tab.getAttribute('data-lm-tab') || 'all';
+        mockTabs.forEach(function (t) { t.classList.toggle('active', t === tab); });
+        mockDevs.forEach(function (card) {
+          var cats = (card.getAttribute('data-lm-cat') || 'all').split(' ');
+          card.style.display = cats.indexOf(cat) !== -1 ? '' : 'none';
+        });
+      });
+    });
+  }
+
+  var mockReload = $('#mockup-reload-btn');
+  if (mockReload) {
+    mockReload.addEventListener('click', function () {
+      showToast('اتصال با سرور rd.asandesk.ir برقرار است');
+    });
   }
 
   /* ------------------------------------------------------------------------
@@ -438,23 +477,25 @@
     });
   })();
 
-  // ربات کوچولوی دست و پا دار بالای دکمه «سوال دارید؟»
-  var botStage = document.createElement('button');
-  botStage.type = 'button';
-  botStage.className = 'chat-bot-stage';
-  botStage.setAttribute('aria-label', 'باز کردن گفت‌وگو با پشتیبانی آسان دسک');
-  botStage.innerHTML =
-    '<span class="chat-bot-walker">' +
-      '<img src="' + siteBasePath + '/assets/images/asandesk-bot-mascot.png" alt="ربات پشتیبانی آسان دسک" class="chat-bot-img" />' +
-    '</span>';
-  widget.insertBefore(botStage, launcher);
+  // ربات کوچولوی دست و پا دار بالای دکمه «سوال دارید؟» (اگر در HTML نبود اضافه می‌شود)
+  var botStage = widget.querySelector('.chat-bot-stage');
+  if (!botStage) {
+    botStage = document.createElement('button');
+    botStage.type = 'button';
+    botStage.className = 'chat-bot-stage';
+    botStage.setAttribute('data-open-chat', '');
+    botStage.setAttribute('aria-label', 'باز کردن گفت‌وگو با پشتیبانی آسان دسک');
+    botStage.innerHTML =
+      '<span class="chat-bot-walker">' +
+        '<span class="chat-bot-bubble" aria-hidden="true">سلام!</span>' +
+        '<img src="' + siteBasePath + '/assets/images/asandesk-bot-mascot.png" alt="ربات پشتیبانی آسان دسک" class="chat-bot-img" />' +
+      '</span>';
+    widget.insertBefore(botStage, launcher);
+  }
   var botImg = botStage.querySelector('img');
   if (botImg) {
     botImg.addEventListener('error', function () { botStage.style.display = 'none'; });
   }
-  botStage.addEventListener('click', function () {
-    launcher.click();
-  });
 
   var greeting = {
     role: 'assistant',

@@ -29,7 +29,7 @@
 
   <link rel="icon" type="image/svg+xml" href="assets/images/logo.svg" />
   <link rel="apple-touch-icon" href="assets/images/logo.png" />
-  <link rel="stylesheet" href="assets/css/style.css" />
+  <link rel="stylesheet" href="assets/css/style.css?v=20261231" />
   <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -162,12 +162,15 @@
           </div>
         </div>
 
-        <!-- ماکاپ وایت‌مد ساده با کد رندوم -->
+        <!-- ماکاپ تعاملی محیط نرم‌افزار آسان دسک -->
         <div>
-          <div class="light-mockup" aria-label="پیش‌نمایش محیط نرم‌افزار آسان دسک">
+          <div class="light-mockup" aria-label="محیط نرم‌افزار آسان دسک">
             <div class="lm-topbar">
               <div class="lm-menu-icon" aria-hidden="true"><span></span><span></span><span></span></div>
               <img src="assets/images/asandesk-wordmark.png" alt="آسان دسک" class="brand-wordmark-img--sm" />
+              <div class="lm-top-actions" aria-hidden="true">
+                <span class="lm-top-pill">تنظیمات</span>
+              </div>
             </div>
 
             <div class="lm-body">
@@ -180,43 +183,52 @@
 
                 <div class="lm-id-col">
                   <div class="lm-id-label">
-                    <span>کد شما برای اتصال دیگران به این سیستم</span>
+                    <span>کد شما برای اتصال دیگران به این دستگاه</span>
                     <span class="lm-online-dot">آنلاین</span>
                   </div>
                   <div class="lm-id-row">
-                    <span id="mockup-random-id" class="lm-id-number ltr tabular-nums">147 591 852</span>
-                    <button id="mockup-copy-id" type="button" class="lm-copy-btn" data-copy="147591852" data-copy-msg="کد نمونه کپی شد" aria-label="کپی کد نمونه"><svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>
+                    <button id="mockup-random-id" type="button" class="lm-id-number ltr tabular-nums" data-copy="123456789" data-copy-msg="کد 123 456 789 کپی شد" title="کلیک برای کپی کد">123 456 789</button>
+                    <button id="mockup-copy-id" type="button" class="lm-copy-btn" data-copy="123456789" data-copy-msg="کد 123 456 789 کپی شد" aria-label="کپی کد"><svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>
                   </div>
                   <div class="lm-otp-pill ltr">
-                    <button id="mockup-otp-refresh" type="button" aria-label="تولید رمز جدید"><svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg></button>
+                    <button id="mockup-otp-refresh" type="button" aria-label="تولید رمز جدید" title="رمز یک‌بارمصرف جدید"><svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg></button>
                     <span id="mockup-otp-text">••••••</span>
-                    <button id="mockup-otp-eye" type="button" aria-label="نمایش رمز"><svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+                    <button id="mockup-otp-copy" type="button" aria-label="کپی رمز" title="کپی رمز یک‌بارمصرف"><svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>
+                    <button id="mockup-otp-eye" type="button" aria-label="نمایش رمز" title="نمایش / مخفی کردن رمز"><svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button>
                   </div>
+                  <span class="lm-perm-link">تنظیم رمز دائمی</span>
                 </div>
               </div>
 
               <div class="lm-lower">
-                <div class="lm-card">
+                <form id="mockup-connect-form" class="lm-card">
                   <div class="lm-card-title">اتصال به دستگاه دیگر</div>
-                  <div class="lm-input-box ltr">000 000 000</div>
+                  <input id="mockup-peer-input" type="text" inputmode="numeric" maxlength="13" class="lm-input-box ltr" placeholder="123 456 789" aria-label="کد دستگاه مقصد" />
                   <div class="lm-btn-row">
-                    <div class="lm-btn-connect">اتصال</div>
-                    <div class="lm-btn-file">انتقال فایل</div>
+                    <button type="submit" class="lm-btn-connect">اتصال</button>
+                    <button type="button" id="mockup-file-btn" class="lm-btn-file">انتقال فایل</button>
                   </div>
-                </div>
+                </form>
 
                 <div class="lm-card">
-                  <div class="lm-card-title">دستگاه‌های شما <span style="font-size:10.5px;font-weight:500;color:#6d857d;">· نمونه</span></div>
-                  <div class="lm-dev-grid">
-                    <div class="lm-dev">
-                      <div class="lm-dev-name"><span class="ltr">support@win-office</span><span class="lm-dev-dot"></span></div>
-                      <div class="lm-dev-id ltr">832 419 605</div>
-                      <div class="lm-dev-meta">امروز · نمونه</div>
+                  <div class="lm-dev-head">
+                    <div class="lm-card-title">دستگاه‌های شما</div>
+                    <div class="lm-tabs" role="tablist" aria-label="فیلتر دستگاه‌ها">
+                      <button type="button" class="lm-tab active" data-lm-tab="all">همه</button>
+                      <button type="button" class="lm-tab" data-lm-tab="recent">اخیر</button>
+                      <button type="button" class="lm-tab" data-lm-tab="fav">علاقه‌مندی</button>
                     </div>
-                    <div class="lm-dev">
-                      <div class="lm-dev-name"><span class="ltr">finance@ubuntu-srv</span><span class="lm-dev-dot"></span></div>
-                      <div class="lm-dev-id ltr">509 184 723</div>
-                      <div class="lm-dev-meta">دیروز · نمونه</div>
+                  </div>
+                  <div class="lm-dev-grid" id="mockup-dev-grid">
+                    <div class="lm-dev" data-lm-cat="all recent fav" data-copy="111222333" data-copy-msg="کد 111 222 333 کپی شد">
+                      <div class="lm-dev-name"><span class="ltr">office@win-pc</span><span class="lm-dev-dot"></span></div>
+                      <div class="lm-dev-id ltr">111 222 333</div>
+                      <div class="lm-dev-meta">آنلاین · ویندوز ۱۱</div>
+                    </div>
+                    <div class="lm-dev" data-lm-cat="all recent" data-copy="444555666" data-copy-msg="کد 444 555 666 کپی شد">
+                      <div class="lm-dev-name"><span class="ltr">server@ubuntu</span><span class="lm-dev-dot"></span></div>
+                      <div class="lm-dev-id ltr">444 555 666</div>
+                      <div class="lm-dev-meta">آنلاین · اوبونتو</div>
                     </div>
                   </div>
                 </div>
@@ -224,7 +236,8 @@
             </div>
 
             <div class="lm-footer">
-              <span>متصل به سرورهای آسان دسک · <span class="font-mono ltr">rd.asandesk.ir</span></span>
+              <span><span class="lm-footer-dot"></span> متصل به سرورهای آسان دسک · <span class="font-mono ltr">rd.asandesk.ir</span></span>
+              <span class="lm-footer-reload" id="mockup-reload-btn" role="button" tabindex="0">بارگذاری مجدد ↻</span>
             </div>
           </div>
         </div>
@@ -288,7 +301,7 @@
             <img src="assets/images/mouse-note.png" alt="موس سبز و یادداشت شماره آسان دسک" loading="lazy" />
             <figcaption class="sticky-note-overlay">
               <span class="sticky-note-label">کد سیستم من:</span>
-              <span class="sticky-note-code">147 591 852</span>
+              <span class="sticky-note-code">123 456 789</span>
             </figcaption>
           </figure>
         </div>
@@ -456,6 +469,13 @@
       </form>
     </div>
 
+    <button type="button" class="chat-bot-stage" data-open-chat aria-label="باز کردن گفت‌وگو با پشتیبانی آسان دسک">
+      <span class="chat-bot-walker">
+        <span class="chat-bot-bubble" aria-hidden="true">سلام!</span>
+        <img src="assets/images/asandesk-bot-mascot.png" alt="ربات پشتیبانی آسان دسک" class="chat-bot-img" />
+      </span>
+    </button>
+
     <button id="chat-launcher-btn" type="button" class="chat-launcher" aria-expanded="false" aria-label="باز کردن گفت‌وگوی پشتیبانی">
       <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>
       <span>سوال دارید؟</span>
@@ -463,6 +483,6 @@
   </div>
 
   <div id="copy-toast" class="toast" role="status" aria-live="polite">کپی شد</div>
-  <script src="assets/js/main.js"></script>
+  <script src="assets/js/main.js?v=20261231"></script>
 </body>
 </html>
