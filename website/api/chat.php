@@ -71,7 +71,7 @@ $apiUrl = trim((string)($config['api_url'] ?? 'https://api.asandesk.ir/api/ai/v1
 
 if ($apiKey === '') {
     error_log('[AsanDesk AI Proxy] Missing ASANDESK_AI_KEY configuration.');
-    respond(503, ['error' => 'سرویس دستیار هوشمند هنوز روی هاست پیکربندی نشده است.']);
+    respond(503, ['error' => 'سرویس پشتیبانی آنلاین هنوز روی هاست پیکربندی نشده است.']);
 }
 
 // 2. Enforce Same-Origin + XHR check to prevent cross-site abuse
@@ -207,7 +207,7 @@ if (function_exists('curl_init')) {
 
     if ($rawResp === false) {
         error_log('[AsanDesk AI Proxy] cURL error: ' . $curlErr);
-        respond(503, ['error' => 'ارتباط با سرور پشتیبانی هوشمند برقرار نشد. لطفاً لحظاتی دیگر دوباره تلاش کنید.']);
+        respond(503, ['error' => 'ارتباط با سرور پشتیبانی برقرار نشد. لطفاً لحظاتی دیگر دوباره تلاش کنید.']);
     }
     $responseBody = (string)$rawResp;
 } else {
@@ -227,7 +227,7 @@ if (function_exists('curl_init')) {
     $rawResp = @file_get_contents($apiUrl, false, $ctx);
     if ($rawResp === false) {
         error_log('[AsanDesk AI Proxy] Stream request failed.');
-        respond(503, ['error' => 'ارتباط با سرور پشتیبانی هوشمند برقرار نشد. لطفاً لحظاتی دیگر دوباره تلاش کنید.']);
+        respond(503, ['error' => 'ارتباط با سرور پشتیبانی برقرار نشد. لطفاً لحظاتی دیگر دوباره تلاش کنید.']);
     }
     $responseBody = (string)$rawResp;
     if (isset($http_response_header[0]) && preg_match('#\s(\d{3})\s#', $http_response_header[0], $m)) {
@@ -269,5 +269,5 @@ if ($httpStatus === 400 || $httpStatus === 429) {
 
 error_log('[AsanDesk AI Proxy] Upstream returned HTTP ' . $httpStatus);
 respond(503, [
-    'error' => 'دستیار هوشمند در این لحظه موقتاً در دسترس نیست. لطفاً چند ثانیه دیگر تلاش کنید یا از طریق بله با پشتیبانی در ارتباط باشید.',
+    'error' => 'پشتیبانی آنلاین در این لحظه موقتاً در دسترس نیست. لطفاً چند ثانیه دیگر تلاش کنید یا از طریق بله با پشتیبانی در ارتباط باشید.',
 ]);

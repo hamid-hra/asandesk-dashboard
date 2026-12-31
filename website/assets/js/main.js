@@ -17,9 +17,24 @@
   var menuBtn = $('[data-menu-toggle]');
   var drawer = $('[data-mobile-drawer]');
   if (menuBtn && drawer) {
-    menuBtn.addEventListener('click', function () {
-      var open = drawer.classList.toggle('open');
+    var burgerSvg = menuBtn.innerHTML;
+    var closeSvg = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>';
+    function setDrawer(open) {
+      drawer.classList.toggle('open', open);
       menuBtn.setAttribute('aria-expanded', String(open));
+      menuBtn.setAttribute('aria-label', open ? 'بستن منو' : 'باز کردن منو');
+      menuBtn.innerHTML = open ? closeSvg : burgerSvg;
+    }
+    menuBtn.addEventListener('click', function () {
+      setDrawer(!drawer.classList.contains('open'));
+    });
+    document.addEventListener('click', function (e) {
+      if (drawer.classList.contains('open') && !drawer.contains(e.target) && !menuBtn.contains(e.target)) {
+        setDrawer(false);
+      }
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && drawer.classList.contains('open')) setDrawer(false);
     });
   }
 
