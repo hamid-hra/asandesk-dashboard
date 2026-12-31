@@ -332,10 +332,33 @@
     }
 
     if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      spawnConnection();
-      setTimeout(spawnConnection, 650);
-      setTimeout(spawnConnection, 1300);
-      setInterval(spawnConnection, 1100);
+      var mapTimer = null;
+      var mapVisible = false;
+      function startMapAnim() {
+        if (mapTimer || document.hidden) return;
+        spawnConnection();
+        mapTimer = setInterval(function () {
+          if (!document.hidden && mapVisible) spawnConnection();
+        }, 1250);
+      }
+      function stopMapAnim() {
+        if (mapTimer) { clearInterval(mapTimer); mapTimer = null; }
+      }
+      if ('IntersectionObserver' in window) {
+        var obs = new IntersectionObserver(function (entries) {
+          mapVisible = entries.some(function (en) { return en.isIntersecting; });
+          if (mapVisible) startMapAnim();
+          else stopMapAnim();
+        }, { rootMargin: '120px 0px' });
+        obs.observe(mapOverlay);
+      } else {
+        mapVisible = true;
+        startMapAnim();
+      }
+      document.addEventListener('visibilitychange', function () {
+        if (document.hidden) stopMapAnim();
+        else if (mapVisible) startMapAnim();
+      });
     }
   }
 
@@ -512,12 +535,52 @@
   }
 
   function formatInline(line) {
+    var tokens = [];
+    function hold(html) {
+      var idx = tokens.length;
+      tokens.push(html);
+      return '\u0000T' + idx + '\u0000';
+    }
     var out = escapeHtml(line);
-    out = out.replace(/`([^`]+)`/g, '<code>$1</code>');
+    // لینک‌های مارک‌داون [متن](https://...)
+    out = out.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, function (_, label, url) {
+      return hold('<a href="' + url + '" target="_blank" rel="noopener noreferrer">' + label + '</a>');
+    });
+    // کدهای درون‌خطی؛ اگر داخل بک‌تیک فقط لینک بود، آن را قابل کلیک می‌کنیم
+    out = out.replace(/`([^`]+)`/g, function (_, code) {
+      var trimmedCode = code.trim();
+      if (/^https?:\/\/[^\s<]+$/.test(trimmedCode)) {
+        return hold('<a href="' + trimmedCode + '" target="_blank" rel="noopener noreferrer" class="ltr">' + trimmedCode + '</a>');
+      }
+      return hold('<code>' + code + '</code>');
+    });
+    // لینک‌های مستقیم بدون مارک‌داون
+    out = out.replace(/(https?:\/\/[^\s)<>"'،؛]+)/g, function (url) {
+      var cleanUrl = url.replace(/[.,;:!?]+$/, '');
+      var trail = url.slice(cleanUrl.length);
+      return hold('<a href="' + cleanUrl + '" target="_blank" rel="noopener noreferrer" class="ltr">' + cleanUrl + '</a>') + trail;
+    });
     out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-    out = out.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
-    out = out.replace(/(^|[\s(])(https?:\/\/[^\s)<]+)/g, '$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>');
+    out = out.replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,،؛!?:]|$)/g, '$1<em>$2</em>');
+    out = out.replace(/\u0000T(\d+)\u0000/g, function (_, i) { return tokens[Number(i)] || ''; });
     return out;
+  }
+
+  function isTableRow(line) {
+    var t = line.trim();
+    return t.indexOf('|') !== -1 && (t.startsWith('|') || t.split('|').length >= 3);
+  }
+
+  function isTableSeparator(line) {
+    var t = line.trim().replace(/^\|/, '').replace(/\|$/, '');
+    if (!t) return false;
+    var cells = t.split('|');
+    return cells.length >= 2 && cells.every(function (c) { return /^\s*:?-{2,}:?\s*$/.test(c); });
+  }
+
+  function parseTableCells(line) {
+    var t = line.trim().replace(/^\|/, '').replace(/\|$/, '');
+    return t.split('|').map(function (c) { return c.trim(); });
   }
 
   function renderMarkdownSafe(md) {
@@ -525,13 +588,57 @@
     var html = [];
     var inUl = false;
     var inOl = false;
+    var inCode = false;
+    var codeBuf = [];
     function closeLists() {
       if (inUl) { html.push('</ul>'); inUl = false; }
       if (inOl) { html.push('</ol>'); inOl = false; }
     }
     for (var i = 0; i < lines.length; i++) {
-      var trimmed = lines[i].trim();
+      var rawLine = lines[i];
+      var trimmed = rawLine.trim();
+      if (/^```/.test(trimmed)) {
+        closeLists();
+        if (!inCode) {
+          inCode = true;
+          codeBuf = [];
+        } else {
+          html.push('<pre class="chat-md-pre ltr"><code>' + escapeHtml(codeBuf.join('\n')) + '</code></pre>');
+          inCode = false;
+          codeBuf = [];
+        }
+        continue;
+      }
+      if (inCode) {
+        codeBuf.push(rawLine);
+        continue;
+      }
       if (!trimmed) { closeLists(); continue; }
+      if (/^[-*_]{3,}$/.test(trimmed)) {
+        closeLists();
+        html.push('<hr class="chat-md-hr" />');
+        continue;
+      }
+      // پشتیبانی کامل از جدول‌های Markdown
+      if (isTableRow(trimmed) && i + 1 < lines.length && isTableSeparator(lines[i + 1])) {
+        closeLists();
+        var headers = parseTableCells(trimmed);
+        i += 2; // رد کردن ردیف جداکننده
+        var rows = [];
+        while (i < lines.length && lines[i].trim() && isTableRow(lines[i]) && !isTableSeparator(lines[i])) {
+          rows.push(parseTableCells(lines[i]));
+          i += 1;
+        }
+        i -= 1;
+        var thead = '<thead><tr>' + headers.map(function (h) { return '<th>' + formatInline(h) + '</th>'; }).join('') + '</tr></thead>';
+        var tbody = '<tbody>' + rows.map(function (r) {
+          return '<tr>' + headers.map(function (_, colIdx) {
+            return '<td>' + formatInline(r[colIdx] || '') + '</td>';
+          }).join('') + '</tr>';
+        }).join('') + '</tbody>';
+        html.push('<div class="chat-md-table-wrap"><table class="chat-md-table">' + thead + tbody + '</table></div>');
+        continue;
+      }
       var hMatch = trimmed.match(/^#{1,4}\s+(.+)$/);
       if (hMatch) {
         closeLists();
@@ -554,6 +661,9 @@
       }
       closeLists();
       html.push('<p>' + formatInline(trimmed) + '</p>');
+    }
+    if (inCode && codeBuf.length) {
+      html.push('<pre class="chat-md-pre ltr"><code>' + escapeHtml(codeBuf.join('\n')) + '</code></pre>');
     }
     closeLists();
     return html.join('');
