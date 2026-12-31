@@ -11,6 +11,14 @@ Texts are shown to the owner in the panel, so keep them in Persian.
 
 CHANGELOG = [
     {
+        "version": "1.22.2",
+        "date": "2026-12-31",
+        "title": "جداسازی کامل فایل‌های وب‌سایت از مخزن داشبورد",
+        "items": [
+            ("change", "انتقال کامل پوشه وب‌سایت (website/) و فایل‌های آپلود هاست به پوشه مستقل Asandesk-Website تا مخزن داشبورد فقط شامل کدهای پنل و سرویس‌های سرور باشد"),
+        ],
+    },
+    {
         "version": "1.22.1",
         "date": "2026-12-31",
         "title": "افزودن اندروید (APK)، ویندوز MSI و لینوکس AppImage به بخش نسخه‌ها، رفع ریلود خودکار Nginx و بازطراحی سبک موبایل سایت",

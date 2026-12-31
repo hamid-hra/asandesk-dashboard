@@ -12,5 +12,5 @@ Before pushing ANY changes to `main` that affect the panel (`backend/`, `fronten
 - For web client (`web/` / `webgw/`) changes, also update `web/changelog.json`.
 
 ## Security Rules
-- **NEVER** commit real API keys, signing secrets, or host secrets (`website-upload/`, `ai-config.php`, `aa-...`, `paasta_ai_...`, `adk_live_...`, `adk_sec_...`).
-- Keep `website/` cache-busting query strings (`?v=...`) bumped whenever `website/assets/css/style.css` or `website/assets/js/main.js` changes, and build host `.zip` archives with POSIX `/` forward slashes.
+- **NEVER** commit real API keys, signing secrets, or host secrets (`ai-config.php`, `aa-...`, `paasta_ai_...`, `adk_live_...`, `adk_sec_...`).
+- The public marketing website (`asandesk.ir`) lives separately in `../Asandesk-Website/` — do not mix website files into this dashboard repository.
